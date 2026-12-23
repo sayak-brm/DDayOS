@@ -32,8 +32,45 @@ None of these files are in this repository. `build.py` fetches them from their p
 | zimgit-water_en_2024-08 | 2024-08 | 20 | UNKNOWN: not stated in the file; private use only |
 | yowasp-clang | 22.0.0-git20695-13 | 26 | LLVM: Apache-2.0 with LLVM exception; wasi-libc: mixed MIT, BSD, Apache-2.0; packaging ISC |
 | inkling-2-mini | unsloth 8078d149 | 8,715 | Apache-2.0; also the Thinking Machines Model Acceptable Use Policy |
-| 243 DevDocs sets | see `manifest.lock` | 633 | Each documentation set keeps its own licence; see its attribution page |
-| Debian 13 live system (`image/packages.list`) | current at build time | 1,200 | Many. Each package's file is in `/usr/share/doc` on the booted system. Includes `non-free-firmware` |
+| 19 DevDocs sets | see `manifest.lock` | 77 | Each documentation set keeps its own licence; see its attribution page |
+| maplibre-gl | 6.23.1 | 6 | BSD-3-Clause |
+| pmtiles-js | 4.5.0 | under 1 | BSD-3-Clause |
+| protomaps-basemaps | 5.7.2 | under 1 | BSD-3-Clause |
+| protomaps-assets | 028c18f713ba | 6 | Noto fonts: OFL-1.1; icons: see the project |
+| army-survival-manual | FM 21-76, retyped | 3 | Public domain in the USA (work of the US government) |
+| army-map-reading | FM 3-25.26, 2001 | 8 | Public domain in the USA (work of the US government) |
+| army-how-to-find-your-way | GTA 05-02-013 | 3 | Public domain in the USA (work of the US government) |
+| army-cold-weather-survival | TC 21-3, 1986 | 1 | Public domain in the USA (work of the US government) |
+| army-carpentry | FM 5-426, 1995 | 4 | Public domain in the USA (work of the US government) |
+| army-concrete-masonry | FM 5-428, 1998 | 4 | Public domain in the USA (work of the US government) |
+| fema-protection-in-the-nuclear-age | H-20, 1985 | 1 | Public domain in the USA (work of the US government) |
+| usgs-plants-ground-water | Water-Supply Paper 577, 1927 | 5 | Public domain in the USA (work of the US government) |
+| fema-emergency-supply-list | undated | under 1 | Public domain in the USA (work of the US government) |
+| epa-giardia-water | 2000 | under 1 | Public domain in the USA (work of the US government) |
+| gsa-child-care-emergency-toolbox | 2014 | under 1 | Public domain in the USA (work of the US government) |
+| beard-shelters-shacks-shanties | 1914, Project Gutenberg 28255 | under 1 | Public domain in the USA (1914); Project Gutenberg licence inside |
+| Map data | build date in `docs/maps/maps.json` | 540 for the world, up to 8,000 for a country | ODbL 1.0, © OpenStreetMap contributors, in the Protomaps basemap layout |
+| Debian 13 live system (`image/packages.list`) | current at build time | 1,560 | Many. Each package's file is in `/usr/share/doc` on the booted system. Includes `non-free-firmware` |
 | Rust libraries in the `ddayos` program | `host/Cargo.lock` | | Permissive; texts in `stick/licenses/rust-libraries.txt` |
 
 `stick/docs/cards/water.txt` is taken from US EPA publication 816-F-15-003, which may be freely used for non-commercial, scientific and educational purposes.
+
+## In this repository
+
+| Part | From | Licence |
+|---|---|---|
+| `guides/survival/` | Adapted from [survival-station](https://github.com/survivalstation-kit/survival-station) at commit f8854a78 | MIT, `stick/licenses/survival-station-MIT.txt` |
+| `host/ui/sans.woff2`, `mono.woff2` | Atkinson Hyperlegible Next and Mono, reduced to Latin letters | OFL-1.1 |
+| `stick/apps/shared/map/places.json` | Towns above 15,000 people from [GeoNames](https://www.geonames.org/) | CC BY 4.0 |
+| `tools/regions.json` | Country outlines from [Natural Earth](https://www.naturalearthdata.com/) 5.1.2, as half-degree cells. They choose what to download and say nothing about borders | Public domain |
+
+## Survival-Data: what was taken and what was not
+
+[Survival-Data](https://github.com/PR0M3TH3AN/Survival-Data) says MIT in its README, has no licence file, and holds many commercial books. So each file was judged on its own.
+Twelve are fetched at a fixed commit: eleven by the US government, and one book from 1914. Left out:
+
+- **Books under copyright**, among them the SAS handbooks, Foxfire, Black & Decker, Wiseman, the Hesperian health books (their own terms apply), Agrodok, Barnes & Noble's knots.
+- **Outdated medicine:** the Army first-aid manual of 2002 and War Surgery of 2004.
+- **Outdated canning advice**, because mistakes there can cause botulism.
+- **Weapons, combat, explosives and trapping manuals.** Not what this stick is for.
+- Everything whose author or licence was not clear.

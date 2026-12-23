@@ -1,31 +1,31 @@
-<!doctype html><html lang="en"><title>DDayOS: start here</title><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>:root{color-scheme:light dark}body{font:17px/1.55 system-ui,sans-serif;max-width:46rem;margin:0 auto;padding:1.5rem}pre,code{font:15px/1.45 ui-monospace,Consolas,monospace}pre{overflow-x:auto;padding:.8rem;border:1px solid #8886;border-radius:4px}table{border-collapse:collapse}td,th{border:1px solid #8886;padding:.3rem .6rem;text-align:left;vertical-align:top}h2{margin-top:2rem}</style>
-<h1>DDayOS: start here</h1>
-<p>This page works with no program running. Everything on this stick works without internet.</p>
-<h2>Start the library and the chat</h2>
-<table>
-<tr><th>Windows</th><td>Double-click <code>start-windows.cmd</code>. If Windows shows a blue SmartScreen box, choose <b>More info</b>, then <b>Run anyway</b>.</td></tr>
-<tr><th>Linux</th><td>Open a terminal in this folder and run <code>sh start-linux.sh</code></td></tr>
-<tr><th>Mac</th><td>Open Terminal, type <code>sh </code> (with a space), drag <code>start-mac.command</code> into the window and press Enter. Intel Macs get the library but no chat.</td></tr>
-</table>
-<p>Your browser opens one page for the documents and one for the chat. Keep the black window open while you use them. Press Enter in it to stop.</p>
+<!doctype html><html lang="en"><title>DDayOS: start here</title><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="docs/html/style/icon.svg">
+<style>@font-face{font-family:"DDay Sans";src:url(docs/html/style/sans.woff2);font-weight:200 800}:root{color-scheme:dark}body{background:#0e1412;color:#e8efea;font:18px/1.55 "DDay Sans",system-ui,sans-serif;max-width:46rem;margin:0 auto;padding:2rem 1.25rem 4rem}a{color:#35c27a}h1{display:flex;gap:.6rem;align-items:center;font-size:clamp(1.8rem,7vw,2.6rem);line-height:1.1;margin:0 0 .5rem}h1 svg{width:1.1em;fill:#35c27a;flex:none}h2{margin:2.4rem 0 .5rem;font-size:1.4rem}code{font-family:ui-monospace,Consolas,monospace;font-size:.92em;background:#1e2924;padding:.1em .35em;border-radius:4px}dl{margin:0}dt{font-weight:700;margin-top:.9rem}dd{margin:0}.go{display:block;background:#173125;border-radius:12px;padding:1rem 1.2rem;margin:1.5rem 0;color:#e8efea;text-decoration:none}.go b{color:#35c27a;font-size:1.25rem;display:block}li{margin:.4rem 0}@media print{:root{color-scheme:light}body{background:#fff;color:#000}}</style>
+<h1><svg viewBox="10 8 46 48" aria-hidden="true"><path fill-rule="evenodd" d="M14 10h10a2 2 0 0 1 2 2v40a2 2 0 0 1-2 2H14a2 2 0 0 1-2-2V12a2 2 0 0 1 2-2zM16 19v8h6v-8zM16 37v8h6v-8z"/><path d="M31 10a22 22 0 0 1 0 44z"/></svg>DDayOS</h1>
+<p>Everything on this stick works without internet.</p>
+<a class="go" href="docs/html/survival/index.html"><b>Emergency</b>First aid, water, radio, checklists, phrasebook. Opens at once, nothing to start.</a>
+<h2>Library, maps and chat</h2>
+<dl>
+<dt>Windows</dt><dd>Double-click <code>start-windows.cmd</code>. If a blue SmartScreen box appears, choose <b>More info</b>, then <b>Run anyway</b>.</dd>
+<dt>Linux</dt><dd>Open a terminal in this folder and run <code>sh start-linux.sh</code></dd>
+<dt>Mac</dt><dd>Open Terminal, type <code>sh </code> (with a space), drag <code>start-mac.command</code> into the window and press Enter. Intel Macs get no chat.</dd>
+</dl>
+<p>Your browser opens DDayOS. Keep the black window open while you use it. Press Enter in it to stop.</p>
 <ul>
-<li>Documents only, for PCs with little memory: add <code>docs</code> after the command.</li>
-<li>Chat fails or looks garbled: add <code>cpu</code> after the command, so the graphics card is not used.</li>
-<li>The chat needs about 4 GB of free memory. Loading from a USB stick can take a minute or more.</li>
-<li>The chat runs only on this PC. Past chats are kept by the PC's own browser, not on the stick: delete them in the chat page on a borrowed PC.</li>
-<li><b>The chat can be wrong.</b> Check medical and safety answers in the library.</li>
+<li>Little memory in this PC: add <code>docs</code> after the command. You get the library and the maps, without the chat.</li>
+<li>The chat fails or looks garbled: add <code>cpu</code>, so the graphics card is not used.</li>
+<li>Loading from a USB stick can take a minute or more.</li>
+<li><b>The chat can be wrong.</b> Check medical and safety answers on the emergency cards or in the library.</li>
+<li>Past chats and lists stay in this PC's own browser, not on the stick. Clear them on a borrowed PC.</li>
 </ul>
-<h2>Documents that open without starting anything</h2>
+<h2>More pages that open at once</h2>
 <ul>
 <li><a href="docs/html/epa-emergency-water.pdf">Make water safe to drink</a> (US EPA, PDF)</li>
 <li><a href="docs/html/fema-are-you-ready.pdf">Are You Ready? Disaster guide</a> (US FEMA, PDF)</li>
 <li><a href="docs/html/disk-recovery.html">Recover a failing disk or deleted files</a></li>
-<li><a href="docs/html/c-quickref.html">C11 quick reference</a></li>
-<li><a href="docs/html/python-quickref.html">Python 3 quick reference</a></li>
+<li><a href="docs/html/c-quickref.html">C11 quick reference</a> and <a href="docs/html/python-quickref.html">Python 3 quick reference</a></li>
 </ul>
-<p>First aid is in the library (medical sets), so it needs the start script.</p>
 <h2>In the library</h2>
-<p>Wikipedia's top articles and its medical articles (no pictures), Unix &amp; Linux questions, 243 programming manuals, Arch Linux wiki, OWASP security sheets, disaster, water, food, medicine and knot guides.</p>
+<p>Wikipedia's top articles and its medical articles (no pictures), Unix &amp; Linux questions, Arch Linux wiki, OWASP security sheets, guides on disasters, water, food, medicine and knots, and the manuals of the languages that DDayOS itself can run.</p>
 <h2>Files</h2>
 <p>Put your own files in <code>my-files</code>. They are <b>not encrypted</b>. Always eject the stick before pulling it out. Sources and licences are in <code>manifest.json</code> and <code>licenses</code>.</p>
 </html>

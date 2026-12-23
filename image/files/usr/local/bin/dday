@@ -1,0 +1,35 @@
+#!/bin/bash
+# The DDayOS helper for the terminal.
+S=/usr/share/ddayos D=${DDAYOS_DIR:-/media/ddayos}
+g=$'\e[1;32m' d=$'\e[2m' n=$'\e[0m'; [ -t 1 ] || g= d= n=
+stick() { mountpoint -q /media/ddayos || [ "$D" != /media/ddayos ] || sudo /usr/local/sbin/ddayos-mount; }
+help() { cat <<H
+${g}dday start${n}            the library, the maps and the chat
+${g}dday guides${n}           emergency pages, no program needed
+${g}dday card${n} [name]      an emergency card here in the terminal: dday card burns
+${g}dday run${n} FILE         compile if needed, and run: .c .cpp .py .lua .pl .js .sh .tcl .sql
+${g}dday docs${n} [language]  the manual of a language: dday docs python
+${g}dday tools${n} [word]     which programs are here: dday tools pdf
+${g}dday disks${n}            open a disk of this PC, read-only
+${g}dday save${n}             set up the encrypted area for saved files
+H
+}
+case ${1:-help} in
+start) exec /usr/local/bin/ddayos-start;;
+guides) stick && exec firefox-esr "file://$D/docs/html/survival/index.html";;
+card|cards) stick || exit 1; f=$D/docs/cards/card-${2:-?}.txt; [ "$2" = water ] && f=$D/docs/cards/water.txt
+  if [ -n "$2" ] && [ -f "$f" ]; then sed -n "s/^title: \(.*\)/$g\1$n/p; /^$/,\$p" "$f" | fold -s -w "$(( $(tput cols 2>/dev/null || echo 80) - 2 ))"
+  else echo "Cards: water $(cd "$D/docs/cards" && ls card-*.txt | sed 's/^card-//; s/\.txt$//' | tr '\n' ' ')"; [ -z "$2" ]; fi;;
+run) f=$2; [ -f "$f" ] || { echo "dday run FILE"; exit 1; }; shift 2; t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; f=$(realpath "$f")
+  case $f in *.c) gcc -std=c17 -Wall -Wextra -O2 -g "$f" -o "$t/a" -lm && "$t/a" "$@";; *.cpp|*.cc) g++ -std=c++20 -Wall -Wextra -O2 -g "$f" -o "$t/a" && "$t/a" "$@";;
+  *.py) python3 "$f" "$@";; *.lua) lua5.4 "$f" "$@";; *.pl) perl "$f" "$@";; *.js|*.mjs) node "$f" "$@";; *.sh) bash "$f" "$@";; *.tcl) tclsh "$f" "$@";; *.sql) sqlite3 -box :memory: < "$f";; *) echo "Not a language DDayOS knows. See: dday docs"; exit 1;; esac;;
+docs) if [ -z "$2" ]; then grep -v '^#' $S/runtimes.txt | while IFS='|' read -r a b c _; do command -v "$b" >/dev/null && printf "%s%-22s%s %sdday docs %s%s\n" "$g" "$a" "$n" "$d" "${c%% *}" "$n"; done; exit; fi
+  want=${2,,}; case $want in c++) want=cpp;; js) want=javascript;; esac; stick || exit 1
+  book=$(cd "$D/docs/zim" && ls | grep -m1 "^devdocs_en_${want}_") || { echo "No manual for '$2'. See: dday docs"; exit 1; }
+  for i in 1 2 3; do port=$(ss -Hltnp 2>/dev/null | grep kiwix-serve | sed -n 's/.*127\.0\.0\.1:\([0-9]*\) .*/\1/p' | head -1); [ -n "$port" ] && break; sleep 1; done
+  [ -n "$port" ] || { echo "The library is not running. Start it with: dday start"; exit 1; }
+  exec firefox-esr "http://127.0.0.1:$port/content/${book%.zim}/";;
+tools) if [ -n "$2" ]; then grep -i -- "$2" $S/tools.txt || echo "Nothing about '$2'."; else cat $S/tools.txt; fi;;
+disks) exec sudo /usr/local/sbin/ddayos-disk;; save) exec sudo /usr/local/sbin/ddayos-saved;;
+help|-h|--help) help;; *) echo "Unknown: $1"; help; exit 1;;
+esac

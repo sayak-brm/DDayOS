@@ -1,6 +1,6 @@
 //! Small HTTP/1.1 server for this PC only. One request per connection.
 //! Every address sits under a random path, and Host and Origin are checked, so other web pages cannot use it.
-use std::io::{self, Read, Write};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -10,13 +10,15 @@ use zeroize::Zeroize;
 const MAX_HEAD: usize = 16 * 1024;
 const MAX_BODY: usize = 4 * 1024 * 1024;
 const MAX_CONNECTIONS: usize = 64;
-const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
+const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; font-src 'self'; worker-src 'self' blob:; img-src 'self' data: blob:; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
 
 pub struct Request {
     pub method: String,
     /// Path after the secret prefix, for example "/api/status".
     pub path: String,
     pub body: Vec<u8>,
+    /// The Range header, as sent.
+    pub range: Option<String>,
     pub stream: TcpStream,
 }
 
@@ -34,6 +36,21 @@ impl Request {
     pub fn json(&mut self, code: u16, v: &serde_json::Value) {
         self.reply(code, "application/json", v.to_string().as_bytes());
     }
+    /// Send a file from the stick, or the one part of it that was asked for. Maps are read in small parts.
+    pub fn file(&mut self, path: &std::path::Path, kind: &str) {
+        let open = std::fs::File::open(path).and_then(|f| { let m = f.metadata()?; Ok((f, m)) });
+        let Ok((mut f, m)) = open else { return self.reply(404, "text/plain", b"Not found") };
+        if !m.is_file() { return self.reply(404, "text/plain", b"Not found") }
+        let size = m.len();
+        let (code, from, len, extra) = match self.range.as_deref().map(|r| part(r, size)) {
+            None | Some(Part::All) => (200, 0, size, String::new()),
+            Some(Part::Some(a, b)) => (206, a, b - a + 1, format!("Content-Range: bytes {a}-{b}/{size}\r\n")),
+            Some(Part::Outside) => { let _ = write!(self.stream, "{}Content-Range: bytes */{size}\r\nContent-Length: 0\r\n\r\n", head(416, "text/plain")); return }
+        };
+        if f.seek(SeekFrom::Start(from)).is_err() { return self.reply(500, "text/plain", b"The file could not be read") }
+        let _ = write!(self.stream, "{}Accept-Ranges: bytes\r\n{extra}Content-Length: {len}\r\n\r\n", head(code, kind));
+        let _ = io::copy(&mut f.take(len), &mut self.stream);
+    }
     /// Start a stream of events. The caller writes to the returned stream; a write error means the page went away.
     pub fn events(&mut self) -> io::Result<TcpStream> {
         self.stream.write_all(format!("{}\r\n", head(200, "text/event-stream")).as_bytes())?;
@@ -41,12 +58,46 @@ impl Request {
     }
 }
 
+enum Part { All, Some(u64, u64), Outside }
+/// One range, "bytes=a-b", "bytes=a-" or "bytes=-n". Anything else gets the whole file, as the standard allows.
+fn part(r: &str, size: u64) -> Part {
+    let Some((a, b)) = r.strip_prefix("bytes=").and_then(|r| r.split_once('-')) else { return Part::All };
+    match (a.parse::<u64>(), b.parse::<u64>()) {
+        (Ok(a), _) if a >= size => Part::Outside,
+        (Ok(a), Ok(b)) if a <= b => Part::Some(a, b.min(size - 1)),
+        (Ok(a), Err(_)) if b.is_empty() => Part::Some(a, size - 1),
+        (Err(_), Ok(n)) if a.is_empty() && n > 0 && size > 0 => Part::Some(size.saturating_sub(n), size - 1),
+        _ => Part::All,
+    }
+}
+
+/// The path below a folder for an address, or nothing if it could lead outside or to a hidden file.
+pub fn inside(address: &str) -> Option<std::path::PathBuf> {
+    let mut raw = Vec::new();
+    let mut b = address.bytes();
+    while let Some(c) = b.next() {
+        raw.push(if c == b'%' { let h = [b.next()?, b.next()?]; u8::from_str_radix(std::str::from_utf8(&h).ok()?, 16).ok()? } else { c });
+    }
+    let t = String::from_utf8(raw).ok()?;
+    let ok = |p: &str| !p.is_empty() && !p.starts_with('.') && !p.ends_with(['.', ' ']) && p.chars().all(|c| c.is_ascii_alphanumeric() || "-_. @".contains(c));
+    let parts: Vec<&str> = t.split('/').collect();
+    parts.iter().all(|p| ok(p)).then(|| parts.iter().collect())
+}
+
+pub fn kind_of(path: &str) -> &'static str {
+    match path.rsplit('.').next().unwrap_or("") {
+        "html" => "text/html; charset=utf-8", "css" => "text/css; charset=utf-8", "js" | "mjs" => "text/javascript; charset=utf-8", "json" => "application/json",
+        "txt" => "text/plain; charset=utf-8", "csv" => "text/csv; charset=utf-8", "svg" => "image/svg+xml", "png" => "image/png", "woff2" => "font/woff2", "pdf" => "application/pdf", _ => "application/octet-stream",
+    }
+}
+
 fn head(code: u16, kind: &str) -> String {
-    let text = match code { 200 => "OK", 400 => "Bad Request", 403 => "Forbidden", 404 => "Not Found", 405 => "Method Not Allowed", 413 => "Too Large", _ => "Error" };
+    let text = match code { 200 => "OK", 206 => "Partial Content", 416 => "Range Not Satisfiable", 400 => "Bad Request", 403 => "Forbidden", 404 => "Not Found", 405 => "Method Not Allowed", 413 => "Too Large", _ => "Error" };
     format!(
         "HTTP/1.1 {code} {text}\r\nContent-Type: {kind}\r\nConnection: close\r\nCache-Control: no-store\r\n\
          Referrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\nCross-Origin-Resource-Policy: same-origin\r\n\
-         Cross-Origin-Opener-Policy: same-origin\r\nContent-Security-Policy: {CSP}\r\n"
+         Cross-Origin-Opener-Policy: same-origin\r\n{}",
+        if kind == "application/pdf" { String::new() } else { format!("Content-Security-Policy: {CSP}\r\n") } // the browser's own PDF viewer needs none
     )
 }
 
@@ -100,8 +151,9 @@ fn read_request(mut stream: TcpStream, port: u16, secret: &str, ticket: &Mutex<O
         if found.next().is_some() { Some(String::from("\0repeated")) } else { first }
     };
     let (host, origin, kind, len) = (get("host"), get("origin"), get("content-type"), get("content-length"));
+    let range = get("range");
     let chunked = get("transfer-encoding").is_some();
-    let mut req = Request { method, path: String::new(), body: Vec::new(), stream };
+    let mut req = Request { method, path: String::new(), body: Vec::new(), range, stream };
     let me = [format!("127.0.0.1:{port}"), format!("localhost:{port}")];
     let host_ok = host.as_deref().is_some_and(|h| me.iter().any(|m| m == h));
     let origin_ok = origin.as_deref().is_none_or(|o| me.iter().any(|m| o.strip_prefix("http://") == Some(m)));
@@ -154,6 +206,14 @@ mod tests {
         let mut o = String::new();
         let _ = s.read_to_string(&mut o);
         o
+    }
+    #[test]
+    fn ranges_and_paths() {
+        let p = |r: &str| match part(r, 100) { Part::All => (1, 0), Part::Some(a, b) => (a, b), Part::Outside => (0, 0) };
+        for (r, w) in [("bytes=0-9", (0, 9)), ("bytes=90-500", (90, 99)), ("bytes=95-", (95, 99)), ("bytes=-5", (95, 99)), ("bytes=-500", (0, 99)), ("bytes=100-", (0, 0)), ("bytes=9-3", (1, 0)), ("lines=1-2", (1, 0)), ("bytes=0-1,5-6", (1, 0))] { assert_eq!(p(r), w, "{r}"); }
+        assert!(matches!(part("bytes=0-", 0), Part::Outside));
+        assert_eq!(inside("fonts/Noto%20Sans%20Regular/0-255.pbf").unwrap(), ["fonts", "Noto Sans Regular", "0-255.pbf"].iter().collect::<std::path::PathBuf>());
+        for bad in ["", "a//b", "../x", "a/../b", "a/%2e%2e/b", "a%2Fb/%2E%2E%2Fc", "C:/x", "a\\b", "a%5Cb", ".git/x", "a%00", "%", "x.", "/etc/passwd"] { assert!(inside(bad).is_none(), "{bad}"); }
     }
     #[test]
     fn only_the_right_path_host_and_origin_pass() {

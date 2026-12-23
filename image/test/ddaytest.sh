@@ -17,7 +17,26 @@ normal)
   ok "sandbox has the second wall" 'runuser -u dday -- bwrap --unshare-all --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib64 /lib64 /usr/bin/true'
   ok "short passphrase refused" '! echo short | ddayos-saved --stdin'; echo "tulip-anchor-velvet-canyon" | ddayos-saved --stdin; ok "saved area made" '[ $? = 0 ]'
   ok "will not overwrite it" '! echo "tulip-anchor-velvet-canyon" | ddayos-saved --stdin';;
-save) ok "saved area in use" 'findmnt -rno TARGET,SOURCE | grep -q "persistence\|/dev/mapper"'; findmnt -rno TARGET,SOURCE | grep mapper; ok "marker not there yet" '[ ! -e /home/dday/marker ]'; echo kept > /home/dday/marker; ok "cannot remake it while in use" '! echo "tulip-anchor-velvet-canyon" | ddayos-saved --stdin';;
+tools) for i in $(seq 90); do [ -e /media/ddayos/manifest.json ] && break; sleep 2; done; Z=/media/ddayos/docs/zim; W=$(mktemp -d); chmod 777 $W; cd $W
+  grep -v '^#' /usr/share/ddayos/runtimes.txt > r; while IFS='|' read -r n p m e; do ok "$n is installed" "command -v $p >/dev/null"; for x in $m; do ok "  manual: $x" "ls $Z/devdocs_en_${x}_*.zim >/dev/null 2>&1"; done; done < r
+  ok "no manual without its language" '[ "$(ls $Z | grep -c ^devdocs)" = "$(cut -d"|" -f3 r | wc -w)" ]'
+  echo '#include <stdio.h>
+int main(void){puts("42");}' > a.c; echo '#include <iostream>
+int main(){std::cout<<6*7<<std::endl;}' > a.cpp; echo 'print(6*7)' > a.py; cp a.py a.lua; echo 'print 6*7,"\n";' > a.pl; echo 'console.log(6*7)' > a.js; echo 'echo $((6*7))' > a.sh; echo 'puts [expr 6*7]' > a.tcl; echo 'select 6*7;' > a.sql; chmod 644 a.*
+  for f in a.c a.cpp a.py a.lua a.pl a.js a.sh a.tcl a.sql; do ok "dday run $f" "runuser -u dday -- dday run $W/$f 2>&1 | grep -q 42"; done
+  for t in text/html=firefox-esr application/pdf=qpdfview text/plain=featherpad image/png=lximage-qt video/mp4=mpv; do ok "opens ${t%=*} with ${t#*=}" "[ \"\$(runuser -u dday -- env HOME=/home/dday XDG_CURRENT_DESKTOP=LXQt XDG_CONFIG_DIRS=/etc/xdg xdg-mime query default ${t%=*})\" = ${t#*=}.desktop ]"; done
+  ok "emergency card in the terminal" 'runuser -u dday -- dday card bleeding | grep -q -i tourniquet'; ok "tool list" 'dday tools pdf | grep -q qpdf'
+  for t in $(grep -oE '\b(mc|ncdu|rg|fdfind|nano|7z|unrar-free|abiword|gnumeric|qpdfview|qalculate-gtk|qpdf|tesseract|mpv|ffmpeg|exiftool|keepassxc|age|nmap|tcpdump|dig|wg|aria2c|iperf3|chirpw|picocom|htop|inxi|nvme|smartctl|ddrescue|testdisk|photorec|foremost|safecopy|extundelete|partclone.info|gparted|fls|restic|par2|dislocker|wimlib-imagex)\b' /usr/share/ddayos/tools.txt | sort -u); do command -v $t >/dev/null || echo "FAIL listed but missing: $t"; done; echo "PASS tool names checked"
+  # a second copy, only to ask it for the maps and pages: the first one keeps its address secret
+  mkfifo in; chmod 666 in; (sleep 200 > in) & runuser -u dday -- /media/ddayos/apps/linux-x64/ddayos nobrowser docs --root /media/ddayos < in > out 2>&1 & for i in $(seq 60); do u=$(grep -o 'http://127[^ ]*' out | head -1); [ -n "$u" ] && break; sleep 1; done
+  ok "maps and guides are offered" 'curl -s ${u}api/status | grep -q "\"guides\":true.*\"maps\":true"'; ok "part of a map" '[ "$(curl -s -r 0-6 ${u}maps/world.pmtiles)" = PMTiles ]'
+  ok "map viewer and fonts" 'for f in lib/maplibre-gl.mjs lib/pmtiles.js "lib/fonts/Noto%20Sans%20Regular/0-255.pbf" lib/places.json map.html pages/survival/cards.html pages/guides/army-map-reading.pdf; do curl -sf -o /dev/null "$u$f" || exit 1; done'
+  curl -s -X POST -H "Content-Type: application/json" -d "{}" ${u}api/quit >/dev/null; free -m | head -2;;
+look) for i in $(seq 120); do pgrep -u dday firefox >/dev/null && break; sleep 2; done; sleep 25
+  me() { runuser -u dday -- env DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus QT_QPA_PLATFORMTHEME=lxqt HOME=/home/dday "$@" >/dev/null 2>&1; }
+  ok "dark is the default" 'grep -q "theme=ddayos" /home/dday/.config/lxqt/lxqt.conf'; pkill -u dday firefox; pkill -u dday qterminal; sleep 12
+  me qterminal -e bash -ic 'dday; echo; dday docs; echo; dday card burns; exec bash' & sleep 14; me pcmanfm-qt /media/ddayos & sleep 10; pkill -u dday qterminal; me dday guides & sleep 22;;
+save) echo "kernel line: $(cat /proc/cmdline)"; ok "saved area in use" 'findmnt -rno TARGET,SOURCE | grep -q "persistence\|/dev/mapper"'; findmnt -rno TARGET,SOURCE | grep mapper; ok "marker not there yet" '[ ! -e /home/dday/marker ]'; echo kept > /home/dday/marker; ok "cannot remake it while in use" '! echo "tulip-anchor-velvet-canyon" | ddayos-saved --stdin';;
 again) ok "marker came back" 'grep -q kept /home/dday/marker';;
 clean) ok "marker hidden without the passphrase" '[ ! -e /home/dday/marker ]';;
 large) ok "no test code in the image" '[ ! -e /usr/local/sbin/ddaytest ]'

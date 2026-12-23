@@ -1,9 +1,9 @@
-# DDayOS
+# <img src="brand/icon.svg" width="36" alt=""> DDayOS
 
-An offline toolkit on a 32 GB USB stick: Wikipedia's top articles, medical and survival documents, 243 programming manuals, a local AI chat, and a sandbox that runs the C programs it writes.
+An offline toolkit on a 32 GB USB stick: Wikipedia's top articles, medical and survival documents, maps, emergency cards, a local AI chat, and a sandbox that runs the C programs it writes.
 
 - **Plugged in:** open it on a running Windows or Linux PC. Nothing is installed.
-- **Booted:** start a PC from it into a small Debian system with the same files and disk recovery tools. Secure Boot stays on.
+- **Booted:** start a PC from it into a small Debian desktop with the same files, everyday programs, compilers and disk recovery tools. Secure Boot stays on.
 
 **Status: early.** It works on Windows 11 and Linux and boots in virtual machines. It has not been booted on a real PC yet, and the macOS programs have never been run. See [MEASUREMENTS.md](MEASUREMENTS.md) for what was tested and [SPEC.md](SPEC.md) for the design.
 
@@ -16,7 +16,7 @@ This repository holds scripts, not a finished stick. They download every part fr
 | | |
 |---|---|
 | USB stick | 32 GB or more, USB 3, at least 100 MB/s reading. **It will be erased** |
-| Building PC | Windows 10/11, Linux or macOS, about 85 GB free (22 of them for Docker while the image is made), a good internet connection (about 19 GB of downloads) |
+| Building PC | Windows 10/11, Linux or macOS, about 90 GB free (22 of them for Docker while the image is made), a good internet connection (about 20 GB of downloads, and up to 8 GB for a large country's map) |
 | Software | [Python](https://www.python.org/downloads/) 3.9+, [Git](https://git-scm.com/), and [Docker Desktop](https://docs.docker.com/desktop/) (Windows, macOS) or [Docker Engine](https://docs.docker.com/engine/install/) (Linux) |
 | PC that uses it | 64-bit Intel or AMD. 8 GB of memory for the small chat model, 16 GB for the large one |
 
@@ -29,11 +29,14 @@ Use Windows PowerShell.
    git clone https://github.com/sayak-brm/DDayOS.git
    cd DDayOS
    python build.py host
+   python build.py maps --region india
    python build.py folder
    python build.py live
    python build.py image
    python build.py test
    ```
+   For the map, put in your own country: `python build.py maps --region list` shows all 257 with their sizes. Repeat `--region` for more than one, or leave it out for the world overview only. `--region "Alps=5.9,45.5,13.5,47.9"` takes any box (west, south, east, north).
+
    One document, FEMA's disaster guide, may refuse to download. The script then tells you how to save it with a browser, and goes on without it.
 
    `test` boots the image in a virtual machine and must end without a FAIL line.
@@ -54,9 +57,9 @@ Use Windows PowerShell.
    ```sh
    git clone https://github.com/sayak-brm/DDayOS.git
    cd DDayOS
-   python3 build.py all
+   python3 build.py all --region india
    ```
-   Your user must be allowed to use Docker. The boot test needs `/dev/kvm`.
+   Put in your own country, or leave `--region` out. Your user must be allowed to use Docker. The boot test needs `/dev/kvm`.
 2. Find the stick and its serial number:
    ```sh
    lsblk -dpo NAME,SIZE,MODEL,SERIAL,TRAN,RM
@@ -66,9 +69,13 @@ Use Windows PowerShell.
    sudo sh tools/write-image.sh work/image/ddayos.img /dev/sdX YOUR-SERIAL
    ```
 
+## Stick size
+
+Sticks hold up to 7.5% less than the label says, so `build.py image` makes an image of 92.5% of it: 29.6 GB for a 32 GB stick. `--stick lite` (14.8 GB) and `--stick full` (59.2 GB) set the other sizes. They change only the size, not what goes in: for lite you must leave out models and documents yourself. The builder stops if the contents would leave less than 2 GiB free. A wizard that does all this is planned: [WIZARD-PLAN.md](WIZARD-PLAN.md).
+
 ## Without booting: just the folder
 
-If you only want to use it on running PCs, skip `live`, `image` and `test`. Run `host` and `folder`, then copy the folder onto a stick that is already exFAT:
+If you only want to use it on running PCs, skip `live`, `image` and `test`. Run `host`, `maps` and `folder`, then copy the folder onto a stick that is already exFAT:
 
 - Windows: `powershell -NoProfile -ExecutionPolicy Bypass -File tools\copy-to-stick.ps1 -Drive X` to look, then the same with `-Copy`.
   `tools\format-stick.ps1` erases a stick and makes it exFAT.
@@ -116,9 +123,11 @@ Pick the USB stick in the PC's boot menu, often F12, F11, F9 or Esc right after 
 | `build.py` | Runs every build step |
 | `manifest.lock` | Every download: address, version, size, SHA-256, licence |
 | `host/` | The `ddayos` program (Rust): interface, model choice, document search, remote services, key vault, sandbox |
-| `stick/` | Start scripts, plain pages and licence texts that go on the stick |
+| `guides/` | Emergency cards, radio, checklists, supplies, psychological first aid, phrasebook and quick references |
+| `stick/` | Start scripts and licence texts that go on the stick |
+| `brand/` | The DDayOS mark and wordmark, and the script that draws them |
 | `image/` | The bootable Debian system, the image builder and its boot tests |
-| `tools/` | Folder builder, stick writers, integrity tools |
+| `tools/` | Folder and map builders, stick writers, integrity tools |
 | `tests/` | Sandbox probes, interface, driver fault, model and recovery tests |
 
 ## Licence

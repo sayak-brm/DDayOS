@@ -1,0 +1,14 @@
+# name | program | manuals in the library (devdocs sets) | file endings
+C|gcc|c gcc gnu-make|c
+C++|g++|cpp|cpp cc
+Python|python3|python|py
+Lua|lua5.4|lua|lua
+Perl|perl|perl|pl
+JavaScript (Node.js)|node|javascript node|js mjs
+Bash|bash|bash|sh
+Tcl|tclsh|tcl-tk|tcl
+SQL (SQLite)|sqlite3|sqlite|sql
+Web pages (Firefox)|firefox-esr|html css dom http|html
+Git|git|git|
+jq|jq|jq|jq
+Linux manual pages|man|man|

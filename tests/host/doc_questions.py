@@ -9,6 +9,7 @@ Q = [("How do I make river water safe to drink?", ["boil"], ["minute"]), ("How m
  ("How do I mount a disk read-only in Linux?", ["-o ro", "ro,", "`ro`", "-r"]), ("How do I install a package on Arch Linux?", ["pacman -S"]), ("How does OWASP recommend storing passwords?", ["argon2"]),
  ("What is the time complexity of searching a balanced binary search tree?", ["log n", "log(n)", "logarithmic", "log_2", "\\log"]), ("When did World War II end?", ["1945"]), ("What is the boiling point of ethanol?", ["78"]),
  ("What does the HTTP status code 503 mean?", ["unavailable"]), ("How do I undo the last git commit but keep my changes?", ["reset --soft", "reset HEAD~", "--soft"])]
+sys.stdout.reconfigure(encoding="utf8", errors="replace")
 url, docs = sys.argv[1], "nodocs" not in sys.argv; good = 0; t0 = time.time()
 for q, *groups in Q:
     r = urllib.request.Request(url + "api/chat", json.dumps({"messages": [{"role": "user", "content": q}], "docs": docs}).encode(), {"Content-Type": "application/json"}); text = ""; src = []; ph = []; err = ""; t = time.time()

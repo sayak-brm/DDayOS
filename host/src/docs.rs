@@ -6,17 +6,26 @@ use std::path::Path;
 use std::process::Stdio;
 use std::time::{Duration, Instant};
 
-pub struct Library { _tool: std::sync::Mutex<proc::Tool>, pub port: u16, cards: Vec<Card> }
+pub struct Library { _tool: std::sync::Mutex<proc::Tool>, pub port: u16 }
 /// A short, hand-picked text from an official source, used before any search result.
-struct Card { title: String, source: String, keywords: Vec<String>, text: String }
+pub struct Card { title: String, source: String, link: String, keywords: Vec<String>, text: String }
 
-fn read_cards(dir: &Path) -> Vec<Card> {
+/// The cards are read at once and need no library: a small model must not answer these questions from memory.
+pub fn read_cards(dir: &Path) -> Vec<Card> {
     std::fs::read_dir(dir).into_iter().flatten().flatten().filter(|e| e.path().extension().is_some_and(|x| x == "txt")).filter_map(|e| {
         let t = std::fs::read_to_string(e.path()).ok()?.replace('\r', "");
         let (head, text) = t.split_once("\n\n")?;
         let get = |k: &str| head.lines().find_map(|l| l.strip_prefix(k)).unwrap_or("").trim().to_string();
-        Some(Card { title: get("title:"), source: get("source:"), keywords: get("keywords:").split(' ').map(|w| stem(w).to_string()).collect(), text: text.trim().to_string() })
+        Some(Card { title: get("title:"), source: get("source:"), link: get("link:").strip_prefix("docs/html/").map(|p| format!("pages/{p}")).unwrap_or_default(), keywords: get("keywords:").split(' ').map(|w| stem(w).to_string()).collect(), text: text.trim().to_string() })
     }).collect()
+}
+
+/// The card that fits a question: at least two of its words, and half of them.
+pub fn card_for(cards: &[Card], question: &str) -> Option<Source> {
+    let base = words(question);
+    let asked: Vec<&str> = base.iter().map(|w| stem(w)).collect();
+    let (n, c) = cards.iter().map(|c| (asked.iter().filter(|a| c.keywords.iter().any(|k| k == *a)).count(), c)).max_by_key(|(n, _)| *n)?;
+    (n >= 2 && n * 2 >= asked.len()).then(|| Source { title: c.title.clone(), book: c.source.clone(), url: c.link.clone(), text: c.text.clone(), score: 9.0 })
 }
 
 #[derive(Clone, Debug, serde::Serialize)]
@@ -41,7 +50,7 @@ pub fn start(root: &Path, bin: &Path) -> Result<Library, String> {
             // Someone else could have taken the port first; then our own server ends with an error.
             std::thread::sleep(Duration::from_millis(300));
             if !tool.running() { break }
-            return Ok(Library { _tool: std::sync::Mutex::new(tool), port, cards: read_cards(&dir.join("cards")) })
+            return Ok(Library { _tool: std::sync::Mutex::new(tool), port })
         }
         std::thread::sleep(Duration::from_millis(200));
     }
@@ -81,9 +90,9 @@ impl Library {
         }).collect()
     }
 
-    /// Up to three passages for a question. `extra` are search phrases suggested by the model. `budget` is total characters.
-    pub fn find(&self, question: &str, extra: &[String], budget: usize) -> Vec<Source> {
-        if !self._tool.lock().unwrap().running() { return vec![] }
+    /// Up to three passages for a question, the card first. `extra` are search phrases suggested by the model. `budget` is total characters.
+    pub fn find(&self, question: &str, extra: &[String], budget: usize, card: Option<Source>) -> Vec<Source> {
+        if !self._tool.lock().unwrap().running() { return card.into_iter().collect() }
         let base = words(question);
         let mut queries: Vec<String> = extra.iter().map(|e| words(e).join(" ")).filter(|q| !q.is_empty()).take(2).collect();
         if !base.is_empty() { queries.push(base.join(" ")); }
@@ -107,11 +116,7 @@ impl Library {
             }
         }
         all.sort_by(|a, b| b.score.total_cmp(&a.score));
-        let mut out: Vec<Source> = vec![];
-        let asked: Vec<&str> = base.iter().map(|w| stem(w)).collect();
-        if let Some((n, c)) = self.cards.iter().map(|c| (asked.iter().filter(|a| c.keywords.iter().any(|k| k == *a)).count(), c)).max_by_key(|(n, _)| *n) {
-            if n >= 2 && n * 2 >= asked.len() { out.push(Source { title: c.title.clone(), book: c.source.clone(), url: String::new(), text: c.text.clone(), score: 9.0 }); }
-        }
+        let mut out: Vec<Source> = card.into_iter().collect();
         let best = all.first().map_or(0.0, |s| s.score);
         for mut s in all.into_iter().take(7).filter(|s| s.score >= 0.5 * best) {
             let raw = s.url.replacen("/content/", "/raw/", 1);
@@ -207,6 +212,16 @@ mod tests {
     fn odd_input_does_not_panic() {
         for h in ["<", "&", "&#xFFFFFFFF;", "<p", "é<", "&é;", "<script>", "<!--", "&#0;ü<ü>"] { text_of(h); entities(h); passage(h, &["x".into()], 5); }
         passage(&"ü".repeat(500), &["ü".into()], 101);
+    }
+    #[test]
+    fn cards_are_found_by_everyday_questions() {
+        let c = |t: &str, k: &str| Card { title: t.into(), source: "s".into(), link: String::new(), keywords: k.split(' ').map(|w| stem(w).to_string()).collect(), text: "x".into() };
+        let cards = [c("Water", "water drink drinking bleach purify disinfect safe clean"), c("Bleeding", "stop severe bleeding wound leg tourniquet")];
+        let hit = |q: &str| card_for(&cards, q).map(|s| s.title);
+        assert_eq!(hit("How much bleach do I add to a gallon of water to disinfect it?").as_deref(), Some("Water"));
+        assert_eq!(hit("How do I stop severe bleeding from a leg wound?").as_deref(), Some("Bleeding"));
+        assert_eq!(hit("What is the boiling point of water?"), None);
+        assert_eq!(hit(""), None);
     }
     #[test]
     fn question_words() { assert_eq!(words("How do I make river water safe to drink?"), ["river", "water", "safe", "drink"]); assert_eq!(words("What is C++ std::vector?"), ["c", "std", "vector"][1..].to_vec()); }

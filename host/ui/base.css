@@ -1,0 +1,32 @@
+/* DDayOS look, shared by the chat, the map and the guides. Dark unless the person picks light. */
+@font-face{font-family:"DDay Sans";src:url(sans.woff2) format("woff2");font-weight:200 800;font-display:swap}
+@font-face{font-family:"DDay Mono";src:url(mono.woff2) format("woff2");font-weight:200 800;font-display:swap}
+:root{color-scheme:dark;--bg:#0e1412;--card:#161f1b;--raise:#1e2924;--ink:#e8efea;--dim:#a3b3aa;--line:#2d3933;--act:#35c27a;--actink:#0a1610;--tint:#173125;--remote:#ffb95e;--remotebg:#33260f;--bad:#ff9a90;--badbg:#391c1a;
+--sans:"DDay Sans",system-ui,"Noto Sans",sans-serif;--mono:"DDay Mono",ui-monospace,Consolas,monospace}
+:root[data-theme=light]{color-scheme:light;--bg:#f3f6f3;--card:#fff;--raise:#e8eeea;--ink:#111a16;--dim:#4f5f57;--line:#cbd6cf;--act:#0b7a45;--actink:#fff;--tint:#dcefe4;--remote:#8a4b00;--remotebg:#fff0da;--bad:#a5261f;--badbg:#fde8e6}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:1.0625rem/1.55 var(--sans);-webkit-text-size-adjust:100%}
+h1,h2,h3{line-height:1.2;text-wrap:balance}a{color:var(--act);text-underline-offset:.15em}
+code,pre,kbd{font-family:var(--mono)}code{font-size:.94em}pre{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:.75rem .9rem;margin:.4rem 0;font-size:.92rem;line-height:1.5}
+button,select,input,textarea,.button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:.45rem .8rem;min-height:2.5rem}
+button,.button{cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:.45rem}
+button:hover:not(:disabled),.button:hover{border-color:var(--act)}button:disabled{opacity:.45;cursor:default}
+button.main{background:var(--act);border-color:var(--act);color:var(--actink);font-weight:650}
+select,input:not([type=checkbox]){height:2.75rem}
+input[type=checkbox]{accent-color:var(--act);width:1.15rem;height:1.15rem;min-height:0;margin:0;flex:none}
+:focus-visible{outline:2px solid var(--act);outline-offset:2px}::selection{background:var(--act);color:var(--actink)}
+.icon{width:1.35rem;height:1.35rem;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.hide{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+/* the frame: a rail at the side, a bar at the bottom on narrow windows */
+.frame{display:grid;grid-template-columns:13.5rem minmax(0,1fr);height:100dvh}
+.rail{display:flex;flex-direction:column;gap:.2rem;padding:1rem .75rem;border-right:1px solid var(--line);background:var(--card);overflow-y:auto}
+.brand{display:flex;align-items:center;gap:.55rem;font-weight:750;font-size:1.25rem;letter-spacing:-.01em;color:var(--ink);text-decoration:none;padding:0 .5rem .9rem}.brand svg{width:1.7rem;height:1.7rem;fill:var(--act)}
+.rail .go{display:flex;align-items:center;justify-content:flex-start;gap:.7rem;width:100%;padding:.5rem .6rem;border:0;border-radius:8px;background:none;color:var(--dim);text-decoration:none;min-height:2.6rem}
+.rail .go:hover{color:var(--ink);background:var(--raise)}.rail .go[aria-current],.rail .go[aria-expanded=true]{color:var(--ink);background:var(--tint);font-weight:600}.rail .go[aria-current] .icon{color:var(--act)}
+.rail .foot{margin-top:auto;display:grid;gap:.2rem}
+@media(max-width:760px){
+ .frame{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}.rail{grid-row:2;flex-direction:row;justify-content:space-around;gap:0;padding:.25rem .25rem calc(.25rem + env(safe-area-inset-bottom));border:0;border-top:1px solid var(--line);overflow:visible}
+ .rail .brand,.rail .wide{display:none}.rail .foot{margin:0;display:contents}.rail .go{flex:1 1 0;min-width:0;flex-direction:column;justify-content:center;gap:.1rem;padding:.3rem .1rem;font-size:.8rem;min-height:3.1rem}
+}
+@media(prefers-reduced-motion:no-preference){button,.go,.button{transition:background-color .12s,border-color .12s,color .12s}}
+@media print{.rail,.noprint{display:none!important}.frame{display:block;height:auto}:root{--bg:#fff;--card:#fff;--ink:#000;--dim:#333;--line:#999;--act:#000;--tint:#fff;--raise:#fff;color-scheme:light}}

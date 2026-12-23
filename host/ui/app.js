@@ -15,7 +15,7 @@ function show(s) {
   status = s;
   const e = s.engine.state;
   $("state").textContent = e.phase === "ready" ? `${e.model} on ${e.device}, ${e.tokens_per_second.toFixed(0)} tokens/s` : e.message || "Local model is off";
-  $("library").hidden = !s.library.url; if (s.library.url) $("library").href = s.library.url;
+  $("maps").hidden = !s.maps; $("guides").hidden = !s.guides; $("library").hidden = !s.library.url; if (s.library.url) $("library").href = s.library.url;
   $("hardware").textContent = `This PC: ${s.engine.ram_gib.toFixed(0)} GB memory, ${s.engine.free_gib.toFixed(0)} GB free. ` +
     (s.engine.gpus === null ? "Looking for a graphics card." : s.engine.gpus.length ? s.engine.gpus.map(g => g.name).join(", ") + "." : "No usable graphics card.");
   const box = $("models"); box.replaceChildren();
@@ -113,7 +113,7 @@ function result(to, r) {
   }
 }
 function empty() {
-  const e = el("div"); e.id = "empty"; e.append(el("p", "", "Ask anything. With the library on, answers link to the pages they came from."));
+  const e = el("div"); e.id = "empty"; e.append(el("h1", "", "What do you need to know?"), el("p", "", "Everything runs on this PC, without internet. With the library on, answers link to the pages they came from."));
   for (const q of ["How do I make river water safe to drink?", "How do I treat a small burn?", "Write a C program that counts the words in its input."]) {
     const b = el("button", "", q); b.type = "button"; b.onclick = () => { $("text").value = q; $("text").focus(); }; e.append(b);
   }
@@ -149,7 +149,7 @@ async function ask(question) {
         if (v.thinking) { think.hidden = false; thought.append(v.thinking); thought.scrollTop = thought.scrollHeight; }
         if (v.sources?.length) {
           const u = el("ol", "sources");
-          v.sources.forEach((s, i) => { const li = el("li", "", `[${i + 1}] `), ok = /^http:\/\/127\.0\.0\.1:\d+\/content\//.test(s.url), k = el(ok ? "a" : "span", "", s.title); if (ok) { k.href = s.url; k.target = "_blank"; k.rel = "noreferrer noopener"; } li.append(k, ` (${s.book})`); u.append(li); });
+          v.sources.forEach((s, i) => { const li = el("li", "", `[${i + 1}] `), ok = /^(http:\/\/127\.0\.0\.1:\d+\/content|pages)\//.test(s.url), k = el(ok ? "a" : "span", "", s.title); if (ok) { k.href = s.url; k.target = "_blank"; k.rel = "noreferrer noopener"; } li.append(k, ` (${s.book})`); u.append(li); });
           a.append(u);
         }
         if (v.text) { text += v.text; line.hidden = true; if (!due) { due = true; requestAnimationFrame(() => { due = false; const k = near(); render(body, text); down(k); }); } }
@@ -168,7 +168,10 @@ $("text").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isCompos
 $("stop").onclick = () => busy?.abort();
 $("new").onclick = () => { busy?.abort(); talk = []; empty(); $("text").focus(); };
 $("target").onchange = where;
-$("settings").onclick = () => { const p = $("panel"); p.hidden = !p.hidden; $("settings").setAttribute("aria-expanded", String(!p.hidden)); };
+const panel = open => { $("panel").hidden = !open; $("settings").setAttribute("aria-expanded", String(open)); (open ? $("close") : $("settings")).focus(); };
+$("settings").onclick = () => panel($("panel").hidden);
+$("close").onclick = () => panel(false);
+$("panel").onkeydown = e => { if (e.key === "Escape") panel(false); };
 $("ssave").onchange = () => { $("spassrow").hidden = !$("ssave").checked; };
 $("unlock").onsubmit = async e => { e.preventDefault(); const pass = $("unlockpass").value; $("unlockpass").value = ""; await act(call("vault/unlock", { pass })); };
 $("lock").onclick = () => act(call("vault/lock", {}));

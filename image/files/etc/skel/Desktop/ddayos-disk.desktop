@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=DDayOS: look at a disk of this PC
+Comment=Open a disk read-only
+Categories=System;
+Icon=drive-harddisk
+Exec=qterminal -e sudo /usr/local/sbin/ddayos-disk

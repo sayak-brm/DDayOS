@@ -1,5 +1,4 @@
-<!doctype html><html lang="en"><title>DDayOS: Disk recovery steps</title><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>:root{color-scheme:light dark}body{font:17px/1.55 system-ui,sans-serif;max-width:46rem;margin:0 auto;padding:1.5rem}pre,code{font:15px/1.45 ui-monospace,Consolas,monospace}pre{overflow-x:auto;padding:.8rem;border:1px solid #8886;border-radius:4px}table{border-collapse:collapse}td,th{border:1px solid #8886;padding:.3rem .6rem;text-align:left;vertical-align:top}h2{margin-top:2rem}</style>
-<h1>Recover a failing disk or deleted files</h1>
+<!--{"title":"Recover a failing disk or deleted files","print":true}-->
 <ol>
 <li><b>Stop using the disk now.</b> Every write can destroy what you want back. Do not install anything on it and do not run a repair such as <code>chkdsk</code> or <code>fsck</code> yet.</li>
 <li><b>Clicking, grinding, or vanishing from the system?</b> Switch it off. If the data matters, a recovery lab has the best chance. Every extra start can make it worse.</li>
@@ -21,4 +20,3 @@ sudo ddrescue -d -r3 /dev/sdX /mnt/big/disk.img /mnt/big/disk.map    # then retr
 <p>Reallocated, pending or uncorrectable sectors above 0 mean: copy the data now. A clean report does not prove the disk is fine.</p>
 <h2>SSDs</h2>
 <p>Deleted files on an SSD are often gone within minutes, because the drive erases freed space by itself (TRIM). Power it off quickly if you want to try.</p>
-</html>

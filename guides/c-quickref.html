@@ -1,5 +1,4 @@
-<!doctype html><html lang="en"><title>DDayOS: C11 quick reference</title><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>:root{color-scheme:light dark}body{font:17px/1.55 system-ui,sans-serif;max-width:46rem;margin:0 auto;padding:1.5rem}pre,code{font:15px/1.45 ui-monospace,Consolas,monospace}pre{overflow-x:auto;padding:.8rem;border:1px solid #8886;border-radius:4px}table{border-collapse:collapse}td,th{border:1px solid #8886;padding:.3rem .6rem;text-align:left;vertical-align:top}h2{margin-top:2rem}</style>
-<h1>C11 quick reference</h1>
+<!--{"title":"C11 quick reference","print":true}-->
 <pre>cc -std=c11 -Wall -Wextra -g -fsanitize=address,undefined prog.c -o prog -lm</pre>
 <h2>Types and formats</h2>
 <table><tr><th>Type</th><th>At least</th><th>printf</th><th>scanf</th></tr>
@@ -48,4 +47,4 @@ _Atomic int counter;  _Alignas(16) char block[64];  _Noreturn void die(void);</p
 <li><code>strncpy</code> may leave out the final zero. Prefer <code>snprintf(dst, sizeof dst, "%s", src)</code>.</li>
 <li><code>sizeof</code> on an array parameter gives the size of a pointer.</li>
 <li>Pass <code>unsigned char</code> values to <code>isalpha</code> and friends.</li>
-</ul></html>
+</ul>

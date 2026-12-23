@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=DDayOS: set up saved data
+Comment=Make the encrypted area for settings and files
+Categories=System;
+Icon=drive-removable-media-usb
+Exec=qterminal -e sudo /usr/local/sbin/ddayos-saved

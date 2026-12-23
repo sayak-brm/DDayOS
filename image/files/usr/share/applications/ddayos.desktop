@@ -1,6 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=DDayOS
+Name=DDayOS: library, maps, chat
 Categories=System;
+Icon=ddayos
 Comment=Documents, chat and programs
 Exec=qterminal -e /usr/local/bin/ddayos-start

@@ -190,6 +190,35 @@ Lesson: a boot test does not prove the data is right.
 
 The image holds no test code: the virtual machine passes the test in from outside. The image file was unchanged afterwards.
 
+## Maps, emergency pages, new interface and desktop (24 December 2026)
+
+**Size.** The image is now 29,599,203,328 bytes, 92.5% of 32 GB. 20.8 GiB of files, 2.2 GiB free, and the live system takes 1.5 of 2.5 GiB.
+
+**Maps.** The official extract tool dropped the connection once and stalled once on India, and cannot go on from where it stopped. `tools/pmtiles.py` replaces it: all 87,381 tiles of the world map are byte for byte the same,
+the official `verify` accepts the files, and the world came in at 15 MB/s against 2. India to zoom 14: 1,788 MiB. A place opens in about a second.
+
+**Pages.** `tests/host/pages.py` opens 10 pages in Chrome at 360, 390, 820, 1280 and 1920 pixels, dark and light: no sideways scrolling, no errors, no request that leaves the PC. It does not judge looks; those were checked by eye.
+
+**Small models and the emergency cards.** 20 questions, table in [WIZARD-PLAN.md](WIZARD-PLAN.md). Before the cards, LFM2.5-1.2B advised one cup of bleach for a gallon of drinking water (right: 8 drops), also while the library was still starting.
+Now the matching card is always given to the model. Water, bleach, burn, bleeding and dehydration questions are then answered correctly by the three small models that work here, and by Qwen3.5-4B.
+
+**Corrected in the material we took over:** baby CPR and choking (two fingers are no longer advised), radio frequencies that hold only in the Americas, and the 1992 Army manual's advice to loosen a tourniquet, which now carries a warning.
+No doctor or radio professional has reviewed the pages, and no native speaker the Hindi phrases.
+
+**Boot tests** (QEMU, Secure Boot, no network): all eight steps pass.
+
+| Step | Result |
+|---|---|
+| Normal start, saved area made, used, kept over a restart, hidden without the passphrase | Pass |
+| Processor only | Pass |
+| Languages | All 13 are there with their manuals, and no manual without its language. `dday run` works for C, C++, Python, Lua, Perl, JavaScript, Bash, Tcl and SQL |
+| Maps, map viewer, pages, tools, which program opens which file | Pass |
+| Large model, 14 GB | Ready after 62 s, 8.7 tokens/s, 3.2 GiB of memory left. While another job used the same disk and memory: 292 s and 0.3 tokens/s |
+
+The saved-data step failed once in between, because the test typed before the new picture menu was there. The test now waits for the screen.
+
+**Found only by looking at pictures of the desktop,** with all checks green: web pages opened in the word processor. Fixed, and now checked.
+
 ## Not proven yet
 
 - Any real PC booted from the stick, the open NVIDIA driver, and a Mac (the Mac programs build but were never run).

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Maps. DDayOS</title><link rel="icon" href="icon.svg"><link rel="stylesheet" href="lib/maplibre-gl.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="map.css"><script src="theme.js"></script>
+</head>
+<body>
+<!--icons-->
+<div class="frame">
+<nav class="rail" aria-label="DDayOS">
+  <a class="brand" href="./"><svg><use href="#i-mark"/></svg>DDayOS</a>
+  <a class="go" href="./"><svg class="icon"><use href="#i-chat"/></svg>Chat</a>
+  <a class="go" id="library" target="_blank" rel="noreferrer noopener" hidden><svg class="icon"><use href="#i-book"/></svg>Library</a>
+  <a class="go" href="map.html" aria-current="page"><svg class="icon"><use href="#i-map"/></svg>Maps</a>
+  <a class="go" href="pages/survival/index.html"><svg class="icon"><use href="#i-aid"/></svg>Emergency</a>
+  <div class="foot"><button class="go" type="button" data-theme-button><svg class="icon"><use href="#i-theme"/></svg><span>Light</span></button></div>
+</nav>
+<main>
+  <div id="map" aria-label="Map"></div>
+  <div id="find">
+    <form id="search" role="search"><label class="hide" for="q">Town or coordinates</label><input id="q" type="search" placeholder="Town, or 28.61, 77.21" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="hits"></form>
+    <ul id="hits" role="listbox" hidden></ul>
+  </div>
+  <div id="spot" hidden><p id="where" role="status"></p><div class="acts"><button id="copy" type="button">Copy</button><button id="measure" type="button">Measure from here</button><button id="clear" type="button">Clear</button></div></div>
+  <p id="info"></p>
+</main>
+</div>
+<script src="lib/pmtiles.js"></script>
+<script type="module" src="map.js"></script>
+</body>
+</html>

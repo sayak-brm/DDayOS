@@ -1,4 +1,22 @@
 live-boot live-config live-config-systemd systemd-sysv sudo user-setup cryptsetup cryptsetup-initramfs bubblewrap zstd curl dbus-x11 dbus-user-session polkitd
-xserver-xorg-core xserver-xorg-input-libinput xserver-xorg-video-fbdev xinit lxqt-core lxqt-session lxqt-policykit openbox lightdm lightdm-gtk-greeter network-manager nm-tray firefox-esr fonts-dejavu fonts-noto-core pcmanfm-qt qterminal
-xdg-utils mesa-vulkan-drivers libgl1-mesa-dri vulkan-tools mokutil zenity
-gddrescue testdisk smartmontools partclone clonezilla gparted ntfs-3g exfatprogs dosfstools sleuthkit restic rsync par2 age 7zip memtest86+
+xserver-xorg-core xserver-xorg-input-libinput xserver-xorg-video-fbdev xinit lxqt-core lxqt-session lxqt-policykit lxqt-config lxqt-powermanagement lxqt-themes lxqt-qtplugin openbox lightdm lightdm-gtk-greeter network-manager nm-tray firefox-esr pcmanfm-qt qterminal
+breeze-icon-theme qt6-svg-plugins fonts-dejavu fonts-noto-core fonts-noto-color-emoji xdg-utils mesa-vulkan-drivers libgl1-mesa-dri vulkan-tools mokutil zenity libnotify-bin
+# sound
+pipewire-audio wireplumber pavucontrol-qt alsa-utils firmware-sof-signed
+# languages. Their manuals are in the library: image/files/usr/share/ddayos/runtimes.txt must match
+gcc g++ libc6-dev make gdb python3 lua5.4 perl perl-doc sqlite3 nodejs tcl git jq shellcheck man-db manpages manpages-dev bash-completion
+# files and text
+mc ncdu tree fzf ripgrep fd-find pv file nano vim-tiny less bat tmux hexedit xxd bc featherpad
+# archives
+lxqt-archiver zip unzip xz-utils 7zip unrar-free cabextract
+# pictures, sound, film, PDF, writing
+lximage-qt qpdfview mpv ffmpeg poppler-utils qpdf img2pdf tesseract-ocr tesseract-ocr-eng libimage-exiftool-perl abiword gnumeric qalculate-gtk
+# secrets
+keepassxc age gnupg
+# network and radio
+iproute2 iputils-ping traceroute mtr-tiny bind9-dnsutils nmap tcpdump netcat-openbsd openssh-client wireguard-tools wget aria2 iperf3 ethtool iw rfkill picocom chirp
+# this PC
+htop lsof strace iotop-c dmidecode lshw inxi pciutils usbutils lm-sensors nvme-cli hdparm
+# rescue
+gddrescue testdisk foremost safecopy extundelete smartmontools partclone clonezilla gparted sleuthkit restic rsync par2 memtest86+
+ntfs-3g exfatprogs dosfstools btrfs-progs xfsprogs f2fs-tools hfsplus udftools dislocker wimtools

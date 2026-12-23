@@ -20,6 +20,7 @@ struct App {
     root: PathBuf,
     engine: Arc<engine::Engine>,
     library: Mutex<Result<Arc<docs::Library>, String>>,
+    cards: Vec<docs::Card>,
     services: Mutex<Vec<(Service, bool)>>, // bool: also saved in the vault
     unlocked: AtomicBool,
     vault_lock: Mutex<()>,
@@ -53,6 +54,8 @@ impl App {
             "engine": engine::status(&self.engine),
             "library": match &*lib { Ok(l) => json!({"url": l.url()}), Err(e) => json!({"message": e}) },
             "programs": self.sandbox.state(),
+            "maps": self.root.join("docs/maps/maps.json").is_file() && self.root.join("apps/shared/map").is_dir(),
+            "guides": self.root.join("docs/html/survival/index.html").is_file(),
             "vault": {"exists": self.vault_path().exists(), "unlocked": self.unlocked.load(Ordering::SeqCst)},
             "services": self.services.lock().unwrap().iter().map(|(s, saved)| json!({"name": s.name, "base": s.base, "model": s.model, "saved": saved, "clear_text": s.lan_http})).collect::<Vec<_>>(),
         })
@@ -63,9 +66,26 @@ impl App {
             ("GET", "/") => Some(("text/html; charset=utf-8", include_str!("../ui/index.html"))),
             ("GET", "/app.js") => Some(("text/javascript; charset=utf-8", include_str!("../ui/app.js"))),
             ("GET", "/app.css") => Some(("text/css; charset=utf-8", include_str!("../ui/app.css"))),
+            ("GET", "/map.html") => Some(("text/html; charset=utf-8", include_str!("../ui/map.html"))),
+            ("GET", "/map.js") => Some(("text/javascript; charset=utf-8", include_str!("../ui/map.js"))),
+            ("GET", "/map.css") => Some(("text/css; charset=utf-8", include_str!("../ui/map.css"))),
+            ("GET", "/base.css") => Some(("text/css; charset=utf-8", include_str!("../ui/base.css"))),
+            ("GET", "/theme.js") => Some(("text/javascript; charset=utf-8", include_str!("../ui/theme.js"))),
+            ("GET", "/icon.svg") => Some(("image/svg+xml", include_str!("../ui/icon.svg"))),
             _ => None,
         };
-        if let Some((kind, text)) = page { return r.reply(200, kind, text.as_bytes()) }
+        if let Some((kind, text)) = page { return r.reply(200, kind, text.replacen("<!--icons-->", include_str!("../ui/icons.html"), 1).as_bytes()) }
+        if r.method == "GET" {
+            match r.path.as_str() { "/sans.woff2" => return r.reply(200, "font/woff2", include_bytes!("../ui/sans.woff2")), "/mono.woff2" => return r.reply(200, "font/woff2", include_bytes!("../ui/mono.woff2")), _ => {} }
+            // Three folders of the stick can be read: the pages, the maps and the map viewer.
+            let found = [("/pages/", "docs/html"), ("/maps/", "docs/maps"), ("/lib/", "apps/shared/map")].iter().find_map(|(at, dir)| Some((self.root.join(dir), http::inside(r.path.strip_prefix(at)?)?)));
+            if let Some((dir, rest)) = found {
+                let (p, kind) = (dir.join(rest), http::kind_of(&r.path));
+                // A map label in a script without letters on the stick: an empty set of letters, not an error that hides every label nearby.
+                if r.path.ends_with(".pbf") && !p.exists() { return r.reply(200, kind, b"") }
+                return r.file(&p, kind)
+            }
+        }
         if r.method == "GET" && r.path == "/api/status" { let s = self.status(); return r.json(200, &s) }
         if r.method != "POST" { return r.reply(404, "text/plain", b"Not found") }
         let Ok(mut v) = serde_json::from_slice::<Value>(&r.body) else { return r.reply(400, "text/plain", b"Not valid JSON") };
@@ -173,10 +193,22 @@ impl App {
         let question = msgs.last().filter(|m| m.0 == "user").ok_or("The last message must be a question.")?.1.clone();
         let mut system = NOTE.to_string();
         let mut say = |v: Value| http::send_event(out, &v).is_ok();
-        if v["docs"].as_bool().unwrap_or(false) {
-            let lib = self.library.lock().unwrap().clone();
+        // The emergency cards are always used, also while the library starts or is switched off.
+        let card = docs::card_for(&self.cards, &question);
+        let excerpts = |found: &[docs::Source]| found.iter().enumerate().map(|(i, s)| format!("[{}] {} ({})\n{}\n\n", i + 1, s.title, s.book, s.text)).collect::<String>();
+        let wanted = v["docs"].as_bool().unwrap_or(false);
+        let lib = self.library.lock().unwrap().clone();
+        if !wanted || lib.is_err() {
+            if let (true, Err(e)) = (wanted, &lib) { say(json!({"note": format!("Answering without the library. {e}")})); }
+            if let Some(c) = card.clone() {
+                let found = [c];
+                say(json!({"sources": found}));
+                system = format!("{NOTE}\n\n{DOC_NOTE}");
+                msgs.last_mut().unwrap().1 = format!("Excerpts:\n\n{}Question: {question}", excerpts(&found));
+            }
+        } else {
             match lib {
-                Err(e) => { say(json!({"note": format!("Answering without the documents. {e}")})); }
+                Err(_) => {}
                 Ok(lib) => {
                     say(json!({"status": "Searching the documents…"}));
                     // Ask the model for better search words, unless that would take too long.
@@ -187,13 +219,12 @@ impl App {
                             &mut |p| { if let llm::Piece::Text(t) = p { extra.push_str(&t) } extra.len() < 300 });
                     }
                     let phrases: Vec<String> = extra.lines().map(|l| l.trim_matches(|c: char| !c.is_alphanumeric()).to_string()).filter(|l| !l.is_empty() && l.len() < 80).take(2).collect();
-                    let found = lib.find(&question, &phrases, if slow { 2400 } else { 6000 });
+                    let found = lib.find(&question, &phrases, if slow { 2400 } else { 6000 }, card);
                     say(json!({"sources": found, "phrases": phrases}));
                     if found.is_empty() { say(json!({"note": "Nothing useful was found in the documents. This answer is from the model alone."})); }
                     else {
                         system = format!("{NOTE}\n\n{DOC_NOTE}");
-                        let ex: String = found.iter().enumerate().map(|(i, s)| format!("[{}] {} ({})\n{}\n\n", i + 1, s.title, s.book, s.text)).collect();
-                        msgs.last_mut().unwrap().1 = format!("Excerpts:\n\n{ex}Question: {question}");
+                        msgs.last_mut().unwrap().1 = format!("Excerpts:\n\n{}Question: {question}", excerpts(&found));
                     }
                 }
             }
@@ -359,7 +390,7 @@ fn main() {
     let (quit, wait) = mpsc::channel();
     let app = Arc::new(App {
         engine: engine::Engine::new(&root, &bin, tmp.join("chat.log")), library: Mutex::new(Err("The document library is starting. From a slow stick this can take minutes.".into())),
-        services: Mutex::new(vec![]), unlocked: AtomicBool::new(false), vault_lock: Mutex::new(()), quit: quit.clone(), root: root.clone(), sandbox: sandbox::Sandbox::new(), last_files: Mutex::new((0, vec![])),
+        services: Mutex::new(vec![]), unlocked: AtomicBool::new(false), vault_lock: Mutex::new(()), quit: quit.clone(), cards: docs::read_cards(&root.join("docs").join("cards")), root: root.clone(), sandbox: sandbox::Sandbox::new(), last_files: Mutex::new((0, vec![])),
     });
     let listener = match http::bind(8789) { Ok(l) => l, Err(e) => { eprintln!("  Could not start: {e}"); std::process::exit(1) } };
     let secret = engine::secret();

@@ -1,0 +1,27 @@
+[Default Applications]
+text/html=firefox-esr.desktop
+application/xhtml+xml=firefox-esr.desktop
+x-scheme-handler/http=firefox-esr.desktop
+x-scheme-handler/https=firefox-esr.desktop
+image/svg+xml=firefox-esr.desktop
+application/pdf=qpdfview.desktop
+text/plain=featherpad.desktop
+text/x-python=featherpad.desktop
+text/x-csrc=featherpad.desktop
+application/json=featherpad.desktop
+application/x-shellscript=featherpad.desktop
+text/csv=org.gnumeric.gnumeric.desktop
+inode/directory=pcmanfm-qt.desktop
+image/png=lximage-qt.desktop
+image/jpeg=lximage-qt.desktop
+image/gif=lximage-qt.desktop
+image/webp=lximage-qt.desktop
+audio/mpeg=mpv.desktop
+audio/flac=mpv.desktop
+audio/x-wav=mpv.desktop
+video/mp4=mpv.desktop
+video/x-matroska=mpv.desktop
+video/webm=mpv.desktop
+application/zip=lxqt-archiver.desktop
+application/x-7z-compressed=lxqt-archiver.desktop
+application/x-tar=lxqt-archiver.desktop

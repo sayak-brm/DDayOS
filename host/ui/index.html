@@ -1,37 +1,49 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>DDayOS</title><link rel="stylesheet" href="app.css">
+<title>DDayOS</title><link rel="icon" href="icon.svg"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="app.css"><script src="theme.js"></script>
 </head>
 <body>
-<header>
-  <h1>DDayOS</h1>
-  <p id="state" role="status"></p>
-  <nav><a id="library" target="_blank" rel="noreferrer noopener" hidden>Library</a><button id="new" type="button">New chat</button><button id="settings" type="button" aria-expanded="false" aria-controls="panel">Settings</button></nav>
-</header>
+<!--icons-->
+<div class="frame">
+<nav class="rail" aria-label="DDayOS">
+  <a class="brand" href="./"><svg><use href="#i-mark"/></svg>DDayOS</a>
+  <a class="go" href="./" aria-current="page"><svg class="icon"><use href="#i-chat"/></svg>Chat</a>
+  <a class="go" id="library" target="_blank" rel="noreferrer noopener" hidden><svg class="icon"><use href="#i-book"/></svg>Library</a>
+  <a class="go" id="maps" href="map.html" hidden><svg class="icon"><use href="#i-map"/></svg>Maps</a>
+  <a class="go" id="guides" href="pages/survival/index.html" hidden><svg class="icon"><use href="#i-aid"/></svg>Emergency</a>
+  <div class="foot">
+    <button class="go wide" type="button" data-theme-button><svg class="icon"><use href="#i-theme"/></svg><span>Light</span></button>
+    <button class="go" id="settings" type="button" aria-expanded="false" aria-controls="panel"><svg class="icon"><use href="#i-gear"/></svg>Settings</button>
+  </div>
+</nav>
 <main>
   <section id="talk" aria-label="Chat">
+    <div id="top"><p id="state" role="status"></p><button id="new" type="button"><svg class="icon"><use href="#i-new"/></svg>New chat</button></div>
     <div id="log" aria-live="polite"></div>
     <form id="ask">
-      <label class="hide" for="text">Your question</label>
-      <textarea id="text" rows="2" placeholder="Ask something" autocomplete="off"></textarea>
-      <label id="inputrow" hidden>Input for the program <textarea id="stdin" rows="2" spellcheck="false"></textarea></label>
-      <div class="row">
-        <label>Answer with <select id="target"></select></label>
-        <label><input id="docs" type="checkbox" checked> Look in the library</label>
-        <label><input id="program" type="checkbox"> Write and run a C program</label>
-        <button id="send" class="main">Ask</button><button id="stop" type="button" hidden>Stop</button>
+      <div id="box">
+        <label class="hide" for="text">Your question</label>
+        <textarea id="text" rows="2" placeholder="Ask something" autocomplete="off"></textarea>
+        <label id="inputrow" hidden>Input for the program <textarea id="stdin" rows="2" spellcheck="false"></textarea></label>
+        <div class="row">
+          <label class="check"><input id="docs" type="checkbox" checked> Look in the library</label>
+          <label class="check"><input id="program" type="checkbox"> Write and run a C program</label>
+          <button id="send" class="main">Ask</button><button id="stop" type="button" hidden>Stop</button>
+        </div>
       </div>
-      <p id="where"></p>
+      <div id="under"><p id="where"></p><label>Answer with <select id="target"></select></label></div>
     </form>
   </section>
   <aside id="panel" hidden aria-label="Settings">
-    <h2>Local model</h2>
+    <div class="head"><h2>Settings</h2><button id="close" type="button">Close</button></div>
+    <button id="look" type="button" data-theme-button><svg class="icon"><use href="#i-theme"/></svg><span>Light</span></button>
+    <h3>Local model</h3>
     <p id="hardware"></p>
     <div id="models"></div>
-    <label><input id="cpu" type="checkbox"> Do not use the graphics card</label>
-    <h2>Remote services</h2>
+    <label class="check"><input id="cpu" type="checkbox"> Do not use the graphics card</label>
+    <h3>Remote services</h3>
     <p>Off unless you pick one under “Answer with”. Your question, the chat so far and any library excerpts are then sent to that service.</p>
     <div id="services"></div>
     <form id="unlock" hidden><label>Passphrase for saved keys <input id="unlockpass" type="password" autocomplete="off"></label><button>Unlock</button></form>
@@ -42,16 +54,17 @@
         <label>Address <input id="sbase" required placeholder="https://api.example.com/v1" spellcheck="false"></label>
         <label>Model <input id="smodel" required spellcheck="false"></label>
         <label>Key <input id="skey" type="password" autocomplete="off"></label>
-        <label><input id="ssave" type="checkbox"> Save the key on the stick, encrypted</label>
+        <label class="check"><input id="ssave" type="checkbox"> Save the key on the stick, encrypted</label>
         <label id="spassrow" hidden>Passphrase <input id="spass" type="password" autocomplete="off"><small>At least four random words. If you forget it, the saved keys are lost.</small></label>
         <button>Add</button>
       </form>
     </details>
     <p id="problem" role="alert"></p>
-    <h2>Stop</h2>
+    <h3>Stop</h3>
     <button id="quit" type="button">Stop DDayOS</button>
   </aside>
 </main>
+</div>
 <script src="app.js"></script>
 </body>
 </html>

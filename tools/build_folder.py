@@ -3,6 +3,7 @@ usage: build_folder.py CACHE_DIR OUT_DIR [--download] [--host HOST_DIR]   HOST_D
 Every input is checked against its sha256 before use. Any mismatch stops the build."""
 import hashlib, io, json, os, re, shutil, sys, tarfile, time, urllib.error, urllib.request, zipfile
 from concurrent.futures import ThreadPoolExecutor
+import make_guides
 REPO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 KEEP = {  # program files taken from each archive; everything else in it is left out
     "kiwix": lambda n: n in ("kiwix-serve", "kiwix-serve.exe") or n.endswith(".dll"),
@@ -66,6 +67,17 @@ def unpack(path, dest, kind):
             if full.match(n): del files[n]
     for n, b in files.items():
         if KEEP[kind](n): open(os.path.join(dest, n), "wb").write(b)
+def parts(path, dest, want):
+    """Named files, or whole folders (names ending in /), from a tar archive. Every name on the list must be there."""
+    left = set(want)
+    with tarfile.open(path) as t:
+        for m in t:
+            k = m.name if m.name in want else next((w for w in want if w.endswith("/") and m.name.startswith(w)), None)
+            if not k or not m.isfile(): continue
+            rel = want[k] + m.name[len(k):]
+            if ".." in rel.split("/") or os.path.isabs(rel): raise SystemExit(f"odd name in {path}: {m.name}")
+            left.discard(k); to = os.path.join(dest, *rel.split("/")); os.makedirs(os.path.dirname(to), exist_ok=True); open(to, "wb").write(t.extractfile(m).read())
+    if left: raise SystemExit(f"{path} lacks {sorted(left)}")
 def main():
     cache, out = sys.argv[1:3]; lock = json.load(open(os.path.join(REPO, "manifest.lock"), encoding="utf8"))
     def fetch(i):
@@ -83,13 +95,18 @@ def main():
     with ThreadPoolExecutor(4) as ex: got = [g for g in ex.map(fetch, lock["items"]) if g]
     print(f"{len(got)} files match manifest.lock")
     shutil.copytree(os.path.join(REPO, "stick"), out, dirs_exist_ok=True); os.makedirs(os.path.join(out, "my-files"), exist_ok=True)
+    make_guides.make(out); known_zims = {os.path.basename(i["dest"]) for i in lock["items"] if i["kind"] == "zim"}
+    for n in os.listdir(os.path.join(out, "docs", "zim")) if os.path.isdir(os.path.join(out, "docs", "zim")) else []:
+        if n.endswith(".zim") and n not in known_zims: raise SystemExit(f"docs/zim/{n} is not in manifest.lock (left from an older build?). Move it away and run this again.")
     here = {i["id"] for i, _ in got}
     for i in lock["items"]:
         if i["id"] not in here:   # leave its link out of the start page
-            f = os.path.join(out, "START-HERE.html"); t = open(f, encoding="utf8").read(); open(f, "w", encoding="utf8", newline="\n").write("".join(l for l in t.splitlines(True) if i["dest"] not in l))
+            for f in ("START-HERE.html", "docs/html/survival/index.html"):
+                f = os.path.join(out, f); t = open(f, encoding="utf8").read(); open(f, "w", encoding="utf8", newline="\n").write("".join(l for l in t.splitlines(True) if os.path.basename(i["dest"]) not in l))
     for i, p in got:
         d = os.path.join(out, i["dest"]); os.makedirs(os.path.dirname(d), exist_ok=True)
-        if i["kind"] in KEEP: unpack(p, d, i["kind"])
+        if i["kind"] == "parts": parts(p, d, i["files"])
+        elif i["kind"] in KEEP: unpack(p, d, i["kind"])
         elif os.path.abspath(p) != os.path.abspath(d) and not (os.path.exists(d) and os.path.samefile(p, d)): place(p, d)
     own = []
     if "--host" in sys.argv:
@@ -107,10 +124,14 @@ def main():
                 old = os.path.join(out, "apps", plat, "ddayos")
                 if os.path.exists(old): os.remove(old)   # left over from an older build, not listed any more
                 print(f"NOTE: no ddayos program for {plat}: on such a Mac only the simple version starts. To add it: python build.py host-mac, then folder and image again.")
-    json.dump({"built_from": "manifest.lock", "items": [{k: i[k] for k in ("id", "version", "dest", "url", "size", "sha256", "sha256_source", "licence")} for i, _ in got], "built_here": own},
+    m = os.path.join(out, "docs", "maps", "maps.json"); maps = json.load(open(m, encoding="utf8"))["maps"] if os.path.exists(m) else []
+    for x in maps:
+        if os.path.getsize(os.path.join(out, "docs", "maps", x["file"])) != x["size"]: raise SystemExit(f"The map {x['file']} is not the one in maps.json. Run the maps step again.")
+    print("maps:", ", ".join(x["title"] for x in maps) or "none (run: python build.py maps)")
+    json.dump({"built_from": "manifest.lock", "items": [{k: i[k] for k in ("id", "version", "dest", "url", "size", "sha256", "sha256_source", "licence")} for i, _ in got], "maps": maps, "built_here": own},
               open(os.path.join(out, "manifest.json"), "w", encoding="utf8", newline="\n"), indent=1)
     with open(os.path.join(out, "SHA256SUMS"), "w", encoding="utf8", newline="\n") as f:  # lets the stick copy be checked
-        known = {i["dest"]: i["sha256"] for i, _ in got if i["kind"] not in KEEP}
+        known = {i["dest"]: i["sha256"] for i, _ in got if i["kind"] not in KEEP and i["kind"] != "parts"}; known.update({"docs/maps/" + x["file"]: x["sha256"] for x in maps})
         for r, _, fs in os.walk(out):
             for n in sorted(fs):
                 rel = os.path.relpath(os.path.join(r, n), out).replace(os.sep, "/")

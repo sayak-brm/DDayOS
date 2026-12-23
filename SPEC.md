@@ -1,6 +1,6 @@
 # DDayOS: offline AI on a 32 GB stick, spec
 
-Draft 3, 23 Dec 2026. Test results are in [MEASUREMENTS.md](MEASUREMENTS.md).
+Draft 4, 24 Dec 2026. Test results are in [MEASUREMENTS.md](MEASUREMENTS.md).
 Sizes were read from the publishers' servers on that date.
 **[U]** marks anything not verified. GiB = 2^30 bytes.
 
@@ -11,7 +11,7 @@ One USB stick that works in two ways:
 - **Plugged in:** open it on a running Windows, macOS or Linux PC. Docs, chat and sandboxed programs run without installing.
 - **Booted:** start an x86-64 PC from it into a small Debian system with the same files, plus recovery tools.
 
-**It fits.** The plan uses **24.70 GiB of 28.64 GiB**, leaving **3.94 GiB (14%)** free.
+**It fits.** An image may use 92.5% of the label, so 29.6 GB (27.57 GiB) on a 32 GB stick. See section 3.
 
 **Main choices**
 
@@ -20,7 +20,7 @@ One USB stick that works in two ways:
 3. A no-picture Wikipedia selection (3.23 GiB), not the full one (49 GiB without pictures).
 4. Programs the model writes are C11 compiled to WebAssembly, run by our own wasmtime host. The compiler runs in the same sandbox.
 
-**Not in version 1:** full Wikipedia, maps, voice, image generation, legacy BIOS boot, booting ARM PCs or Apple silicon Macs,
+**Not in version 1:** full Wikipedia, voice, image generation, legacy BIOS boot, booting ARM PCs or Apple silicon Macs,
 installing to a hard disk.
 
 ## 2. Prior art: what to reuse
@@ -35,9 +35,23 @@ None of the three READMEs describes a sandbox for model-written programs. That i
 
 ## 3. Size budget
 
-**Usable capacity: 28.64 GiB.** This is the smallest figure found for a "32 GB" stick:
+**Capacity: 27.57 GiB**, which is 92.5% of 32 GB. `build.py image` uses this limit and stops when less than 2 GiB would stay free.
+
+| Part | GiB now |
+|---|---|
+| Boot partition | 2.50, of which the live system uses 1.52 |
+| Encrypted saved data | 2.00 |
+| Chat models | 11.06 |
+| Documents | 7.10 |
+| Maps: world to zoom 8, India to zoom 14 | 2.27 |
+| Programs, map viewer, pages | 0.35 |
+| **Free for files** | **2.18** |
+
+What made room: manuals for languages that the boot system does not have were dropped (224 sets, 0.54 GiB).
+
+The first plan follows, for the record. It used the smallest figure found for a "32 GB" stick, 28.64 GiB:
 [30,752,636,928 bytes on a SanDisk Ultra Fit](https://forums.sandisk.com/t/why-does-my-sandisk-only-have-28-6gb/414494).
-Others report up to 29.8 GiB. The builder measures the real stick and refuses anything smaller than 28.64 GiB.
+Others report up to 29.8 GiB.
 
 | Item | GiB | Basis |
 |---|---|---|
@@ -134,16 +148,16 @@ This table is the target. Each "Yes" must pass the test plan before we claim it.
 | General | `wikipedia_en_top_nopic_2026-12` | 3.23 |
 | Medical | `wikipedia_en_medicine_nopic_2026-10` | 0.98 |
 | Linux help | `unix.stackexchange.com_en_all_2026-10` | 1.23 |
-| Coding | All 243 DevDocs sets (0.62), Arch wiki, OWASP cheat sheets, Open Data Structures | 0.80 |
+| Coding | DevDocs sets of the installed languages only (0.08), Arch wiki, OWASP cheat sheets, Open Data Structures | 0.26 |
 | Survival | `zimgit` post-disaster, water, medicine, food and knots; CD3WD; military medicine; NHS medicines | 1.41 |
-| **Total** | | **7.64** |
+| **Total** | | **7.10** |
 
 - The Wikipedia file is a selection of top articles without pictures. Its own description says the best 50,000 articles.
-- **Plain HTML/PDF set (0.30 cap, 5 MiB used):** water (EPA), disaster guide (FEMA), stick instructions, disk recovery steps, C and Python quick references.
-  **First aid is still missing here:** no freely licensed guide could be downloaded. The library covers it. It must open from `START-HERE.html` with no program running.
+- **Plain pages (35 MiB), open with no program running:** emergency cards with first aid, radio, psychological first aid, phrasebook, checklists, supplies, 14 PDF guides, disk recovery, C and Python quick references. Source: `guides/`.
+- **Maps:** the world to zoom 8 and chosen regions to zoom 14, cut from a dated Protomaps build by `tools/pmtiles.py`. Shown by MapLibre inside DDayOS, with search for towns, coordinates, distance and direction. The simple start (without the `ddayos` program) has no maps.
 - kiwix-serve is given the whole folder, so there is no index to build: adding a ZIM file is enough.
 - **Search:** kiwix-serve searches the ZIM files. The model first names two likely page titles, then up to three good matches go into the question (2,400 characters without a graphics card, 6,000 with one) and are linked as sources.
-  Hand-picked cards in `docs/cards/` come first; the first one is the EPA text on safe drinking water. No separate vector database.
+  Cards in `docs/cards/` come first: the EPA text on safe drinking water, and every emergency card. A small model gets these right only when it reads them. No separate vector database.
 - Medical and survival answers always show their source page, and the interface says the model can be wrong.
 - **Left out:** Stack Overflow (107 GiB), Python docs site (3.6, DevDocs has it at 5 MiB), Super User (3.74), MDN (0.55, overlaps DevDocs).
 

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Emergency guides
+Comment=First aid, radio, checklists. Works without starting anything
+Categories=System;
+Icon=help-contents
+Exec=/usr/local/bin/dday guides

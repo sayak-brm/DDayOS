@@ -1,0 +1,12 @@
+FILES      mc (two panes)  ncdu (what fills the disk)  tree  fzf  rg (search in files)  fdfind (find files)  rsync  pv
+TEXT       featherpad  nano  vi  less  batcat  jq  bc  hexedit  xxd
+ARCHIVES   lxqt-archiver  7z  zip  unzip  tar  xz  zstd  unrar-free  cabextract
+OFFICE     abiword  gnumeric  qpdfview  qalculate-gtk
+PDF        qpdf  pdftotext  pdfimages  img2pdf  tesseract (text from pictures, English)
+MEDIA      mpv  ffmpeg  lximage-qt  exiftool  pavucontrol-qt
+SECRETS    keepassxc  age  gpg  cryptsetup
+NETWORK    nmtui  ping  mtr  traceroute  dig  nmap  tcpdump  nc  ssh  wg  wget  aria2c  iperf3  iw
+RADIO      chirpw (program handhelds)  picocom (serial)
+THIS PC    htop  inxi -F  lshw  lsusb  lspci  sensors  dmidecode  nvme  hdparm  smartctl  strace  lsof
+RESCUE     dday disks (open a disk read-only)  ddrescue  testdisk  photorec  foremost  safecopy  extundelete  clonezilla  partclone  gparted  fls (sleuthkit)  restic  par2
+DISKS OF   Windows: ntfs, exfat, dislocker (BitLocker), wimlib-imagex   Mac: hfs+   Linux: ext4, btrfs, xfs, f2fs, LUKS
