@@ -1,0 +1,493 @@
+[
+ {
+  "id": "sum",
+  "answers": [
+   "```c\n#include <stdio.h>\n\nint main(void) {\n    long long sum = 0;\n    long long x;\n    int rc;\n    while ((rc = scanf(\"%lld\", &x)) != EOF) {\n        if (rc == 1) {\n            sum += x;\n        } else {\n            getchar(); /* skip a non-numeric character */\n        }\n    }\n    printf(\"%lld\\n\", sum);\n    return 0;\n}\n```"
+  ],
+  "first": true,
+  "second": true,
+  "errors": [
+   ""
+  ],
+  "tokens": 2053,
+  "seconds": 218.0,
+  "tok_s": [
+   9.816593127052968
+  ]
+ },
+ {
+  "id": "fizz",
+  "answers": [
+   "```c\n#include <stdio.h>\n\nint main(void)\n{\n    int n;\n    if (scanf(\"%d\", &n) != 1)\n        return 0;\n    for (int i = 1; i <= n; i++) {\n        if (i % 15 == 0)\n            printf(\"FizzBuzz\\n\");\n        else if (i % 3 == 0)\n            printf(\"Fizz\\n\");\n        else if (i % 5 == 0)\n            printf(\"Buzz\\n\");\n        else\n            printf(\"%d\\n\", i);\n    }\n    return 0;\n}\n```"
+  ],
+  "first": true,
+  "second": true,
+  "errors": [
+   ""
+  ],
+  "tokens": 290,
+  "seconds": 36.1,
+  "tok_s": [
+   10.571046467028246
+  ]
+ },
+ {
+  "id": "wc",
+  "answers": [
+   "```c\n#include <stdio.h>\n#include <ctype.h>\n\nint main(void)\n{\n    long newlines = 0, words = 0, bytes = 0;\n    int in_word = 0;\n    int c;\n\n    while ((c = fgetc(stdin)) != EOF) {\n        bytes++;\n        if (c == '\\n')\n            newlines++;\n        if (isspace((unsigned char)c)) {\n            in_word = 0;\n        } else if (!in_word) {\n            words++;\n            in_word = 1;\n        }\n    }\n\n    printf(\"%ld %ld %ld\\n\", newlines, words, bytes);\n    return 0;\n}\n```"
+  ],
+  "first": true,
+  "second": true,
+  "errors": [
+   ""
+  ],
+  "tokens": 610,
+  "seconds": 68.2,
+  "tok_s": [
+   10.292612204641536
+  ]
+ },
+ {
+  "id": "primes",
+  "answers": [
+   "```c\n#include <stdio.h>\n#include <stdbool.h>\n\nstatic bool is_prime(long long x)\n{\n    if (x < 2) return false;\n    for (long long i = 2; i * i <= x; i++) {\n        if (x % i == 0) return false;\n    }\n    return true;\n}\n\nint main(void)\n{\n    long long n;\n    if (scanf(\"%lld\", &n) != 1) {\n        printf(\"none\\n\");\n        return 0;\n    }\n\n    bool first = true;\n    for (long long i = 2; i <= n; i++) {\n        if (is_prime(i)) {\n            if (!first) printf(\" \");\n            printf(\"%lld\", i);\n            first = false;\n        }\n    }\n    if (first) printf(\"none\");\n    printf(\"\\n\");\n    return 0;\n}\n```"
+  ],
+  "first": true,
+  "second": true,
+  "errors": [
+   ""
+  ],
+  "tokens": 773,
+  "seconds": 87.4,
+  "tok_s": [
+   9.886834675577864
+  ]
+ },
+ {
+  "id": "revline",
+  "answers": [
+   "```c\n#include <stdio.h>\n#include <string.h>\n\nint main(void)\n{\n    char buf[1024];\n    if (fgets(buf, sizeof(buf), stdin) == NULL)\n        return 0;\n\n    size_t n = strlen(buf);\n    if (n > 0 && buf[n - 1] == '\\n') { buf[n - 1] = '\\0'; n--; }\n    if (n > 0 && buf[n - 1] == '\\r') { buf[n - 1] = '\\0'; n--; }\n\n    for (size_t i = 0; i < n; i++)\n        putchar(buf[n - 1 - i]);\n    putchar('\\n');\n\n    return 0;\n}\n```"
+  ],
+  "first": true,
+  "second": true,
+  "errors": [
+   ""
+  ],
+  "tokens": 882,
+  "seconds": 98.5,
+  "tok_s": [
+   9.85667532595919
+  ]
+ },
+ {
+  "id": "gcd",
+  "answers": [
+   "```c\n#include <stdio.h>\n\nint main(void) {\n    unsigned long long a, b;\n    if (scanf(\"%llu %llu\", &a, &b) != 2) {\n        return 1;\n    }\n    unsigned long long x = a, y = b;\n    while (y) {\n        unsigned long long t = x % y;\n        x = y;\n        y = t;\n    }\n    unsigned long long g = x;\n    unsigned long long l = (a / g) * b;\n    printf(\"%llu %llu\\n\", g, l);\n    return 0;\n}\n```"
+  ],
+  "first": true,
+  "second": true,
+  "errors": [
+   ""
+  ],
+  "tokens": 601,
+  "seconds": 67.1,
+  "tok_s": [
+   10.398858801504833
+  ]
+ },
+ {
+  "id": "sortu",
+  "answers": [
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n\nstatic int cmp_int(const void *a, const void *b)\n{\n    int x = *(const int *)a;\n    int y = *(const int *)b;\n    return (x > y) - (x < y);\n}\n\nint main(void)\n{\n    int n;\n    if (scanf(\"%d\", &n) != 1)\n        return 0;\n    if (n < 0)\n        n = 0;\n\n    int *arr = malloc(sizeof(int) * (n > 0 ? (size_t)n : 1));\n    if (arr == NULL)\n        return 1;\n\n    for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\", &arr[i]) != 1) {\n            free(arr);\n            return 0;\n        }\n    }\n\n    qsort(arr, (size_t)n, sizeof(int), cmp_int);\n\n    for (int i = 0; i < n; i++) {\n        if (i == 0 || arr[i] != arr[i - 1])\n            printf(\"%d\\n\", arr[i]);\n    }\n\n    free(arr);\n    return 0;\n}\n```"
+  ],
+  "first": true,
+  "second": true,
+  "errors": [
+   ""
+  ],
+  "tokens": 764,
+  "seconds": 86.4,
+  "tok_s": [
+   9.892425127631084
+  ]
+ },
+ {
+  "id": "binsearch",
+  "answers": [
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n\nint main(void)\n{\n    int n;\n    if (scanf(\"%d\", &n) != 1)\n        return 0;\n\n    int *a = malloc((size_t)n * sizeof(int));\n    if (n > 0 && a == NULL)\n        return 0;\n\n    for (int i = 0; i < n; i++) {\n        if (scanf(\"%d\", &a[i]) != 1) {\n            free(a);\n            return 0;\n        }\n    }\n\n    int q;\n    if (scanf(\"%d\", &q) != 1) {\n        free(a);\n        return 0;\n    }\n\n    for (int i = 0; i < q; i++) {\n        int x;\n        if (scanf(\"%d\", &x) != 1)\n            break;\n\n        int lo = 0, hi = n - 1;\n        int ans = -1;\n        while (lo <= hi) {\n            int mid = lo + (hi - lo) / 2;\n            if (a[mid] < x)\n                lo = mid + 1;\n            else if (a[mid] > x)\n                hi = mid - 1;\n            else {\n                ans = mid;\n                while (ans > 0 && a[ans - 1] == x)\n                    ans--;\n                break;\n            }\n        }\n\n        printf(\"%d\\n\", ans);\n    }\n\n    free(a);\n    return 0;\n}\n```"
+  ],
+  "first": true,
+  "second": true,
+  "errors": [
+   ""
+  ],
+  "tokens": 1216,
+  "seconds": 132.4,
+  "tok_s": [
+   9.830517031795532
+  ]
+ },
+ {
+  "id": "wordfreq",
+  "answers": [
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nstatic int is_letter(int c) {\n    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');\n}\n\ntypedef struct {\n    char *word;\n    long count;\n} Entry;\n\ntypedef struct {\n    Entry *entries;\n    size_t cap;\n    size_t count;\n} Table;\n\nstatic unsigned long hash_word(const char *s, size_t n) {\n    unsigned long h = 1469598103934665603ULL;\n    for (size_t i = 0; i < n; i++) {\n        h ^= (unsigned char)s[i];\n        h *= 1099511628211ULL;\n    }\n    return h;\n}\n\nstatic int table_ensure(Table *t) {\n    size_t newcap = t->cap * 2;\n    Entry *new = malloc(newcap * sizeof(Entry));\n    if (!new) return 0;\n    for (size_t i = 0; i < newcap; i++) {\n        new[i].word = NULL;\n        new[i].count = 0;\n    }\n    for (size_t i = 0; i < t->cap; i++) {\n        if (t->entries[i].word) {\n            size_t idx = hash_word(t->entries[i].word, strlen(t->entries[i].word)) % newcap;\n            while (new[idx].word) idx = (idx + 1) % newcap;\n            new[idx] = t->entries[i];\n        }\n    }\n    free(t->entries);\n    t->entries = new;\n    t->cap = newcap;\n    return 1;\n}\n\nstatic int table_add(Table *t, const char *word, size_t len) {\n    if (t->count * 2 >= t->cap) {\n        if (!table_ensure(t)) return 0;\n    }\n    unsigned long h = hash_word(word, len);\n    size_t idx = h % t->cap;\n    while (t->entries[idx].word) {\n        if (strlen(t->entries[idx].word) == len &&\n            memcmp(t->entries[idx].word, word, len) == 0) {\n            t->entries[idx].count++;\n            return 1;\n        }\n        idx = (idx + 1) % t->cap;\n    }\n    char *copy = malloc(len + 1);\n    if (!copy) return 0;\n    memcpy(copy, word, len);\n    copy[len] = '\\0';\n    t->entries[idx].word = copy;\n    t->entries[idx].count = 1;\n    t->count++;\n    return 1;\n}\n\nstatic int cmp_entry(const void *a, const void *b) {\n    const Entry *ea = *(const Entry **)a;\n    const Entry *eb = *(const Entry **)b;\n    if (ea->count != eb->count) {\n        return (ea->count > eb->count) ? -1 : 1;\n    }\n    return strcmp(ea->word, eb->word);\n}\n\nstatic void free_table(Table *t) {\n    for (size_t i = 0; i < t->cap; i++) {\n        if (t->entries[i].word) free(t->entries[i].word);\n    }\n    free(t->entries);\n}\n\nint main(void) {\n    size_t cap = 1 << 20;\n    char *buf = malloc(cap);\n    if (!buf) {\n        fprintf(stderr, \"memory error\\n\");\n        return 1;\n    }\n    size_t len = 0;\n    int c;\n    while ((c = getchar()) != EOF) {\n        if (len + 1 >= cap) {\n            size_t newcap = cap * 2;\n            char *newbuf = malloc(newcap);\n            if (!newbuf) {\n                fprintf(stderr, \"memory error\\n\");\n                free(buf);\n                return 1;\n            }\n            memcpy(newbuf, buf, len);\n            free(buf);\n            buf = newbuf;\n            cap = newcap;\n        }\n        buf[len++] = (char)c;\n    }\n\n    Table t;\n    t.entries = malloc(1024 * sizeof(Entry));\n    if (!t.entries) {\n        fprintf(stderr, \"memory error\\n\");\n        free(buf);\n        return 1;\n    }\n    for (size_t i = 0; i < 1024; i++) {\n        t.entries[i].word = NULL;\n        t.entries[i].count = 0;\n    }\n    t.cap = 1024;\n    t.count = 0;\n\n    size_t wcap = 256;\n    char *wbuf = malloc(wcap);\n    if (!wbuf) {\n        fprintf(stderr, \"memory error\\n\");\n        free_table(&t);\n        free(buf);\n        return 1;\n    }\n    size_t wlen = 0;\n\n    for (size_t i = 0; i < len; i++) {\n        int ch = buf[i];\n        if (is_letter(ch)) {\n            if (wlen + 1 >= wcap) {\n                size_t newcap = wcap * 2;\n                char *neww = malloc(newcap);\n                if (!neww) {\n                    fprintf(stderr, \"memory error\\n\");\n                    free_table(&t);\n                    free(wbuf);\n                    free(buf);\n                    return 1;\n                }\n                memcpy(neww, wbuf, wlen);\n                free(wbuf);\n                wbuf = neww;\n                wcap = newcap;\n            }\n            wbuf[wlen++] = (ch >= 'A' && ch <= 'Z') ? (char)(ch + 32) : (char)ch;\n        } else {\n            if (wlen > 0) {\n                if (!table_add(&t, wbuf, wlen)) {\n                    fprintf(stderr, \"memory error\\n\");\n                    free_table(&t);\n                    free(wbuf);\n                    free(buf);\n                    return 1;\n                }\n                wlen = 0;\n            }\n        }\n    }\n    if (wlen > 0) {\n        if (!table_add(&t, wbuf, wlen)) {\n            fprintf(stderr, \"memory error\\n\");\n            free_table(&t);\n            free(wbuf);\n            free(buf);\n            return 1;\n        }\n    }\n\n    free(wbuf);\n    free(buf);\n\n    size_t n = t.count;\n    Entry **arr = malloc(n * sizeof(Entry *));\n    if (!arr) {\n        fprintf(stderr, \"memory error\\n\");\n        free_table(&t);\n        return 1;\n    }\n    size_t j = 0;\n    for (size_t i = 0; i < t.cap; i++) {\n        if (t.entries[i].word) {\n            arr[j++] = &t.entries[i];\n        }\n    }\n    qsort(arr, n, sizeof(Entry *), cmp_entry);\n\n    for (size_t i = 0; i < n; i++) {\n        printf(\"%s %ld\\n\", arr[i]->word, arr[i]->count);\n    }\n\n    free(arr);\n    free_table(&t);\n    return 0;\n}\n```"
+  ],
+  "first": true,
+  "second": true,
+  "errors": [
+   ""
+  ],
+  "tokens": 5098,
+  "seconds": 530.9,
+  "tok_s": [
+   9.765687025709996
+  ]
+ },
+ {
+  "id": "matmul",
+  "answers": [
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n\nint main(void)\n{\n    int n;\n    if (scanf(\"%d\", &n) != 1 || n <= 0)\n        return 0;\n\n    size_t size = (size_t)n * (size_t)n;\n    long long *a = malloc(size * sizeof(long long));\n    long long *b = malloc(size * sizeof(long long));\n    long long *c = malloc(size * sizeof(long long));\n    if (!a || !b || !c) {\n        free(a); free(b); free(c);\n        return 1;\n    }\n\n    for (size_t i = 0; i < size; i++) {\n        if (scanf(\"%lld\", &a[i]) != 1) {\n            free(a); free(b); free(c);\n            return 0;\n        }\n    }\n    for (size_t i = 0; i < size; i++) {\n        if (scanf(\"%lld\", &b[i]) != 1) {\n            free(a); free(b); free(c);\n            return 0;\n        }\n    }\n\n    for (int i = 0; i < n; i++) {\n        for (int j = 0; j < n; j++) {\n            long long sum = 0;\n            for (int k = 0; k < n; k++)\n                sum += a[(size_t)i * n + k] * b[(size_t)k * n + j];\n            c[(size_t)i * n + j] = sum;\n        }\n    }\n\n    for (int i = 0; i < n; i++) {\n        for (int j = 0; j < n; j++) {\n            printf(\"%lld\", c[(size_t)i * n + j]);\n            if (j + 1 < n)\n                printf(\" \");\n        }\n        printf(\"\\n\");\n    }\n\n    free(a); free(b); free(c);\n    return 0;\n}\n```"
+  ],
+  "first": true,
+  "second": true,
+  "errors": [
+   ""
+  ],
+  "tokens": 1525,
+  "seconds": 163.6,
+  "tok_s": [
+   9.844997872860302
+  ]
+ },
+ {
+  "id": "rpn",
+  "answers": [
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include <limits.h>\n\nstatic int parse_int(const char *tok, long long *out)\n{\n    size_t n = strlen(tok);\n    if (n == 0) return -1;\n    long long v = 0;\n    for (size_t i = 0; i < n; i++) {\n        char c = tok[i];\n        if (c < '0' || c > '9') return -1;\n        int d = c - '0';\n        if (v > (LLONG_MAX - d) / 10) return -2; /* overflow */\n        v = v * 10 + d;\n    }\n    *out = v;\n    return 0;\n}\n\nstatic int add_safe(long long a, long long b, long long *out)\n{\n    if (b > 0 && a > LLONG_MAX - b) return -1;\n    if (b < 0 && a < LLONG_MIN - b) return -1;\n    *out = a + b;\n    return 0;\n}\n\nstatic int sub_safe(long long a, long long b, long long *out)\n{\n    if (b > 0 && a < LLONG_MIN + b) return -1;\n    if (b < 0 && a > LLONG_MAX + b) return -1;\n    *out = a - b;\n    return 0;\n}\n\nstatic int mul_safe(long long a, long long b, long long *out)\n{\n    if (a == 0 || b == 0) { *out = 0; return 0; }\n    if (a == 1) { *out = b; return 0; }\n    if (b == 1) { *out = a; return 0; }\n    if (a == -1) {\n        if (b == LLONG_MIN) return -1;\n        *out = -b; return 0;\n    }\n    if (b == -1) {\n        if (a == LLONG_MIN) return -1;\n        *out = -a; return 0;\n    }\n    if (a > 0 && b > 0) {\n        if (a > LLONG_MAX / b) return -1;\n    } else if (a < 0 && b < 0) {\n        if (a < LLONG_MAX / b) return -1;\n    } else if (a > 0 && b < 0) {\n        if (a > -(LLONG_MIN / b)) return -1;\n    } else { /* a < 0, b > 0 */\n        if (b > -(LLONG_MIN / a)) return -1;\n    }\n    *out = a * b;\n    return 0;\n}\n\nstatic int div_safe(long long a, long long b, long long *out)\n{\n    if (b == 0) return -2; /* division by zero */\n    if (a == LLONG_MIN && b == -1) return -1; /* overflow */\n    *out = a / b;\n    return 0;\n}\n\nstatic int read_line(char *buf, size_t size)\n{\n    size_t pos = 0;\n    int got = 0;\n    while (pos < size - 1) {\n        int c = getchar();\n        if (c == EOF) {\n            if (pos == 0 && !got) return -1;\n            break;\n        }\n        got = 1;\n        if (c == '\\n') break;\n        buf[pos++] = (char)c;\n    }\n    buf[pos] = '\\0';\n    return 0;\n}\n\nint main(void)\n{\n    char line[65536];\n    if (read_line(line, sizeof(line)) != 0) {\n        printf(\"error\\n\");\n        return 0;\n    }\n\n    /* tokenize by spaces */\n    size_t cap = 1024;\n    char **tokens = malloc(cap * sizeof(char *));\n    if (!tokens) { printf(\"error\\n\"); return 0; }\n    size_t n = 0;\n\n    const char *p = line;\n    while (*p) {\n        while (*p == ' ') p++;\n        if (!*p) break;\n        size_t len = 0;\n        while (p[len] && p[len] != ' ') len++;\n        if (n == cap) {\n            cap *= 2;\n            char **new_tokens = realloc(tokens, cap * sizeof(char *));\n            if (!new_tokens) { free(tokens); printf(\"error\\n\"); return 0; }\n            tokens = new_tokens;\n        }\n        tokens[n] = malloc(len + 1);\n        if (!tokens[n]) {\n            for (size_t i = 0; i < n; i++) free(tokens[i]);\n            free(tokens);\n            printf(\"error\\n\");\n            return 0;\n        }\n        memcpy(tokens[n], p, len);\n        tokens[n][len] = '\\0';\n        n++;\n        p += len;\n    }\n\n    /* stack */\n    size_t s_cap = 1024;\n    long long *stack = malloc(s_cap * sizeof(long long));\n    if (!stack) {\n        for (size_t i = 0; i < n; i++) free(tokens[i]);\n        free(tokens);\n        printf(\"error\\n\");\n        return 0;\n    }\n    size_t s = 0;\n    int failed = 0;\n\n    for (size_t i = 0; i < n; i++) {\n        const char *tok = tokens[i];\n        if (strcmp(tok, \"+\") == 0 || strcmp(tok, \"-\") == 0 ||\n            strcmp(tok, \"*\") == 0 || strcmp(tok, \"/\") == 0) {\n            if (s < 2) { failed = 1; break; }\n            long long b = stack[s - 1];\n            long long a = stack[s - 2];\n            s -= 2;\n            long long r;\n            int rc;\n            if (tok[0] == '+') rc = add_safe(a, b, &r);\n            else if (tok[0] == '-') rc = sub_safe(a, b, &r);\n            else if (tok[0] == '*') rc = mul_safe(a, b, &r);\n            else rc = div_safe(a, b, &r);\n            if (rc != 0) { failed = 1; break; }\n            if (s == s_cap) {\n                s_cap *= 2;\n                long long *new_stack = realloc(stack, s_cap * sizeof(long long));\n                if (!new_stack) {\n                    for (size_t j = 0; j < n; j++) free(tokens[j]);\n                    free(tokens);\n                    free(stack);\n                    printf(\"error\\n\");\n                    return 0;\n                }\n                stack = new_stack;\n            }\n            stack[s++] = r;\n        } else {\n            long long v;\n            int rc = parse_int(tok, &v);\n            if (rc != 0) { failed = 1; break; }\n            if (s == s_cap) {\n                s_cap *= 2;\n                long long *new_stack = realloc(stack, s_cap * sizeof(long long));\n                if (!new_stack) {\n                    for (size_t j = 0; j < n; j++) free(tokens[j]);\n                    free(tokens);\n                    free(stack);\n                    printf(\"error\\n\");\n                    return 0;\n                }\n                stack = new_stack;\n            }\n            stack[s++] = v;\n        }\n    }\n\n    int result_ok = 0;\n    long long result = 0;\n    if (!failed && s == 1) {\n        result = stack[0];\n        result_ok = 1;\n    }\n\n    for (size_t i = 0; i < n; i++) free(tokens[i]);\n    free(tokens);\n    free(stack);\n\n    if (result_ok) {\n        printf(\"%lld\\n\", result);\n    } else {\n        printf(\"error\\n\");\n    }\n    return 0;\n}\n```",
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include <limits.h>\n\nstatic int parse_int(const char *tok, long long *out)\n{\n    size_t n = strlen(tok);\n    if (n == 0) return -1;\n    long long v = 0;\n    for (size_t i = 0; i < n; i++) {\n        char c = tok[i];\n        if (c < '0' || c > '9') return -1;\n        int d = c - '0';\n        if (v > (LLONG_MAX - d) / 10) return -2; /* overflow */\n        v = v * 10 + d;\n    }\n    *out = v;\n    return 0;\n}\n\nstatic int add_safe(long long a, long long b, long long *out)\n{\n    if (b > 0 && a > LLONG_MAX - b) return -1;\n    if (b < 0 && a < LLONG_MIN - b) return -1;\n    *out = a + b;\n    return 0;\n}\n\nstatic int sub_safe(long long a, long long b, long long *out)\n{\n    if (b > 0 && a < LLONG_MIN + b) return -1;\n    if (b < 0 && a > LLONG_MAX + b) return -1;\n    *out = a - b;\n    return 0;\n}\n\nstatic int mul_safe(long long a, long long b, long long *out)\n{\n    if (a == 0 || b == 0) { *out = 0; return 0; }\n    if (a == 1) { *out = b; return 0; }\n    if (b == 1) { *out = a; return 0; }\n    if (a == -1) {\n        if (b == LLONG_MIN) return -1;\n        *out = -b; return 0;\n    }\n    if (b == -1) {\n        if (a == LLONG_MIN) return -1;\n        *out = -a; return 0;\n    }\n    if (a > 0 && b > 0) {\n        if (a > LLONG_MAX / b) return -1;\n    } else if (a < 0 && b < 0) {\n        if (a < LLONG_MAX / b) return -1;\n    } else if (a > 0 && b < 0) {\n        if (a > -(LLONG_MIN / b)) return -1;\n    } else { /* a < 0, b > 0 */\n        if (b > -(LLONG_MIN / a)) return -1;\n    }\n    *out = a * b;\n    return 0;\n}\n\nstatic int div_safe(long long a, long long b, long long *out)\n{\n    if (b == 0) return -2; /* division by zero */\n    if (a == LLONG_MIN && b == -1) return -1; /* overflow */\n    *out = a / b;\n    return 0;\n}\n\nstatic int read_line(char *buf, size_t size)\n{\n    size_t pos = 0;\n    int got = 0;\n    while (pos < size - 1) {\n        int c = getchar();\n        if (c == EOF) {\n            if (pos == 0 && !got) return -1;\n            break;\n        }\n        got = 1;\n        if (c == '\\n') break;\n        buf[pos++] = (char)c;\n    }\n    buf[pos] = '\\0';\n    return 0;\n}\n\nint main(void)\n{\n    char line[65536];\n    if (read_line(line, sizeof(line)) != 0) {\n        printf(\"error\\n\");\n        return 0;\n    }\n\n    /* tokenize by spaces */\n    size_t cap = 1024;\n    char **tokens = malloc(cap * sizeof(char *));\n    if (!tokens) { printf(\"error\\n\"); return 0; }\n    size_t n = 0;\n\n    const char *p = line;\n    while (*p) {\n        while (*p == ' ') p++;\n        if (!*p) break;\n        size_t len = 0;\n        while (p[len] && p[len] != ' ') len++;\n        if (n == cap) {\n            cap *= 2;\n            char **new_tokens = realloc(tokens, cap * sizeof(char *));\n            if (!new_tokens) { free(tokens); printf(\"error\\n\"); return 0; }\n            tokens = new_tokens;\n        }\n        tokens[n] = malloc(len + 1);\n        if (!tokens[n]) {\n            for (size_t i = 0; i < n; i++) free(tokens[i]);\n            free(tokens);\n            printf(\"error\\n\");\n            return 0;\n        }\n        memcpy(tokens[n], p, len);\n        tokens[n][len] = '\\0';\n        n++;\n        p += len;\n    }\n\n    /* stack */\n    size_t s_cap = 1024;\n    long long *stack = malloc(s_cap * sizeof(long long));\n    if (!stack) {\n        for (size_t i = 0; i < n; i++) free(tokens[i]);\n        free(tokens);\n        printf(\"error\\n\");\n        return 0;\n    }\n    size_t s = 0;\n    int failed = 0;\n\n    for (size_t i = 0; i < n; i++) {\n        const char *tok = tokens[i];\n        if (strcmp(tok, \"+\") == 0 || strcmp(tok, \"-\") == 0 ||\n            strcmp(tok, \"*\") == 0 || strcmp(tok, \"/\") == 0) {\n            if (s < 2) { failed = 1; break; }\n            long long b = stack[s - 1];\n            long long a = stack[s - 2];\n            s -= 2;\n            long long r;\n            int rc;\n            if (tok[0] == '+') rc = add_safe(a, b, &r);\n            else if (tok[0] == '-') rc = sub_safe(a, b, &r);\n            else if (tok[0] == '*') rc = mul_safe(a, b, &r);\n            else rc = div_safe(a, b, &r);\n            if (rc != 0) { failed = 1; break; }\n            if (s == s_cap) {\n                s_cap *= 2;\n                long long *new_stack = realloc(stack, s_cap * sizeof(long long));\n                if (!new_stack) {\n                    for (size_t j = 0; j < n; j++) free(tokens[j]);\n                    free(tokens);\n                    free(stack);\n                    printf(\"error\\n\");\n                    return 0;\n                }\n                stack = new_stack;\n            }\n            stack[s++] = r;\n        } else {\n            long long v;\n            int rc = parse_int(tok, &v);\n            if (rc != 0) { failed = 1; break; }\n            if (s == s_cap) {\n                s_cap *= 2;\n                long long *new_stack = realloc(stack, s_cap * sizeof(long long));\n                if (!new_stack) {\n                    for (size_t j = 0; j < n; j++) free(tokens[j]);\n                    free(tokens);\n                    free(stack);\n                    printf(\"error\\n\");\n                    return 0;\n                }\n                stack = new_stack;\n            }\n            stack[s++] = v;\n        }\n    }\n\n    int result_ok = 0;\n    long long result = 0;\n    if (!failed && s == 1) {\n        result = stack[0];\n        result_ok = 1;\n    }\n\n    for (size_t i = 0; i < n; i++) free(tokens[i]);\n    free(tokens);\n    free(stack);\n\n    if (result_ok) {\n        printf(\"%lld\\n\", result);\n    } else {\n        printf(\"error\\n\");\n    }\n    return 0;\n}\n```"
+  ],
+  "first": false,
+  "second": false,
+  "errors": [
+   "for input '7 -2 /\\n' the output was 'error\\n', expected '-3'",
+   "request failed: TimeoutError('timed out')"
+  ],
+  "tokens": 5280,
+  "seconds": 1794.1,
+  "tok_s": [
+   8.904229359333039
+  ]
+ },
+ {
+  "id": "infix",
+  "answers": [
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n#include <limits.h>\n\nstatic const char *s;\nstatic size_t pos;\nstatic int error;\n\nstatic void skip_spaces(void)\n{\n    while (s[pos] == ' ' || s[pos] == '\\t')\n        pos++;\n}\n\nstatic long long parse_number(void)\n{\n    if (!(s[pos] >= '0' && s[pos] <= '9')) {\n        error = 1;\n        return 0;\n    }\n    long long v = 0;\n    while (s[pos] >= '0' && s[pos] <= '9') {\n        int d = s[pos] - '0';\n        if (v > (LLONG_MAX - d) / 10) {\n            error = 1;\n            return 0;\n        }\n        v = v * 10 + d;\n        pos++;\n    }\n    return v;\n}\n\nstatic long long checked_mul(long long a, long long b)\n{\n    if (a == 0 || b == 0)\n        return 0;\n    unsigned long long am = (a < 0) ? (unsigned long long)(-(a + 1)) + 1ULL : (unsigned long long)a;\n    unsigned long long bm = (b < 0) ? (unsigned long long)(-(b + 1)) + 1ULL : (unsigned long long)b;\n    unsigned long long prod = am * bm;\n    if (prod > (unsigned long long)LLONG_MAX) {\n        if (a < 0 && b < 0 && prod == (unsigned long long)LLONG_MAX + 1ULL) {\n            return LLONG_MIN;\n        }\n        error = 1;\n        return 0;\n    }\n    if (a < 0 || b < 0)\n        return -(long long)prod;\n    return (long long)prod;\n}\n\nstatic long long checked_add(long long a, long long b)\n{\n    if (b > 0 && a > LLONG_MAX - b) { error = 1; return 0; }\n    if (b < 0 && a < LLONG_MIN - b) { error = 1; return 0; }\n    return a + b;\n}\n\nstatic long long parse_factor(void);\n\nstatic long long parse_term(void)\n{\n    long long v = parse_factor();\n    if (error)\n        return 0;\n    for (;;) {\n        skip_spaces();\n        if (s[pos] == '*') {\n            pos++;\n            long long w = parse_factor();\n            if (error)\n                return 0;\n            v = checked_mul(v, w);\n            if (error)\n                return 0;\n        } else if (s[pos] == '/') {\n            pos++;\n            long long w = parse_factor();\n            if (error)\n                return 0;\n            if (w == 0) {\n                error = 1;\n                return 0;\n            }\n            v = v / w;\n        } else {\n            break;\n        }\n    }\n    return v;\n}\n\nstatic long long parse_expr(void)\n{\n    long long v = parse_term();\n    if (error)\n        return 0;\n    for (;;) {\n        skip_spaces();\n        if (s[pos] == '+') {\n            pos++;\n            long long w = parse_term();\n            if (error)\n                return 0;\n            v = checked_add(v, w);\n            if (error)\n                return 0;\n        } else if (s[pos] == '-') {\n            pos++;\n            long long w = parse_term();\n            if (error)\n                return 0;\n            v = checked_add(v, -w);\n            if (error)\n                return 0;\n        } else {\n            break;\n        }\n    }\n    return v;\n}\n\nstatic long long parse_factor(void)\n{\n    skip_spaces();\n    if (s[pos] == '(') {\n        pos++;\n        long long v = parse_expr();\n        if (error)\n            return 0;\n        skip_spaces();\n        if (s[pos] != ')') {\n            error = 1;\n            return 0;\n        }\n        pos++;\n        return v;\n    }\n    return parse_number();\n}\n\nstatic char *read_line(void)\n{\n    size_t cap = 1024, len = 0;\n    char *buf = malloc(cap);\n    if (!buf)\n        return NULL;\n    int c;\n    while ((c = getchar()) != '\\n' && c != EOF) {\n        if (len + 1 >= cap) {\n            cap *= 2;\n            char *newbuf = realloc(buf, cap);\n            if (!newbuf) {\n                free(buf);\n                return NULL;\n            }\n            buf = newbuf;\n        }\n        buf[len++] = (char)c;\n    }\n    buf[len] = '\\0';\n    return buf;\n}\n\nint main(void)\n{\n    char *line = read_line();\n    if (!line)\n        return 1;\n    s = line;\n    pos = 0;\n    error = 0;\n    long long value = parse_expr();\n    skip_spaces();\n    if (error || s[pos] != '\\0') {\n        free(line);\n        return 1;\n    }\n    printf(\"%lld\\n\", value);\n    free(line);\n    return 0;\n}\n```"
+  ],
+  "first": true,
+  "second": true,
+  "errors": [
+   ""
+  ],
+  "tokens": 4533,
+  "seconds": 469.6,
+  "tok_s": [
+   9.737870471905003
+  ]
+ },
+ {
+  "id": "brackets",
+  "answers": [
+   "```c\n#include <stdio.h>\n#include <string.h>\n\nint main(void)\n{\n    char line[4096];\n    if (fgets(line, sizeof(line), stdin) == NULL) {\n        printf(\"yes\\n\");\n        return 0;\n    }\n    char stack[4096];\n    size_t top = 0;\n    for (size_t i = 0; i < strlen(line); i++) {\n        char c = line[i];\n        if (c == '(' || c == '[' || c == '{') {\n            if (top >= sizeof(stack)) {\n                printf(\"no\\n\");\n                return 0;\n            }\n            stack[top++] = (c == '(') ? ')' : (c == '[') ? ']' : '}';\n        } else if (c == ')' || c == ']' || c == '}') {\n            if (top == 0 || stack[top - 1] != c) {\n                printf(\"no\\n\");\n                return 0;\n            }\n            top--;\n        }\n    }\n    printf(top == 0 ? \"yes\\n\" : \"no\\n\");\n    return 0;\n}\n```"
+  ],
+  "first": true,
+  "second": true,
+  "errors": [
+   ""
+  ],
+  "tokens": 534,
+  "seconds": 57.0,
+  "tok_s": [
+   9.922443722524092
+  ]
+ },
+ {
+  "id": "roman",
+  "answers": [
+   "```c\n#include <stdio.h>\n\nint main(void)\n{\n    int n;\n    if (scanf(\"%d\", &n) != 1 || n < 1 || n > 3999) {\n        return 1;\n    }\n\n    static const struct {\n        int value;\n        const char *numeral;\n    } numerals[] = {\n        {1000, \"M\"},\n        {900,  \"CM\"},\n        {500,  \"D\"},\n        {400,  \"CD\"},\n        {100,  \"C\"},\n        {90,   \"XC\"},\n        {50,   \"L\"},\n        {40,   \"XL\"},\n        {10,   \"X\"},\n        {9,    \"IX\"},\n        {5,    \"V\"},\n        {4,    \"IV\"},\n        {1,    \"I\"}\n    };\n\n    int count = sizeof(numerals) / sizeof(numerals[0]);\n    for (int i = 0; i < count; i++) {\n        while (n >= numerals[i].value) {\n            fputs(numerals[i].numeral, stdout);\n            n -= numerals[i].value;\n        }\n    }\n    printf(\"\\n\");\n    return 0;\n}\n```"
+  ],
+  "first": true,
+  "second": true,
+  "errors": [
+   ""
+  ],
+  "tokens": 1118,
+  "seconds": 115.8,
+  "tok_s": [
+   9.80264373352353
+  ]
+ },
+ {
+  "id": "base",
+  "answers": [
+   "```c\n#include <stdio.h>\n\nint main(void)\n{\n    unsigned long long n;\n    int base;\n\n    if (scanf(\"%llu %d\", &n, &base) != 2)\n        return 1;\n    if (base < 2 || base > 36)\n        return 1;\n\n    if (n == 0) {\n        printf(\"0\\n\");\n        return 0;\n    }\n\n    char buf[64];\n    int len = 0;\n    while (n > 0) {\n        unsigned int d = (unsigned int)(n % (unsigned long long)base);\n        buf[len++] = (d < 10) ? (char)('0' + d) : (char)('a' + (d - 10));\n        n /= (unsigned long long)base;\n    }\n\n    while (len > 0)\n        printf(\"%c\", buf[--len]);\n    printf(\"\\n\");\n\n    return 0;\n}\n```"
+  ],
+  "first": true,
+  "second": true,
+  "errors": [
+   ""
+  ],
+  "tokens": 819,
+  "seconds": 85.3,
+  "tok_s": [
+   9.821507312010137
+  ]
+ },
+ {
+  "id": "crc32",
+  "answers": [
+   "```c\n#include <stdio.h>\n#include <stdint.h>\n\nstatic uint32_t table[256];\n\nstatic void init_table(void)\n{\n    for (uint32_t i = 0; i < 256; i++) {\n        uint32_t c = i;\n        for (int k = 0; k < 8; k++) {\n            if (c & 1u)\n                c = (c >> 1) ^ 0xEDB88320u;\n            else\n                c >>= 1;\n        }\n        table[i] = c;\n    }\n}\n\nint main(void)\n{\n    init_table();\n\n    uint32_t crc = 0xFFFFFFFFu;\n    uint8_t chunk[65536];\n    size_t n;\n\n    while ((n = fread(chunk, 1, sizeof(chunk), stdin)) > 0) {\n        for (size_t i = 0; i < n; i++) {\n            crc = table[(crc ^ chunk[i]) & 0xFFu] ^ (crc >> 8);\n        }\n    }\n\n    crc ^= 0xFFFFFFFFu;\n\n    printf(\"%08x\\n\", crc);\n    return 0;\n}\n```"
+  ],
+  "first": true,
+  "second": true,
+  "errors": [
+   ""
+  ],
+  "tokens": 899,
+  "seconds": 92.3,
+  "tok_s": [
+   9.904590447887236
+  ]
+ },
+ {
+  "id": "sha256",
+  "answers": [
+   "",
+   ""
+  ],
+  "first": false,
+  "second": false,
+  "errors": [
+   "no complete code block in the answer",
+   "request failed: TimeoutError('timed out')"
+  ],
+  "tokens": 6000,
+  "seconds": 1936.8,
+  "tok_s": [
+   8.147234220141648
+  ]
+ },
+ {
+  "id": "b64",
+  "answers": [
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n\nint main(void)\n{\n    size_t cap = 65536;\n    size_t len = 0;\n    char *buf = malloc(cap);\n    if (!buf)\n        return 1;\n\n    for (;;) {\n        if (len == cap) {\n            cap *= 2;\n            char *new = realloc(buf, cap);\n            if (!new) {\n                free(buf);\n                return 1;\n            }\n            buf = new;\n        }\n        size_t n = fread(buf + len, 1, cap - len, stdin);\n        len += n;\n        if (n == 0) {\n            if (ferror(stdin)) {\n                free(buf);\n                return 1;\n            }\n            break;\n        }\n    }\n\n    const char *alpha =\n        \"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/\";\n\n    size_t out_len = ((len + 2) / 3) * 4;\n    char *out = malloc(out_len + 1);\n    if (!out) {\n        free(buf);\n        return 1;\n    }\n\n    size_t j = 0;\n    for (size_t i = 0; i < len; i += 3) {\n        unsigned int v = (unsigned char)buf[i] << 16;\n        if (i + 1 < len)\n            v |= (unsigned char)buf[i + 1] << 8;\n        if (i + 2 < len)\n            v |= (unsigned char)buf[i + 2];\n\n        out[j++] = alpha[(v >> 18) & 0x3F];\n        out[j++] = alpha[(v >> 12) & 0x3F];\n        if (i + 1 < len)\n            out[j++] = alpha[(v >> 6) & 0x3F];\n        else\n            out[j++] = '=';\n        if (i + 2 < len)\n            out[j++] = alpha[v & 0x3F];\n        else\n            out[j++] = '=';\n    }\n    out[j] = '\\0';\n\n    fwrite(out, 1, j, stdout);\n    fputc('\\n', stdout);\n\n    free(buf);\n    free(out);\n    return 0;\n}\n```"
+  ],
+  "first": true,
+  "second": true,
+  "errors": [
+   ""
+  ],
+  "tokens": 2214,
+  "seconds": 231.1,
+  "tok_s": [
+   9.67384726667653
+  ]
+ },
+ {
+  "id": "rle",
+  "answers": [
+   "```c\n#include <stdio.h>\n#include <string.h>\n\nint main(void)\n{\n    char buf[65536];\n    if (fgets(buf, sizeof(buf), stdin) == NULL)\n        return 0;\n\n    size_t n = strlen(buf);\n    while (n > 0 && (buf[n - 1] == '\\n' || buf[n - 1] == '\\r'))\n        n--;\n\n    size_t i = 0;\n    while (i < n) {\n        size_t j = i;\n        while (j < n && buf[j] == buf[i])\n            j++;\n        printf(\"%c%zu\", buf[i], j - i);\n        i = j;\n    }\n    printf(\"\\n\");\n    return 0;\n}\n```"
+  ],
+  "first": true,
+  "second": true,
+  "errors": [
+   ""
+  ],
+  "tokens": 799,
+  "seconds": 82.6,
+  "tok_s": [
+   9.850830405869395
+  ]
+ },
+ {
+  "id": "lcs",
+  "answers": [
+   "```c\n#include <stdio.h>\n#include <string.h>\n\nint main(void)\n{\n    char a[512], b[512];\n    if (fgets(a, sizeof(a), stdin) == NULL) a[0] = '\\0';\n    if (fgets(b, sizeof(b), stdin) == NULL) b[0] = '\\0';\n\n    size_t la = strlen(a);\n    while (la > 0 && (a[la - 1] == '\\n' || a[la - 1] == '\\r')) {\n        a[la - 1] = '\\0';\n        la--;\n    }\n    size_t lb = strlen(b);\n    while (lb > 0 && (b[lb - 1] == '\\n' || b[lb - 1] == '\\r')) {\n        b[lb - 1] = '\\0';\n        lb--;\n    }\n\n    int m = (int)la, n = (int)lb;\n    int dp[512][512];\n\n    for (int i = 0; i <= m; i++) dp[i][0] = 0;\n    for (int j = 0; j <= n; j++) dp[0][j] = 0;\n\n    for (int i = 1; i <= m; i++) {\n        for (int j = 1; j <= n; j++) {\n            if (a[i - 1] == b[j - 1]) {\n                dp[i][j] = dp[i - 1][j - 1] + 1;\n            } else {\n                int x = dp[i - 1][j], y = dp[i][j - 1];\n                dp[i][j] = x > y ? x : y;\n            }\n        }\n    }\n\n    printf(\"%d\\n\", dp[m][n]);\n    return 0;\n}\n```"
+  ],
+  "first": true,
+  "second": true,
+  "errors": [
+   ""
+  ],
+  "tokens": 1780,
+  "seconds": 186.2,
+  "tok_s": [
+   9.641103082229765
+  ]
+ },
+ {
+  "id": "knap",
+  "answers": [
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n\nint main(void)\n{\n    long long n, W;\n    if (scanf(\"%lld %lld\", &n, &W) != 2)\n        return 0;\n\n    if (n < 0) n = 0;\n    if (W < 0) W = 0;\n\n    long long *dp = malloc((size_t)(W + 1) * sizeof(long long));\n    if (!dp) return 1;\n    for (long long i = 0; i <= W; i++) dp[i] = 0;\n\n    for (long long i = 0; i < n; i++) {\n        long long w, v;\n        if (scanf(\"%lld %lld\", &w, &v) != 2) break;\n        if (w <= 0) {\n            /* zero/negative weight: take it if it adds value */\n            if (v > 0) {\n                /* can always take it (weight <= 0) */\n                /* but dp is indexed by capacity; just add */\n                /* simpler: add to max */\n                /* handle by adding to all entries? Just track separately */\n                /* We'll add it to the final answer via a separate accumulator. */\n                /* Actually simplest: since weight <= 0, always take it. */\n                /* We'll add v to a global bonus. */\n                /* Use a variable: */\n                /* (implemented below) */\n                /* We'll just add to dp[0]? No\u2014must add to all. */\n                /* Easiest: add v to every dp entry. */\n                for (long long j = 0; j <= W; j++) dp[j] += v;\n            }\n            continue;\n        }\n        if (v <= 0) continue; /* non-positive value, never useful */\n        if (w > W) continue;\n        for (long long j = W; j >= w; j--) {\n            if (dp[j - w] + v > dp[j]) dp[j] = dp[j - w] + v;\n        }\n    }\n\n    printf(\"%lld\\n\", dp[W]);\n    free(dp);\n    return 0;\n}\n```"
+  ],
+  "first": true,
+  "second": true,
+  "errors": [
+   ""
+  ],
+  "tokens": 701,
+  "seconds": 72.3,
+  "tok_s": [
+   9.895200496976551
+  ]
+ },
+ {
+  "id": "bfs",
+  "answers": [
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\ntypedef struct { int r, c; } Pos;\n\nstatic int R, C;\nstatic char **grid;\nstatic int *dist;\nstatic int *parentDir; /* 0=up,1=down,2=left,3=right, -1=none */\nstatic int *queue;\n\nstatic int inBounds(int r, int c) {\n    return r >= 0 && r < R && c >= 0 && c < C;\n}\n\nint main(void) {\n    if (scanf(\"%d %d\", &R, &C) != 2) return 1;\n    grid = malloc((size_t)R * sizeof(char *));\n    for (int i = 0; i < R; i++) {\n        grid[i] = malloc((size_t)C + 1);\n    }\n    int sr = -1, sc = -1, er = -1, ec = -1;\n    for (int i = 0; i < R; i++) {\n        if (scanf(\"%*[^\\n]\", grid[i]) != 1) {\n            /* fallback read */\n            if (fgets(grid[i], C + 1, stdin) == NULL) return 1;\n        }\n        /* strip trailing newline/CR */\n        size_t len = strlen(grid[i]);\n        while (len > 0 && (grid[i][len-1] == '\\n' || grid[i][len-1] == '\\r')) {\n            grid[i][len-1] = '\\0';\n            len--;\n        }\n        for (int j = 0; j < (int)strlen(grid[i]); j++) {\n            if (grid[i][j] == 'S') { sr = i; sc = j; }\n            else if (grid[i][j] == 'E') { er = i; ec = j; }\n        }\n    }\n\n    if (sr < 0 || er < 0) {\n        printf(\"-1\\n\");\n        return 0;\n    }\n\n    dist = malloc((size_t)R * C * sizeof(int));\n    parentDir = malloc((size_t)R * C * sizeof(int));\n    queue = malloc((size_t)R * C * sizeof(int));\n    for (int i = 0; i < R * C; i++) { dist[i] = -1; parentDir[i] = -1; }\n\n    int head = 0, tail = 0;\n    int startIdx = sr * C + sc;\n    dist[startIdx] = 0;\n    queue[tail++] = startIdx;\n\n    int dr[4] = {-1, 1, 0, 0};\n    int dc[4] = {0, 0, -1, 1};\n\n    while (head < tail) {\n        int idx = queue[head++];\n        int r = idx / C, c = idx % C;\n        if (r == er && c == ec) break;\n        for (int d = 0; d < 4; d++) {\n            int nr = r + dr[d], nc = c + dc[d];\n            if (!inBounds(nr, nc)) continue;\n            char ch = grid[nr][nc];\n            if (ch == '#') continue;\n            int nidx = nr * C + nc;\n            if (dist[nidx] != -1) continue;\n            dist[nidx] = dist[idx] + 1;\n            parentDir[nidx] = d;\n            queue[tail++] = nidx;\n        }\n    }\n\n    int endIdx = er * C + ec;\n    if (dist[endIdx] == -1) {\n        printf(\"-1\\n\");\n        return 0;\n    }\n\n    /* reconstruct path */\n    int steps = dist[endIdx];\n    char *path = malloc((size_t)steps + 1);\n    int idx = endIdx;\n    for (int i = steps - 1; i >= 0; i--) {\n        int d = parentDir[idx];\n        /* direction from parent to idx; path step from parent to idx */\n        path[i] = (d == 0) ? 'U' : (d == 1) ? 'D' : (d == 2) ? 'L' : 'R';\n        int r = idx / C, c = idx % C;\n        int pr = r - dr[d], pc = c - dc[d];\n        idx = pr * C + pc;\n    }\n    printf(\"%s\\n\", path);\n\n    free(grid[0]); /* not strictly needed */\n    return 0;\n}\n```",
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nint main(void) {\n    int R, C;\n    if (scanf(\"%d %d\", &R, &C) != 2) return 1;\n\n    char **grid = malloc((size_t)R * sizeof(char *));\n    for (int i = 0; i < R; i++) {\n        grid[i] = malloc((size_t)C + 1);\n        if (scanf(\"%[^\\n]\", grid[i]) != 1) {\n            if (fgets(grid[i], C + 1, stdin) == NULL) return 1;\n        }\n        size_t len = strlen(grid[i]);\n        while (len > 0 && (grid[i][len - 1] == '\\n' || grid[i][len - 1] == '\\r')) {\n            grid[i][len - 1] = '\\0';\n            len--;\n        }\n    }\n\n    int sr = -1, sc = -1, er = -1, ec = -1;\n    for (int i = 0; i < R; i++) {\n        for (int j = 0; j < (int)strlen(grid[i]); j++) {\n            if (grid[i][j] == 'S') { sr = i; sc = j; }\n            else if (grid[i][j] == 'E') { er = i; ec = j; }\n        }\n    }\n\n    if (sr < 0 || er < 0) {\n        printf(\"-1\\n\");\n        return 0;\n    }\n\n    int total = R * C;\n    int *dist = malloc((size_t)total * sizeof(int));\n    int *queue = malloc((size_t)total * sizeof(int));\n    for (int i = 0; i < total; i++) dist[i] = -1;\n\n    int head = 0, tail = 0;\n    int start = sr * C + sc;\n    dist[start] = 0;\n    queue[tail++] = start;\n\n    int dr[4] = {-1, 1, 0, 0};\n    int dc[4] = {0, 0, -1, 1};\n\n    while (head < tail) {\n        int idx = queue[head++];\n        int r = idx / C, c = idx % C;\n        if (r == er && c == ec) break;\n        for (int d = 0; d < 4; d++) {\n            int nr = r + dr[d], nc = c + dc[d];\n            if (nr < 0 || nr >= R || nc < 0 || nc >= C) continue;\n            if (grid[nr][nc] == '#') continue;\n            int nidx = nr * C + nc;\n            if (dist[nidx] != -1) continue;\n            dist[nidx] = dist[idx] + 1;\n            queue[tail++] = nidx;\n        }\n    }\n\n    int end = er * C + ec;\n    if (dist[end] == -1) printf(\"-1\\n\");\n    else printf(\"%d\\n\", dist[end]);\n\n    return 0;\n}\n```",
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nint main(void) {\n    int R, C;\n    if (scanf(\"%d %d\", &R, &C) != 2) return 1;\n\n    char **grid = malloc((size_t)R * sizeof(char *));\n    for (int i = 0; i < R; i++) {\n        grid[i] = malloc((size_t)C + 1);\n        if (scanf(\"%[^\\n]\", grid[i]) != 1) {\n            if (fgets(grid[i], C + 1, stdin) == NULL) return 1;\n        }\n        size_t len = strlen(grid[i]);\n        while (len > 0 && (grid[i][len - 1] == '\\n' || grid[i][len - 1] == '\\r')) {\n            grid[i][len - 1] = '\\0';\n            len--;\n        }\n    }\n\n    int sr = -1, sc = -1, er = -1, ec = -1;\n    for (int i = 0; i < R; i++) {\n        for (int j = 0; j < (int)strlen(grid[i]); j++) {\n            if (grid[i][j] == 'S') { sr = i; sc = j; }\n            else if (grid[i][j] == 'E') { er = i; ec = j; }\n        }\n    }\n\n    if (sr < 0 || er < 0) {\n        printf(\"-1\\n\");\n        return 0;\n    }\n\n    int total = R * C;\n    int *dist = malloc((size_t)total * sizeof(int));\n    int *queue = malloc((size_t)total * sizeof(int));\n    for (int i = 0; i < total; i++) dist[i] = -1;\n\n    int head = 0, tail = 0;\n    int start = sr * C + sc;\n    dist[start] = 0;\n    queue[tail++] = start;\n\n    int dr[4] = {-1, 1, 0, 0};\n    int dc[4] = {0, 0, -1, 1};\n\n    while (head < tail) {\n        int idx = queue[head++];\n        int r = idx / C, c = idx % C;\n        if (r == er && c == ec) break;\n        for (int d = 0; d < 4; d++) {\n            int nr = r + dr[d], nc = c + dc[d];\n            if (nr < 0 || nr >= R || nc < 0 || nc >= C) continue;\n            if (grid[nr][nc] == '#') continue;\n            int nidx = nr * C + nc;\n            if (dist[nidx] != -1) continue;\n            dist[nidx] = dist[idx] + 1;\n            queue[tail++] = nidx;\n        }\n    }\n\n    int end = er * C + ec;\n    if (dist[end] == -1) printf(\"-1\\n\");\n    else printf(\"%d\\n\", dist[end]);\n\n    return 0;\n}\n```"
+  ],
+  "first": false,
+  "second": false,
+  "errors": [
+   "for input '3 4\\nS..#\\n.#..\\n...E\\n' the output was '-1\\n', expected '5'",
+   "for input '3 4\\nS..#\\n.#..\\n...E\\n' the output was '-1\\n', expected '5'"
+  ],
+  "tokens": 8129,
+  "seconds": 1475.7,
+  "tok_s": [
+   8.764244352216132,
+   3.9959194482346243
+  ]
+ },
+ {
+  "id": "dijkstra",
+  "answers": [
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct {\n    int node;\n    long long dist;\n} Item;\n\ntypedef struct {\n    Item *items;\n    int size;\n    int cap;\n} Heap;\n\nstatic void heap_push(Heap *h, int node, long long dist) {\n    if (h->size == h->cap) {\n        h->cap = h->cap ? h->cap * 2 : 32;\n        h->items = realloc(h->items, sizeof(Item) * (size_t)h->cap);\n    }\n    int i = h->size++;\n    h->items[i].node = node;\n    h->items[i].dist = dist;\n    while (i > 0) {\n        int p = (i - 1) / 2;\n        if (h->items[p].dist <= h->items[i].dist) break;\n        Item tmp = h->items[p];\n        h->items[p] = h->items[i];\n        h->items[i] = tmp;\n        i = p;\n    }\n}\n\nstatic void heap_pop(Heap *h, int *node, long long *dist) {\n    *node = h->items[0].node;\n    *dist = h->items[0].dist;\n    h->size--;\n    if (h->size > 0) {\n        h->items[0] = h->items[h->size];\n        int i = 0;\n        for (;;) {\n            int l = 2 * i + 1, r = 2 * i + 2, m = i;\n            if (l < h->size && h->items[l].dist < h->items[m].dist) m = l;\n            if (r < h->size && h->items[r].dist < h->items[m].dist) m = r;\n            if (m == i) break;\n            Item tmp = h->items[m];\n            h->items[m] = h->items[i];\n            h->items[i] = tmp;\n            i = m;\n        }\n    }\n}\n\nint main(void) {\n    long long n, m;\n    if (scanf(\"%lld %lld\", &n, &m) != 2) return 0;\n\n    int cap = (int)(m * 2) + 1;\n    int *head = malloc((size_t)(n + 1) * sizeof(int));\n    int *to = malloc((size_t)cap * sizeof(int));\n    long long *w = malloc((size_t)cap * sizeof(long long));\n    int *next = malloc((size_t)cap * sizeof(int));\n    for (long long i = 1; i <= n; i++) head[i] = -1;\n\n    int count = 0;\n    for (long long i = 0; i < m; i++) {\n        long long u, v, wt;\n        if (scanf(\"%lld %lld %lld\", &u, &v, &wt) != 3) break;\n        to[count] = (int)v; w[count] = wt; next[count] = head[u]; head[u] = count; count++;\n        to[count] = (int)u; w[count] = wt; next[count] = head[v]; head[v] = count; count++;\n    }\n\n    const long long INF = 1000000000000000000LL;\n    long long *dist = malloc((size_t)(n + 1) * sizeof(long long));\n    for (long long i = 1; i <= n; i++) dist[i] = INF;\n\n    Heap heap = { NULL, 0, 0 };\n    dist[1] = 0;\n    heap_push(&heap, 1, 0);\n\n    while (heap.size > 0) {\n        int u;\n        long long d;\n        heap_pop(&heap, &u, &d);\n        if (d > dist[u]) continue;\n        for (int e = head[u]; e != -1; e = next[e]) {\n            int v = to[e];\n            long long nd = dist[u] + w[e];\n            if (nd < dist[v]) {\n                dist[v] = nd;\n                heap_push(&heap, v, nd);\n            }\n        }\n    }\n\n    if (dist[n] >= INF) printf(\"-1\\n\");\n    else printf(\"%lld\\n\", dist[n]);\n\n    free(head); free(to); free(w); free(next); free(dist); free(heap.items);\n    return 0;\n}\n```"
+  ],
+  "first": true,
+  "second": true,
+  "errors": [
+   ""
+  ],
+  "tokens": 4147,
+  "seconds": 484.7,
+  "tok_s": [
+   8.718702507675486
+  ]
+ },
+ {
+  "id": "queens",
+  "answers": [
+   "```c\n#include <stdio.h>\n\nstatic int n;\nstatic int cols[10];\nstatic long count;\n\nstatic void place(int row)\n{\n    if (row == n) {\n        count++;\n        return;\n    }\n    for (int c = 0; c < n; c++) {\n        int ok = 1;\n        for (int r = 0; r < row; r++) {\n            int dr = row - r;\n            int dc = c - cols[r];\n            if (dc == 0 || dr == (dc < 0 ? -dc : dc)) {\n                ok = 0;\n                break;\n            }\n        }\n        if (ok) {\n            cols[row] = c;\n            place(row + 1);\n        }\n    }\n}\n\nint main(void)\n{\n    if (scanf(\"%d\", &n) != 1 || n < 1 || n > 9) {\n        return 0;\n    }\n    count = 0;\n    place(0);\n    printf(\"%ld\\n\", count);\n    return 0;\n}\n```"
+  ],
+  "first": true,
+  "second": true,
+  "errors": [
+   ""
+  ],
+  "tokens": 840,
+  "seconds": 88.3,
+  "tok_s": [
+   9.736776178474575
+  ]
+ },
+ {
+  "id": "bigfact",
+  "answers": [
+   "```c\n#include <stdio.h>\n\n#define BASE 10000\n#define MAX_DIGITS 512\n\ntypedef struct {\n    int len;\n    unsigned int digits[MAX_DIGITS]; /* little-endian */\n} BigInt;\n\nstatic void big_mul_small(BigInt *a, unsigned int m)\n{\n    unsigned long carry = 0;\n    for (int i = 0; i < a->len; i++) {\n        unsigned long prod = (unsigned long)a->digits[i] * m + carry;\n        a->digits[i] = (unsigned int)(prod % BASE);\n        carry = prod / BASE;\n    }\n    while (carry > 0) {\n        a->digits[a->len++] = (unsigned int)(carry % BASE);\n        carry /= BASE;\n    }\n}\n\nint main(void)\n{\n    int n;\n    if (scanf(\"%d\", &n) != 1)\n        return 1;\n\n    BigInt a;\n    a.len = 1;\n    a.digits[0] = 1;\n\n    for (int i = 2; i <= n; i++)\n        big_mul_small(&a, (unsigned int)i);\n\n    printf(\"%u\", a.digits[a.len - 1]);\n    for (int i = a.len - 2; i >= 0; i--)\n        printf(\"%04u\", a.digits[i]);\n    printf(\"\\n\");\n\n    return 0;\n}\n```"
+  ],
+  "first": true,
+  "second": true,
+  "errors": [
+   ""
+  ],
+  "tokens": 1143,
+  "seconds": 122.3,
+  "tok_s": [
+   9.450478507849219
+  ]
+ },
+ {
+  "id": "bigadd",
+  "answers": [
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nstatic int is_space(int c) {\n    return c == ' ' || c == '\\t' || c == '\\n' || c == '\\r' || c == '\\v' || c == '\\f';\n}\n\nstatic char *dup_range(const char *s, size_t n) {\n    char *r = malloc(n + 1);\n    if (!r) return NULL;\n    memcpy(r, s, n);\n    r[n] = '\\0';\n    return r;\n}\n\nstatic char *add_decimal(const char *a, const char *b) {\n    while (*a == '0') a++;\n    while (*b == '0') b++;\n    size_t la = strlen(a), lb = strlen(b);\n    if (la == 0 && lb == 0) {\n        char *r = malloc(2);\n        if (!r) return NULL;\n        r[0] = '0';\n        r[1] = '\\0';\n        return r;\n    }\n    size_t n = la > lb ? la : lb;\n    char *res = malloc(n + 1);\n    if (!res) return NULL;\n    int carry = 0;\n    for (size_t i = 0; i < n; i++) {\n        int ia = (int)la - 1 - (int)i;\n        int ib = (int)lb - 1 - (int)i;\n        int da = ia >= 0 ? a[ia] - '0' : 0;\n        int db = ib >= 0 ? b[ib] - '0' : 0;\n        int s = da + db + carry;\n        res[i] = (char)('0' + s % 10);\n        carry = s / 10;\n    }\n    size_t len = n;\n    if (carry) {\n        res[len++] = (char)('0' + carry);\n    }\n    char *out = malloc(len + 1);\n    if (!out) {\n        free(res);\n        return NULL;\n    }\n    for (size_t i = 0; i < len; i++) out[i] = res[len - 1 - i];\n    out[len] = '\\0';\n    free(res);\n    return out;\n}\n\nint main(void) {\n    size_t cap = 1024, len = 0;\n    char *buf = malloc(cap);\n    if (!buf) return 1;\n    for (;;) {\n        if (len == cap) {\n            cap *= 2;\n            char *nb = realloc(buf, cap);\n            if (!nb) {\n                free(buf);\n                return 1;\n            }\n            buf = nb;\n        }\n        size_t r = fread(buf + len, 1, cap - len, stdin);\n        len += r;\n        if (r == 0) break;\n    }\n    buf[len] = '\\0';\n\n    const char *p = buf;\n    while (*p && is_space((unsigned char)*p)) p++;\n    const char *a_start = p;\n    while (*p >= '0' && *p <= '9') p++;\n    const char *a_end = p;\n\n    while (*p && is_space((unsigned char)*p)) p++;\n    const char *b_start = p;\n    while (*p >= '0' && *p <= '9') p++;\n    const char *b_end = p;\n\n    char *a = dup_range(a_start, (size_t)(a_end - a_start));\n    char *b = dup_range(b_start, (size_t)(b_end - b_start));\n    if (!a || !b) {\n        free(a);\n        free(b);\n        free(buf);\n        return 1;\n    }\n\n    char *sum = add_decimal(a, b);\n    free(a);\n    free(b);\n    free(buf);\n    if (!sum) return 1;\n    printf(\"%s\\n\", sum);\n    free(sum);\n    return 0;\n}\n```"
+  ],
+  "first": true,
+  "second": true,
+  "errors": [
+   ""
+  ],
+  "tokens": 4139,
+  "seconds": 573.2,
+  "tok_s": [
+   7.239683244927785
+  ]
+ },
+ {
+  "id": "csvsum",
+  "answers": [
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\ntypedef struct {\n    char **names;\n    long long *totals;\n    size_t count;\n    size_t cap;\n} Table;\n\nstatic int find_name(const Table *t, const char *name)\n{\n    for (size_t i = 0; i < t->count; i++)\n        if (strcmp(t->names[i], name) == 0)\n            return (int)i;\n    return -1;\n}\n\nstatic int parse_amount(const char *s, long long *out)\n{\n    const char *p = s;\n    while (*p == ' ' || *p == '\\t') p++;\n    int sign = 1;\n    if (*p == '-') { sign = -1; p++; }\n    else if (*p == '+') { p++; }\n    long long whole = 0;\n    int nd = 0;\n    while (*p >= '0' && *p <= '9') {\n        whole = whole * 10 + (*p - '0');\n        p++;\n        nd++;\n    }\n    if (nd == 0) return -1;\n    if (*p != '.') return -1;\n    p++;\n    if (*p < '0' || *p > '9') return -1;\n    int d1 = *p - '0';\n    p++;\n    if (*p < '0' || *p > '9') return -1;\n    int d2 = *p - '0';\n    p++;\n    while (*p == ' ' || *p == '\\t') p++;\n    if (*p != '\\0') return -1;\n    long long cents = whole * 100 + d1 * 10 + d2;\n    *out = sign * cents;\n    return 0;\n}\n\nint main(void)\n{\n    size_t cap = 1 << 16;\n    char *data = malloc(cap);\n    if (!data) return 1;\n    size_t len = 0;\n    int c;\n    while ((c = getchar()) != EOF) {\n        if (len + 1 >= cap) {\n            cap *= 2;\n            char *newdata = realloc(data, cap);\n            if (!newdata) { free(data); return 1; }\n            data = newdata;\n        }\n        data[len++] = (char)c;\n    }\n    data[len] = '\\0';\n\n    Table t = {NULL, NULL, 0, 0};\n\n    char *start = data;\n    char *end_all = data + len;\n    while (start < end_all) {\n        char *nl = strchr(start, '\\n');\n        size_t linelen;\n        if (nl) linelen = (size_t)(nl - start);\n        else linelen = (size_t)(end_all - start);\n\n        char *line = start;\n        while (linelen > 0 && (line[linelen - 1] == '\\r' || line[linelen - 1] == ' ' || line[linelen - 1] == '\\t'))\n            linelen--;\n\n        if (linelen > 0) {\n            char *comma = memchr(line, ',', linelen);\n            if (comma) {\n                size_t namelen = (size_t)(comma - line);\n                char *name = malloc(namelen + 1);\n                if (name) {\n                    memcpy(name, line, namelen);\n                    name[namelen] = '\\0';\n                    long long cents = 0;\n                    if (parse_amount(comma + 1, &cents) == 0) {\n                        int idx = find_name(&t, name);\n                        if (idx < 0) {\n                            if (t.count >= t.cap) {\n                                t.cap = t.cap ? t.cap * 2 : 16;\n                                char **nn = realloc(t.names, t.cap * sizeof(char *));\n                                long long *nt = realloc(t.totals, t.cap * sizeof(long long));\n                                if (!nn || !nt) {\n                                    free(name);\n                                    if (nn) free(nn);\n                                    if (nt) free(nt);\n                                    free(t.names);\n                                    free(t.totals);\n                                    free(data);\n                                    return 1;\n                                }\n                                t.names = nn;\n                                t.totals = nt;\n                            }\n                            t.names[t.count] = name;\n                            t.totals[t.count] = cents;\n                            t.count++;\n                        } else {\n                            t.totals[idx] += cents;\n                            free(name);\n                        }\n                    } else {\n                        free(name);\n                    }\n                }\n            }\n        }\n\n        if (nl) start = nl + 1;\n        else break;\n    }\n\n    for (size_t i = 0; i < t.count; i++) {\n        long long v = t.totals[i];\n        if (v < 0) {\n            long long a = -v;\n            printf(\"%s -%lld.%02lld\\n\", t.names[i], a / 100, a % 100);\n        } else {\n            printf(\"%s %lld.%02lld\\n\", t.names[i], v / 100, v % 100);\n        }\n    }\n\n    for (size_t i = 0; i < t.count; i++) free(t.names[i]);\n    free(t.names);\n    free(t.totals);\n    free(data);\n    return 0;\n}\n```",
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\ntypedef struct {\n    char **names;\n    long long *totals;\n    size_t count;\n    size_t cap;\n} Table;\n\nstatic int find_name(const Table *t, const char *name)\n{\n    for (size_t i = 0; i < t->count; i++)\n        if (strcmp(t->names[i], name) == 0)\n            return (int)i;\n    return -1;\n}\n\nstatic int parse_amount(const char *s, long long *out)\n{\n    const char *p = s;\n    while (*p == ' ' || *p == '\\t') p++;\n    int sign = 1;\n    if (*p == '-') { sign = -1; p++; }\n    else if (*p == '+') p++;\n    long long whole = 0;\n    int nd = 0;\n    while (*p >= '0' && *p <= '9') {\n        whole = whole * 10 + (*p - '0');\n        p++;\n        nd++;\n    }\n    if (nd == 0) return -1;\n    if (*p != '.') return -1;\n    p++;\n    if (*p < '0' || *p > '9') return -1;\n    int d1 = *p - '0';\n    p++;\n    if (*p < '0' || *p > '9') return -1;\n    int d2 = *p - '0';\n    p++;\n    while (*p == ' ' || *p == '\\t') p++;\n    if (*p != '\\0') return -1;\n    long long cents = whole * 100 + d1 * 10 + d2;\n    *out = sign * cents;\n    return 0;\n}\n\nint main(void)\n{\n    size_t cap = 1 << 16;\n    char *data = malloc(cap);\n    if (!data) return 1;\n    size_t len = 0;\n    int c;\n    while ((c = getchar()) != EOF) {\n        if (len + 1 >= cap) {\n            cap *= 2;\n            char *newdata = realloc(data, cap);\n            if (!newdata) { free(data); return 1; }\n            data = newdata;\n        }\n        data[len++] = (char)c;\n    }\n    data[len] = '\\0';\n\n    Table t = {NULL, NULL, 0, 0};\n\n    char *start = data;\n    char *end_all = data + len;\n    while (start < end_all) {\n        char *nl = strchr(start, '\\n');\n        size_t linelen = nl ? (size_t)(nl - start) : (size_t)(end_all - start);\n\n        char *line = start;\n        while (linelen > 0 && (line[linelen - 1] == '\\r' || line[linelen - 1] == ' ' || line[linelen - 1] == '\\t'))\n            linelen--;\n\n        if (linelen > 0) {\n            line[linelen] = '\\0';\n            char *comma = memchr(line, ',', linelen);\n            if (comma) {\n                size_t namelen = (size_t)(comma - line);\n                char *name = malloc(namelen + 1);\n                if (name) {\n                    memcpy(name, line, namelen);\n                    name[namelen] = '\\0';\n                    long long cents = 0;\n                    if (parse_amount(comma + 1, &cents) == 0) {\n                        int idx = find_name(&t, name);\n                        if (idx < 0) {\n                            if (t.count >= t.cap) {\n                                size_t newcap = t.cap ? t.cap * 2 : 16;\n                                char **nn = realloc(t.names, newcap * sizeof(char *));\n                                long long *nt = realloc(t.totals, newcap * sizeof(long long));\n                                if (!nn || !nt) {\n                                    free(name);\n                                    free(t.names);\n                                    free(t.totals);\n                                    free(data);\n                                    return 1;\n                                }\n                                t.names = nn;\n                                t.totals = nt;\n                                t.cap = newcap;\n                            }\n                            t.names[t.count] = name;\n                            t.totals[t.count] = cents;\n                            t.count++;\n                        } else {\n                            t.totals[idx] += cents;\n                            free(name);\n                        }\n                    } else {\n                        free(name);\n                    }\n                }\n            }\n        }\n\n        if (nl) start = nl + 1;\n        else break;\n    }\n\n    for (size_t i = 0; i < t.count; i++) {\n        long long v = t.totals[i];\n        if (v < 0) {\n            long long a = -v;\n            printf(\"%s -%lld.%02lld\\n\", t.names[i], a / 100, a % 100);\n        } else {\n            printf(\"%s %lld.%02lld\\n\", t.names[i], v / 100, v % 100);\n        }\n    }\n\n    for (size_t i = 0; i < t.count; i++) free(t.names[i]);\n    free(t.names);\n    free(t.totals);\n    free(data);\n    return 0;\n}\n```"
+  ],
+  "first": false,
+  "second": true,
+  "errors": [
+   "for input 'ann,1.10\\nbob,2.00\\nann,2.20\\n' the output was '', expected 'ann 3.30\\nbob 2.00'",
+   ""
+  ],
+  "tokens": 9187,
+  "seconds": 1755.3,
+  "tok_s": [
+   6.55103206514722,
+   4.428566819956871
+  ]
+ },
+ {
+  "id": "life",
+  "answers": [
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    char first[256];\n    if (fgets(first, sizeof first, stdin) == NULL) return 1;\n\n    int R, C, N;\n    if (sscanf(first, \"%d %d %d\", &R, &C, &N) != 3) return 1;\n    if (R <= 0 || C <= 0 || N < 0) return 1;\n\n    size_t size = (size_t)R * (size_t)C;\n    char *grid = malloc(size);\n    if (!grid) return 1;\n\n    size_t idx = 0;\n    while (idx < size) {\n        int ch = getchar();\n        if (ch == EOF) {\n            free(grid);\n            return 1;\n        }\n        if (ch == '\\n' || ch == '\\r' || ch == ' ' || ch == '\\t') continue;\n        grid[idx++] = (char)ch;\n    }\n\n    char *next = malloc(size);\n    if (!next) {\n        free(grid);\n        return 1;\n    }\n\n    for (int step = 0; step < N; step++) {\n        for (int r = 0; r < R; r++) {\n            for (int c = 0; c < C; c++) {\n                int count = 0;\n                for (int dr = -1; dr <= 1; dr++) {\n                    for (int dc = -1; dc <= 1; dc++) {\n                        if (dr == 0 && dc == 0) continue;\n                        int nr = r + dr;\n                        int nc = c + dc;\n                        if (nr >= 0 && nr < R && nc >= 0 && nc < C &&\n                            grid[(size_t)nr * C + nc] == '#') {\n                            count++;\n                        }\n                    }\n                }\n                size_t i = (size_t)r * C + c;\n                int alive = grid[i] == '#';\n                int newalive = (alive && (count == 2 || count == 3)) ||\n                               (!alive && count == 3);\n                next[i] = newalive ? '#' : '.';\n            }\n        }\n        char *tmp = grid;\n        grid = next;\n        next = tmp;\n    }\n\n    for (int r = 0; r < R; r++) {\n        fwrite(grid + (size_t)r * C, 1, (size_t)C, stdout);\n        putchar('\\n');\n    }\n\n    free(grid);\n    free(next);\n    return 0;\n}\n```"
+  ],
+  "first": true,
+  "second": true,
+  "errors": [
+   ""
+  ],
+  "tokens": 3739,
+  "seconds": 506.1,
+  "tok_s": [
+   7.413820524503248
+  ]
+ },
+ {
+  "id": "weekday",
+  "answers": [
+   "```c\n#include <stdio.h>\n\nstatic int is_leap(int y) {\n    return (y % 4 == 0 && y % 100 != 0) || (y % 400 == 0);\n}\n\nstatic int days_in_month(int y, int m) {\n    static const int dim[12] = {31,28,31,30,31,30,31,31,30,31,30,31};\n    if (m == 2 && is_leap(y)) return 29;\n    return dim[m - 1];\n}\n\n/* Days since 1970-01-01 (Gregorian), per Howard Hinnant's algorithm. */\nstatic long days_from_civil(int y, int m, int d) {\n    int yy = y - (m <= 2 ? 1 : 0);\n    int era = (yy >= 0 ? yy : yy - 399) / 400;\n    int yoe = yy - era * 400;                                   /* [0, 399] */\n    int doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;    /* [0, 365] */\n    int doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;            /* [0, 146096] */\n    return (long)era * 146097 + doe - 719468;\n}\n\nint main(void) {\n    char buf[128];\n    if (!fgets(buf, sizeof(buf), stdin)) {\n        return 1;\n    }\n    int y, m, d;\n    if (sscanf(buf, \"%d-%d-%d\", &y, &m, &d) != 3) {\n        fprintf(stderr, \"Invalid date format (expected YYYY-MM-DD)\\n\");\n        return 1;\n    }\n    if (y < 1600) {\n        fprintf(stderr, \"Year must be 1600 or later\\n\");\n        return 1;\n    }\n    if (m < 1 || m > 12) {\n        fprintf(stderr, \"Invalid month\\n\");\n        return 1;\n    }\n    if (d < 1 || d > days_in_month(y, m)) {\n        fprintf(stderr, \"Invalid day\\n\");\n        return 1;\n    }\n\n    long days = days_from_civil(y, m, d);\n    /* 1970-01-01 was a Thursday (index 4, Sunday = 0). */\n    int wd = (int)((4 + days) % 7);\n    if (wd < 0) wd += 7;\n\n    static const char *names[7] = {\n        \"Sunday\", \"Monday\", \"Tuesday\", \"Wednesday\",\n        \"Thursday\", \"Friday\", \"Saturday\"\n    };\n    printf(\"%s\\n\", names[wd]);\n    return 0;\n}\n```"
+  ],
+  "first": true,
+  "second": true,
+  "errors": [
+   ""
+  ],
+  "tokens": 3773,
+  "seconds": 546.4,
+  "tok_s": [
+   6.9315446694254
+  ]
+ },
+ {
+  "id": "hexdump",
+  "answers": [
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n\nint main(void)\n{\n    size_t cap = 65536;\n    size_t len = 0;\n    unsigned char *buf = malloc(cap);\n    if (!buf)\n        return 1;\n\n    for (;;) {\n        if (len == cap) {\n            size_t newcap = cap * 2;\n            unsigned char *newbuf = realloc(buf, newcap);\n            if (!newbuf) {\n                free(buf);\n                return 1;\n            }\n            buf = newbuf;\n            cap = newcap;\n        }\n        size_t r = fread(buf + len, 1, cap - len, stdin);\n        len += r;\n        if (r == 0 || r < cap - len) {\n            if (ferror(stdin)) {\n                free(buf);\n                return 1;\n            }\n            break;\n        }\n    }\n\n    if (len == 0) {\n        free(buf);\n        return 0;\n    }\n\n    size_t i = 0;\n    while (i < len) {\n        size_t n = len - i;\n        if (n > 16)\n            n = 16;\n        printf(\"%08llx  \", (unsigned long long)i);\n        for (size_t j = 0; j < n; j++) {\n            if (j > 0)\n                putchar(' ');\n            printf(\"%02x\", (unsigned int)buf[i + j]);\n        }\n        putchar('\\n');\n        i += n;\n    }\n\n    free(buf);\n    return 0;\n}\n```"
+  ],
+  "first": true,
+  "second": true,
+  "errors": [
+   ""
+  ],
+  "tokens": 2704,
+  "seconds": 489.4,
+  "tok_s": [
+   5.5457633519412735
+  ]
+ }
+]

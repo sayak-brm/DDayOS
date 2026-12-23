@@ -1,0 +1,1 @@
+dday ALL=(root) NOPASSWD: /usr/local/sbin/ddayos-mount, /usr/local/sbin/ddayos-saved, /usr/local/sbin/ddayos-disk

@@ -1,0 +1,4 @@
+live-boot live-config live-config-systemd systemd-sysv sudo user-setup cryptsetup cryptsetup-initramfs bubblewrap zstd curl dbus-x11 dbus-user-session polkitd
+xserver-xorg-core xserver-xorg-input-libinput xserver-xorg-video-fbdev xinit lxqt-core lxqt-session lxqt-policykit openbox lightdm lightdm-gtk-greeter network-manager nm-tray firefox-esr fonts-dejavu fonts-noto-core pcmanfm-qt qterminal
+xdg-utils mesa-vulkan-drivers libgl1-mesa-dri vulkan-tools mokutil zenity
+gddrescue testdisk smartmontools partclone clonezilla gparted ntfs-3g exfatprogs dosfstools sleuthkit restic rsync par2 age 7zip memtest86+

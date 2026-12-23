@@ -1,0 +1,6 @@
+# Shared: the stick is the disk the system was started from. Nothing here touches any other disk.
+live_disk() {
+  src=$(findmnt -nro SOURCE /run/live/medium) || return 1
+  src=$(readlink -f "$src"); d=$(lsblk -nro PKNAME "$src" | head -1); [ -n "$d" ] && echo "/dev/$d" || echo "$src"
+}
+part_named() { lsblk -nrpo NAME,PARTLABEL "$1" | awk -v l="$2" '$2 == l { print $1; exit }'; }

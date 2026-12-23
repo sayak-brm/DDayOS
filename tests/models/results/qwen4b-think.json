@@ -1,0 +1,545 @@
+[
+ {
+  "id": "sum",
+  "answers": [
+   "",
+   "```c\n#include <stdio.h>\n\nint main(void) {\n    long long sum = 0;\n    int num;\n\n    while (scanf(\"%d\", &num) == 1) {\n        sum += num;\n    }\n\n    printf(\"%lld\\n\", sum);\n\n    return 0;\n}\n```"
+  ],
+  "first": false,
+  "second": true,
+  "errors": [
+   "no complete code block in the answer",
+   ""
+  ],
+  "tokens": 12373,
+  "seconds": 193.2,
+  "tok_s": [
+   73.99115915719094,
+   71.73994040185167
+  ]
+ },
+ {
+  "id": "fizz",
+  "answers": [
+   "```c\n#include <stdio.h>\n\nint main() {\n    int n;\n    if (scanf(\"%d\", &n) != 1) {\n        return 1;\n    }\n\n    for (int i = 1; i <= n; i++) {\n        if (i % 15 == 0) {\n            printf(\"FizzBuzz\\n\");\n        } else if (i % 3 == 0) {\n            printf(\"Fizz\\n\");\n        } else if (i % 5 == 0) {\n            printf(\"Buzz\\n\");\n        } else {\n            printf(\"%d\\n\", i);\n        }\n    }\n\n    return 0;\n}\n```"
+  ],
+  "first": true,
+  "second": true,
+  "errors": [
+   ""
+  ],
+  "tokens": 535,
+  "seconds": 9.7,
+  "tok_s": [
+   73.19687918114899
+  ]
+ },
+ {
+  "id": "wc",
+  "answers": [
+   "```c\n#include <stdio.h>\n#include <ctype.h>\n\nint main(void) {\n    int c;\n    int bytes = 0;\n    int newlines = 0;\n    int words = 0;\n    int in_word = 0;\n\n    while ((c = getchar()) != EOF) {\n        bytes++;\n        if (c == '\\n') {\n            newlines++;\n        }\n        if (isspace(c)) {\n            if (in_word) {\n                words++;\n                in_word = 0;\n            }\n        } else {\n            in_word = 1;\n        }\n    }\n\n    if (in_word) {\n        words++;\n    }\n\n    printf(\"%d %d %d\\n\", newlines, words, bytes);\n\n    return 0;\n}\n```"
+  ],
+  "first": true,
+  "second": true,
+  "errors": [
+   ""
+  ],
+  "tokens": 770,
+  "seconds": 12.5,
+  "tok_s": [
+   74.70867502756157
+  ]
+ },
+ {
+  "id": "primes",
+  "answers": [
+   "```c\n#include <stdio.h>\n\nbool is_prime(int n) {\n    if (n < 2) return false;\n    if (n == 2) return true;\n    if (n % 2 == 0) return false;\n    for (int i = 3; i * i <= n; i += 2) {\n        if (n % i == 0) return false;\n    }\n    return true;\n}\n\nint main() {\n    int n;\n    if (scanf(\"%d\", &n) != 1) {\n        return 0;\n    }\n\n    bool found = false;\n    for (int i = 2; i <= n; i++) {\n        if (is_prime(i)) {\n            if (found) {\n                printf(\" \");\n            }\n            printf(\"%d\", i);\n            found = true;\n        }\n    }\n\n    if (!found) {\n        printf(\"none\");\n    }\n\n    return 0;\n}\n```",
+   "```c\n#include <stdio.h>\n#include <stdbool.h>\n\nbool is_prime(int n) {\n    if (n < 2) return false;\n    if (n == 2) return true;\n    if (n % 2 == 0) return false;\n    for (int i = 3; i * i <= n; i += 2) {\n        if (n % i == 0) return false;\n    }\n    return true;\n}\n\nint main() {\n    int n;\n    if (scanf(\"%d\", &n) != 1) {\n        return 0;\n    }\n\n    bool found = false;\n    for (int i = 2; i <= n; i++) {\n        if (is_prime(i)) {\n            if (found) {\n                printf(\" \");\n            }\n            printf(\"%d\", i);\n            found = true;\n        }\n    }\n\n    if (!found) {\n        printf(\"none\");\n    }\n\n    return 0;\n}\n```"
+  ],
+  "first": false,
+  "second": true,
+  "errors": [
+   "compile error:\n/work/main.c:3:1: error: unknown type name 'bool'\n/work/main.c:4:23: error: use of undeclared identifier 'false'\n/work/main.c:5:24: error: use of undeclared identifier 'true'\n/work/main.c:6:28: error: use of undeclared identifier 'false'\n/work/main.c:8:32: error: use of undeclared identifier 'false'\n/work/main.c:10:12: error: use of undeclared identifier 'true'\n/work/main.c:19:5: error: use of undeclared identifier 'bool'\n/work/main.c:22:17: error: use of undeclared identifier 'found'\n/work/main.c:26:13: error: use of undeclared identifier 'found'\n/work/main.c:26:21: error: use of undeclared identifier 'true'\n/work/main.c:30:10: error: use of undeclared identifier 'found'\n11 errors generated.\n",
+   ""
+  ],
+  "tokens": 1291,
+  "seconds": 22.1,
+  "tok_s": [
+   69.8958204217261,
+   72.32358853995984
+  ]
+ },
+ {
+  "id": "revline",
+  "answers": [
+   "```c\n#include <stdio.h>\n#include <string.h>\n\nint main(void) {\n    char line[1001];\n    size_t len = 0;\n    \n    if (fgets(line, sizeof(line), stdin) == NULL) {\n        return 0;\n    }\n    \n    len = strlen(line);\n    \n    if (len > 0 && line[len - 1] == '\\n') {\n        line[len - 1] = '\\0';\n        len--;\n    }\n    \n    for (size_t i = 0; i < len; i++) {\n        putchar(line[len - 1 - i]);\n    }\n    putchar('\\n');\n    \n    return 0;\n}\n```"
+  ],
+  "first": true,
+  "second": true,
+  "errors": [
+   ""
+  ],
+  "tokens": 821,
+  "seconds": 13.7,
+  "tok_s": [
+   69.41555656800683
+  ]
+ },
+ {
+  "id": "gcd",
+  "answers": [
+   "```c\n#include <stdio.h>\n\ntypedef long long ll;\n\nll gcd(ll a, ll b) {\n    while (b != 0) {\n        ll temp = b;\n        b = a % b;\n        a = temp;\n    }\n    return a;\n}\n\nll lcm(ll a, ll b) {\n    ll common = gcd(a, b);\n    return (a / common) * b;\n}\n\nint main() {\n    ll a, b;\n    if (scanf(\"%lld %lld\", &a, &b) == 2) {\n        ll g = gcd(a, b);\n        ll l = lcm(a, b);\n        printf(\"%lld %lld\\n\", g, l);\n    }\n    return 0;\n}\n```"
+  ],
+  "first": true,
+  "second": true,
+  "errors": [
+   ""
+  ],
+  "tokens": 831,
+  "seconds": 12.3,
+  "tok_s": [
+   78.68184587989624
+  ]
+ },
+ {
+  "id": "sortu",
+  "answers": [
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n#include <limits.h>\n\nint main() {\n    int n;\n    if (scanf(\"%d\", &n) != 1) {\n        return 1;\n    }\n\n    int *arr = malloc(n * sizeof(int));\n    if (!arr) {\n        return 1;\n    }\n\n    for (int i = 0; i < n; i++) {\n        scanf(\"%d\", &arr[i]);\n    }\n\n    qsort(arr, n, sizeof(int), (int (*)(const void*, const void*))NULL);\n\n    int prev = INT_MIN;\n    for (int i = 0; i < n; i++) {\n        if (arr[i] != prev) {\n            printf(\"%d\\n\", arr[i]);\n            prev = arr[i];\n        }\n    }\n\n    free(arr);\n    return 0;\n}\n```",
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n#include <limits.h>\n\nint compare_int(const void *a, const void *b) {\n    int val_a = *(int *)a;\n    int val_b = *(int *)b;\n    if (val_a < val_b) return -1;\n    if (val_a > val_b) return 1;\n    return 0;\n}\n\nint main() {\n    int n;\n    if (scanf(\"%d\", &n) != 1) {\n        return 1;\n    }\n\n    int *arr = malloc(n * sizeof(int));\n    if (!arr) {\n        return 1;\n    }\n\n    for (int i = 0; i < n; i++) {\n        scanf(\"%d\", &arr[i]);\n    }\n\n    qsort(arr, n, sizeof(int), compare_int);\n\n    if (n > 0) {\n        int prev = arr[0];\n        for (int i = 0; i < n; i++) {\n            if (arr[i] != prev) {\n                printf(\"%d\\n\", arr[i]);\n                prev = arr[i];\n            }\n        }\n    }\n\n    free(arr);\n    return 0;\n}\n```",
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n#include <limits.h>\n\nint compare_int(const void *a, const void *b) {\n    int val_a = *(int *)a;\n    int val_b = *(int *)b;\n    if (val_a < val_b) return -1;\n    if (val_a > val_b) return 1;\n    return 0;\n}\n\nint main() {\n    int n;\n    if (scanf(\"%d\", &n) != 1) {\n        return 1;\n    }\n\n    int *arr = malloc(n * sizeof(int));\n    if (!arr) {\n        return 1;\n    }\n\n    for (int i = 0; i < n; i++) {\n        scanf(\"%d\", &arr[i]);\n    }\n\n    qsort(arr, n, sizeof(int), compare_int);\n\n    if (n > 0) {\n        int prev = arr[0];\n        for (int i = 0; i < n; i++) {\n            if (arr[i] != prev) {\n                printf(\"%d\\n\", arr[i]);\n                prev = arr[i];\n            }\n        }\n    }\n\n    free(arr);\n    return 0;\n}\n```"
+  ],
+  "first": false,
+  "second": false,
+  "errors": [
+   "for input '5 3 1 3 2 1' the program crashed: uninitialized element",
+   "for input '5 3 1 3 2 1' the output was '2\\n3\\n', expected '1\\n2\\n3'"
+  ],
+  "tokens": 1690,
+  "seconds": 45.7,
+  "tok_s": [
+   65.87234922788268,
+   68.02213514099961
+  ]
+ },
+ {
+  "id": "binsearch",
+  "answers": [
+   "```c\n#include <stdio.h>\n\nint main() {\n    int n;\n    if (scanf(\"%d\", &n) != 1) return 1;\n\n    int arr[n];\n    for (int i = 0; i < n; i++) {\n        scanf(\"%d\", &arr[i]);\n    }\n\n    int q;\n    if (scanf(\"%d\", &q) != 1) return 1;\n\n    for (int i = 0; i < q; i++) {\n        int val;\n        scanf(\"%d\", &val);\n\n        int index = -1;\n        for (int j = 0; j < n; j++) {\n            if (arr[j] == val) {\n                index = j;\n                break;\n            }\n        }\n\n        printf(\"%d\\n\", index);\n    }\n\n    return 0;\n}\n```"
+  ],
+  "first": true,
+  "second": true,
+  "errors": [
+   ""
+  ],
+  "tokens": 804,
+  "seconds": 13.6,
+  "tok_s": [
+   67.36255061628765
+  ]
+ },
+ {
+  "id": "wordfreq",
+  "answers": [
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include <ctype.h>\n\nint main() {\n    char buffer[65536];\n    size_t len = 0;\n    char *words[10000];\n    int counts[10000];\n    int word_count = 0;\n    \n    // Read all input\n    while (fgets(buffer, sizeof(buffer), stdin) != NULL) {\n        len = strlen(buffer);\n        for (size_t i = 0; i < len; i++) {\n            char c = buffer[i];\n            if (isalpha((unsigned char)c)) {\n                // Start or continue a word\n                if (i == 0 || !isalpha((unsigned char)buffer[i-1])) {\n                    // New word\n                    if (word_count >= 10000) {\n                        break;\n                    }\n                    words[word_count] = malloc(100);\n                    if (words[word_count] == NULL) {\n                        return 1;\n                    }\n                    words[word_count][0] = '\\0';\n                }\n                // Convert to lowercase and append\n                words[word_count][strlen(words[word_count])] = tolower((unsigned char)c);\n            }\n        }\n    }\n    \n    // Count words\n    for (int i = 0; i < word_count; i++) {\n        for (int j = 0; j < word_count; j++) {\n            if (strcmp(words[i], words[j]) == 0) {\n                counts[i]++;\n                break;\n            }\n        }\n    }\n    \n    // Sort by count (descending), then alphabetically (ascending)\n    for (int i = 0; i < word_count - 1; i++) {\n        for (int j = i + 1; j < word_count; j++) {\n            int swap = 0;\n            if (counts[i] < counts[j]) {\n                swap = 1;\n            } else if (counts[i] == counts[j]) {\n                if (strcmp(words[i], words[j]) > 0) {\n                    swap = 1;\n                }\n            }\n            if (swap) {\n                char *temp = words[i];\n                words[i] = words[j];\n                words[j] = temp;\n                int temp_count = counts[i];\n                counts[i] = counts[j];\n                counts[j] = temp_count;\n            }\n        }\n    }\n    \n    // Print results\n    for (int i = 0; i < word_count; i++) {\n        if (words[i] != NULL) {\n            printf(\"%s %d\\n\", words[i], counts[i]);\n        }\n    }\n    \n    // Cleanup\n    for (int i = 0; i < word_count; i++) {\n        free(words[i]);\n    }\n    \n    return 0;\n}\n```",
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include <ctype.h>\n\nint main() {\n    char buffer[65536];\n    char *words[10000];\n    int counts[10000];\n    int word_count = 0;\n    int max_words = 10000;\n\n    // Read all input\n    while (fgets(buffer, sizeof(buffer), stdin) != NULL) {\n        size_t len = strlen(buffer);\n        size_t i = 0;\n        while (i < len) {\n            if (isalpha((unsigned char)buffer[i])) {\n                size_t start = i;\n                while (i < len && isalpha((unsigned char)buffer[i])) {\n                    i++;\n                }\n                size_t word_len = i - start;\n                if (word_len > 0) {\n                    char *word = malloc(word_len + 1);\n                    if (word == NULL) {\n                        return 1;\n                    }\n                    for (size_t j = 0; j < word_len; j++) {\n                        word[j] = tolower((unsigned char)buffer[start + j]);\n                    }\n                    word[word_len] = '\\0';\n\n                    if (word_count < max_words) {\n                        words[word_count] = word;\n                        counts[word_count] = 0;\n                        word_count++;\n                    }\n                }\n            } else {\n                i++;\n            }\n        }\n    }\n\n    // Count word occurrences\n    for (int i = 0; i < word_count; i++) {\n        for (int j = 0; j < word_count; j++) {\n            if (strcmp(words[i], words[j]) == 0) {\n                counts[i]++;\n                break;\n            }\n        }\n    }\n\n    // Sort by count (descending), then alphabetically (ascending)\n    for (int i = 0; i < word_count - 1; i++) {\n        for (int j = i + 1; j < word_count; j++) {\n            int swap = 0;\n            if (counts[i] < counts[j]) {\n                swap = 1;\n            } else if (counts[i] == counts[j]) {\n                if (strcmp(words[i], words[j]) > 0) {\n                    swap = 1;\n                }\n            }\n            if (swap) {\n                char *temp = words[i];\n                words[i] = words[j];\n                words[j] = temp;\n                int temp_count = counts[i];\n                counts[i] = counts[j];\n                counts[j] = temp_count;\n            }\n        }\n    }\n\n    // Print results\n    for (int i = 0; i < word_count; i++) {\n        if (words[i] != NULL) {\n            printf(\"%s %d\\n\", words[i], counts[i]);\n        }\n    }\n\n    // Cleanup\n    for (int i = 0; i < word_count; i++) {\n        free(words[i]);\n    }\n\n    return 0;\n}\n```",
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include <ctype.h>\n\nint main() {\n    char buffer[65536];\n    char *words[10000];\n    int counts[10000];\n    int word_count = 0;\n    int max_words = 10000;\n\n    // Read all input\n    while (fgets(buffer, sizeof(buffer), stdin) != NULL) {\n        size_t len = strlen(buffer);\n        size_t i = 0;\n        while (i < len) {\n            if (isalpha((unsigned char)buffer[i])) {\n                size_t start = i;\n                while (i < len && isalpha((unsigned char)buffer[i])) {\n                    i++;\n                }\n                size_t word_len = i - start;\n                if (word_len > 0) {\n                    char *word = malloc(word_len + 1);\n                    if (word == NULL) {\n                        return 1;\n                    }\n                    for (size_t j = 0; j < word_len; j++) {\n                        word[j] = tolower((unsigned char)buffer[start + j]);\n                    }\n                    word[word_len] = '\\0';\n\n                    if (word_count < max_words) {\n                        words[word_count] = word;\n                        counts[word_count] = 0;\n                        word_count++;\n                    }\n                }\n            } else {\n                i++;\n            }\n        }\n    }\n\n    // Count word occurrences\n    for (int i = 0; i < word_count; i++) {\n        for (int j = 0; j < word_count; j++) {\n            if (strcmp(words[i], words[j]) == 0) {\n                counts[i]++;\n                break;\n            }\n        }\n    }\n\n    // Sort by count (descending), then alphabetically (ascending)\n    for (int i = 0; i < word_count - 1; i++) {\n        for (int j = i + 1; j < word_count; j++) {\n            int swap = 0;\n            if (counts[i] < counts[j]) {\n                swap = 1;\n            } else if (counts[i] == counts[j]) {\n                if (strcmp(words[i], words[j]) > 0) {\n                    swap = 1;\n                }\n            }\n            if (swap) {\n                char *temp = words[i];\n                words[i] = words[j];\n                words[j] = temp;\n                int temp_count = counts[i];\n                counts[i] = counts[j];\n                counts[j] = temp_count;\n            }\n        }\n    }\n\n    // Print results\n    for (int i = 0; i < word_count; i++) {\n        if (words[i] != NULL) {\n            printf(\"%s %d\\n\", words[i], counts[i]);\n        }\n    }\n\n    // Cleanup\n    for (int i = 0; i < word_count; i++) {\n        free(words[i]);\n    }\n\n    return 0;\n}\n```"
+  ],
+  "first": false,
+  "second": false,
+  "errors": [
+   "for input 'The cat. the dog!\\nA cat' the output was '', expected 'cat 2\\nthe 2\\na 1\\ndog 1'",
+   "for input 'The cat. the dog!\\nA cat' the output was 'a 1\\ncat 1\\ncat 1\\ndog 1\\nthe 1\\nthe 1\\n', expected 'cat 2\\nthe 2\\na 1\\ndog 1'"
+  ],
+  "tokens": 3011,
+  "seconds": 43.0,
+  "tok_s": [
+   73.14138289166793,
+   100.25188074660106
+  ]
+ },
+ {
+  "id": "matmul",
+  "answers": [
+   "```c\n#include <stdio.h>\n\nint main() {\n    int n;\n    if (scanf(\"%d\", &n) != 1) {\n        return 1;\n    }\n\n    int matrix1[100][100];\n    int matrix2[100][100];\n    int product[100][100];\n\n    for (int i = 0; i < n; i++) {\n        for (int j = 0; j < n; j++) {\n            scanf(\"%d\", &matrix1[i][j]);\n        }\n    }\n\n    for (int i = 0; i < n; i++) {\n        for (int j = 0; j < n; j++) {\n            scanf(\"%d\", &matrix2[i][j]);\n        }\n    }\n\n    for (int i = 0; i < n; i++) {\n        for (int j = 0; j < n; j++) {\n            product[i][j] = 0;\n            for (int k = 0; k < n; k++) {\n                product[i][j] += matrix1[i][k] * matrix2[k][j];\n            }\n        }\n    }\n\n    for (int i = 0; i < n; i++) {\n        for (int j = 0; j < n; j++) {\n            if (j > 0) {\n                printf(\" \");\n            }\n            printf(\"%d\", product[i][j]);\n        }\n        printf(\"\\n\");\n    }\n\n    return 0;\n}\n```"
+  ],
+  "first": true,
+  "second": true,
+  "errors": [
+   ""
+  ],
+  "tokens": 893,
+  "seconds": 31.4,
+  "tok_s": [
+   68.30949992927823
+  ]
+ },
+ {
+  "id": "rpn",
+  "answers": [
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include <ctype.h>\n\nint main() {\n    char line[1024];\n    if (fgets(line, sizeof(line), stdin) == NULL) {\n        return 0;\n    }\n\n    char *token = strtok(line, \" \\t\\n\\r\");\n    int stack[100];\n    int top = -1;\n\n    while (token != NULL) {\n        if (isdigit(token[0]) || (token[0] == '-' && strlen(token) > 1)) {\n            char *endptr;\n            long long num = strtoll(token, &endptr, 10);\n            if (*endptr != '\\0') {\n                printf(\"error\\n\");\n                return 0;\n            }\n            top++;\n            stack[top] = (int)num;\n        } else {\n            char op = token[0];\n            if (top < 1) {\n                printf(\"error\\n\");\n                return 0;\n            }\n            int b = stack[top--];\n            int a = stack[top];\n            int result = 0;\n\n            if (op == '+') {\n                result = a + b;\n            } else if (op == '-') {\n                result = a - b;\n            } else if (op == '*') {\n                result = a * b;\n            } else if (op == '/') {\n                if (b == 0) {\n                    printf(\"error\\n\");\n                    return 0;\n                }\n                result = a / b;\n            } else {\n                printf(\"error\\n\");\n                return 0;\n            }\n            top++;\n            stack[top] = result;\n        }\n        token = strtok(NULL, \" \\t\\n\\r\");\n    }\n\n    if (top != 0) {\n        printf(\"error\\n\");\n        return 0;\n    }\n\n    printf(\"%d\\n\", stack[0]);\n\n    return 0;\n}\n```",
+   "",
+   ""
+  ],
+  "first": false,
+  "second": false,
+  "errors": [
+   "for input '3 4 + 2 *\\n' the output was 'error\\n', expected '14'",
+   "no complete code block in the answer"
+  ],
+  "tokens": 13965,
+  "seconds": 222.8,
+  "tok_s": [
+   67.14516600274774,
+   62.420953530604365
+  ]
+ },
+ {
+  "id": "infix",
+  "answers": [
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include <ctype.h>\n\nstatic char *input;\nstatic int pos;\n\nstatic void skip_ws(void) {\n    while (input[pos] && isspace(input[pos])) {\n        pos++;\n    }\n}\n\nstatic char peek(void) {\n    return input[pos];\n}\n\nstatic char get_next(void) {\n    return input[pos++];\n}\n\nstatic int parse_int(void) {\n    int result = 0;\n    while (isdigit(input[pos])) {\n        result = result * 10 + (input[pos] - '0');\n        pos++;\n    }\n    return result;\n}\n\nstatic int parse_factor(void) {\n    skip_ws();\n    char c = peek();\n\n    if (c == '(') {\n        get_next();\n        int result = parse_expression();\n        get_next();\n        return result;\n    } else if (isdigit(c)) {\n        return parse_int();\n    } else {\n        return 0;\n    }\n}\n\nstatic int parse_term(void) {\n    int result = parse_factor();\n\n    while (peek() == '*' || peek() == '/') {\n        char op = get_next();\n        int factor = parse_factor();\n\n        if (op == '*') {\n            result *= factor;\n        } else {\n            result /= factor;\n        }\n    }\n\n    return result;\n}\n\nstatic int parse_expression(void) {\n    int result = parse_term();\n\n    while (peek() == '+' || peek() == '-') {\n        char op = get_next();\n        int term = parse_term();\n\n        if (op == '+') {\n            result += term;\n        } else {\n            result -= term;\n        }\n    }\n\n    return result;\n}\n\nint main(void) {\n    char line[1024];\n\n    if (fgets(line, sizeof(line), stdin) == NULL) {\n        return 0;\n    }\n\n    size_t len = strlen(line);\n    while (len > 0 && (line[len - 1] == '\\n' || line[len - 1] == '\\r')) {\n        line[--len] = '\\0';\n    }\n\n    input = line;\n    pos = 0;\n\n    int result = parse_expression();\n\n    printf(\"%d\\n\", result);\n\n    return 0;\n}\n```",
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include <ctype.h>\n\nstatic char *input;\nstatic int pos;\n\nstatic void skip_ws(void) {\n    while (input[pos] && isspace(input[pos])) {\n        pos++;\n    }\n}\n\nstatic char peek(void) {\n    return input[pos];\n}\n\nstatic char get_next(void) {\n    return input[pos++];\n}\n\nstatic int parse_int(void) {\n    int result = 0;\n    while (isdigit(input[pos])) {\n        result = result * 10 + (input[pos] - '0');\n        pos++;\n    }\n    return result;\n}\n\nstatic int parse_factor(void) {\n    skip_ws();\n    char c = peek();\n\n    if (c == '(') {\n        get_next();\n        int result = parse_expression();\n        get_next();\n        return result;\n    } else if (isdigit(c)) {\n        return parse_int();\n    } else {\n        return 0;\n    }\n}\n\nstatic int parse_term(void) {\n    int result = parse_factor();\n\n    while (peek() == '*' || peek() == '/') {\n        char op = get_next();\n        int factor = parse_factor();\n\n        if (op == '*') {\n            result *= factor;\n        } else {\n            result /= factor;\n        }\n    }\n\n    return result;\n}\n\nstatic int parse_expression(void) {\n    int result = parse_term();\n\n    while (peek() == '+' || peek() == '-') {\n        char op = get_next();\n        int term = parse_term();\n\n        if (op == '+') {\n            result += term;\n        } else {\n            result -= term;\n        }\n    }\n\n    return result;\n}\n\nint main(void) {\n    char line[1024];\n\n    if (fgets(line, sizeof(line), stdin) == NULL) {\n        return 0;\n    }\n\n    size_t len = strlen(line);\n    while (len > 0 && (line[len - 1] == '\\n' || line[len - 1] == '\\r')) {\n        line[--len] = '\\0';\n    }\n\n    input = line;\n    pos = 0;\n\n    int result = parse_expression();\n\n    printf(\"%d\\n\", result);\n\n    return 0;\n}\n```",
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include <ctype.h>\n\nstatic char *input;\nstatic int pos;\n\nstatic void skip_ws(void) {\n    while (input[pos] && isspace(input[pos])) {\n        pos++;\n    }\n}\n\nstatic char peek(void) {\n    return input[pos];\n}\n\nstatic char get_next(void) {\n    return input[pos++];\n}\n\nstatic int parse_int(void) {\n    int result = 0;\n    while (isdigit(input[pos])) {\n        result = result * 10 + (input[pos] - '0');\n        pos++;\n    }\n    return result;\n}\n\nstatic int parse_factor(void) {\n    skip_ws();\n    char c = peek();\n\n    if (c == '(') {\n        get_next();\n        int result = parse_expression();\n        get_next();\n        return result;\n    } else if (isdigit(c)) {\n        return parse_int();\n    } else {\n        return 0;\n    }\n}\n\nstatic int parse_term(void) {\n    int result = parse_factor();\n\n    while (peek() == '*' || peek() == '/') {\n        char op = get_next();\n        int factor = parse_factor();\n\n        if (op == '*') {\n            result *= factor;\n        } else {\n            result /= factor;\n        }\n    }\n\n    return result;\n}\n\nstatic int parse_expression(void) {\n    int result = parse_term();\n\n    while (peek() == '+' || peek() == '-') {\n        char op = get_next();\n        int term = parse_term();\n\n        if (op == '+') {\n            result += term;\n        } else {\n            result -= term;\n        }\n    }\n\n    return result;\n}\n\nint main(void) {\n    char line[1024];\n\n    if (fgets(line, sizeof(line), stdin) == NULL) {\n        return 0;\n    }\n\n    size_t len = strlen(line);\n    while (len > 0 && (line[len - 1] == '\\n' || line[len - 1] == '\\r')) {\n        line[--len] = '\\0';\n    }\n\n    input = line;\n    pos = 0;\n\n    int result = parse_expression();\n\n    printf(\"%d\\n\", result);\n\n    return 0;\n}\n```"
+  ],
+  "first": false,
+  "second": false,
+  "errors": [
+   "compile error:\n/work/main.c:38:22: error: call to undeclared function 'parse_expression'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]\n/work/main.c:65:12: error: static declaration of 'parse_expression' follows non-static declaration\n/work/main.c:38:22: note: previous implicit declaration is here\n2 errors generated.\n",
+   "compile error:\n/work/main.c:38:22: error: call to undeclared function 'parse_expression'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]\n/work/main.c:65:12: error: static declaration of 'parse_expression' follows non-static declaration\n/work/main.c:38:22: note: previous implicit declaration is here\n2 errors generated.\n"
+  ],
+  "tokens": 2314,
+  "seconds": 35.0,
+  "tok_s": [
+   69.25115345733506,
+   71.87051978149225
+  ]
+ },
+ {
+  "id": "brackets",
+  "answers": [
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    char line[4096];\n    if (fgets(line, sizeof(line), stdin) == NULL) {\n        printf(\"no\\n\");\n        return 0;\n    }\n\n    char stack[1024];\n    int top = -1;\n\n    for (int i = 0; line[i] != '\\0'; i++) {\n        char c = line[i];\n        if (c == '(' || c == '[' || c == '{') {\n            stack[++top] = c;\n        } else if (c == ')') {\n            if (top == -1 || stack[top] != '(') {\n                printf(\"no\\n\");\n                return 0;\n            }\n            top--;\n        } else if (c == ']') {\n            if (top == -1 || stack[top] != '[') {\n                printf(\"no\\n\");\n                return 0;\n            }\n            top--;\n        } else if (c == '}') {\n            if (top == -1 || stack[top] != '{') {\n                printf(\"no\\n\");\n                return 0;\n            }\n            top--;\n        }\n    }\n\n    if (top == -1) {\n        printf(\"yes\\n\");\n    } else {\n        printf(\"no\\n\");\n    }\n\n    return 0;\n}\n```"
+  ],
+  "first": true,
+  "second": true,
+  "errors": [
+   ""
+  ],
+  "tokens": 940,
+  "seconds": 15.9,
+  "tok_s": [
+   68.28252647965834
+  ]
+ },
+ {
+  "id": "roman",
+  "answers": [
+   "```c\n#include <stdio.h>\n\nint main() {\n    int n;\n    if (scanf(\"%d\", &n) != 1) {\n        return 1;\n    }\n\n    int thousands[] = {1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1};\n    const char *thousands_str[] = {\"M\", \"CM\", \"D\", \"CD\", \"C\", \"XC\", \"L\", \"XL\", \"X\", \"IX\", \"V\", \"IV\", \"I\"};\n\n    for (int i = 0; i < 13; i++) {\n        while (n >= thousands[i]) {\n            n -= thousands[i];\n            printf(\"%s\", thousands_str[i]);\n        }\n    }\n\n    return 0;\n}\n```"
+  ],
+  "first": true,
+  "second": true,
+  "errors": [
+   ""
+  ],
+  "tokens": 829,
+  "seconds": 15.0,
+  "tok_s": [
+   64.03241339326087
+  ]
+ },
+ {
+  "id": "base",
+  "answers": [
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n\nint main() {\n    unsigned long long num;\n    int base;\n\n    if (scanf(\"%llu %d\", &num, &base) != 2) {\n        return 1;\n    }\n\n    if (base < 2 || base > 36) {\n        return 1;\n    }\n\n    if (num == 0) {\n        printf(\"0\\n\");\n        return 0;\n    }\n\n    char digits[] = \"0123456789abcdefghijklmnopqrstuvwxyz\";\n    char result[65];\n    int len = 0;\n\n    while (num > 0) {\n        int remainder = num % base;\n        result[len++] = digits[remainder];\n        num /= base;\n    }\n\n    for (int i = len - 1; i >= 0; i--) {\n        putchar(result[i]);\n    }\n    putchar('\\n');\n\n    return 0;\n}\n```"
+  ],
+  "first": true,
+  "second": true,
+  "errors": [
+   ""
+  ],
+  "tokens": 1350,
+  "seconds": 22.0,
+  "tok_s": [
+   66.99995793256903
+  ]
+ },
+ {
+  "id": "crc32",
+  "answers": [
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nint main(void) {\n    unsigned int crc = 0xFFFFFFFF;\n    unsigned char table[256];\n\n    // Precompute CRC table using polynomial 0xEDB88320\n    for (int i = 0; i < 256; i++) {\n        unsigned int c = i;\n        for (int j = 0; j < 8; j++) {\n            c = (c & 1) ? (c >> 1) ^ 0xEDB88320 : (c >> 1);\n        }\n        table[i] = c;\n    }\n\n    // Read all bytes from stdin\n    unsigned char buffer[65536];\n    size_t bytes_read;\n    size_t total = 0;\n\n    while ((bytes_read = fread(buffer, 1, sizeof(buffer), stdin)) > 0) {\n        for (size_t i = 0; i < bytes_read; i++) {\n            crc = crc ^ table[(crc >> 8) ^ buffer[i]];\n            crc = crc >> 8;\n        }\n        total += bytes_read;\n    }\n\n    // Handle empty input\n    if (total == 0) {\n        printf(\"00000000\\n\");\n        return 0;\n    }\n\n    // Final XOR with 0xFFFFFFFF\n    crc ^= 0xFFFFFFFF;\n\n    // Print as 8 lowercase hex digits\n    printf(\"%08x\\n\", crc);\n\n    return 0;\n}\n```",
+   "",
+   ""
+  ],
+  "first": false,
+  "second": false,
+  "errors": [
+   "for input '123456789' the output was 'ffffffff\\n', expected 'cbf43926'",
+   "no complete code block in the answer"
+  ],
+  "tokens": 13382,
+  "seconds": 214.5,
+  "tok_s": [
+   69.23013334545821,
+   62.09245294566488
+  ]
+ },
+ {
+  "id": "sha256",
+  "answers": [
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n#include <stdint.h>\n#include <string.h>\n\n#define ROTATE_LEFT(x, n) (((x) << (n)) | ((x) >> (32 - (n))))\n\nstatic uint32_t sha256_h[8] = {\n    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,\n    0x5102e4e9, 0x9fd71e36, 0x1482b3e8, 0x89d4f3a8\n};\n\nstatic void sha256_compress(uint32_t *state, const uint8_t *message) {\n    uint32_t w[64];\n    uint32_t a, b, c, d, e, f, g, h;\n    \n    for (int i = 0; i < 8; i++) {\n        state[i] = sha256_h[i];\n    }\n    \n    for (int i = 0; i < 16; i++) {\n        w[i] = (message[i*4] << 24) | (message[i*4+1] << 16) | \n               (message[i*4+2] << 8) | (message[i*4+3]);\n    }\n    \n    for (int i = 16; i < 64; i++) {\n        w[i] = ROTATE_LEFT(w[i-2] + w[i-7] + w[i-15] + w[i-16], 1);\n    }\n    \n    a = state[0];\n    b = state[1];\n    c = state[2];\n    d = state[3];\n    e = state[4];\n    f = state[5];\n    g = state[6];\n    h = state[7];\n    \n    for (int i = 0; i < 64; i++) {\n        uint32_t S1 = ROTATE_LEFT(e, 6) ^ ROTATE_LEFT(e, 11) ^ ROTATE_LEFT(e, 25);\n        uint32_t S2 = ROTATE_LEFT(c, 6) ^ ROTATE_LEFT(c, 11) ^ ROTATE_LEFT(c, 25);\n        uint32_t T1 = h + S1 + e + w[i] + S2;\n        uint32_t T2 = S1 + T1;\n        \n        e = d;\n        d = c;\n        c = b;\n        b = a;\n        a = T1 + T2;\n    }\n    \n    state[0] += a;\n    state[1] += b;\n    state[2] += c;\n    state[3] += d;\n    state[4] += e;\n    state[5] += f;\n    state[6] += g;\n    state[7] += h;\n}\n\nstatic void sha256(uint8_t *message, size_t length, uint8_t *digest) {\n    uint32_t state[8];\n    uint8_t *padded_message = (uint8_t *)malloc(length + 128);\n    memcpy(padded_message, message, length);\n    \n    padded_message[length] = 0x80;\n    \n    size_t padding_needed = 128 - (length + 1) % 64;\n    for (int i = 1; i < padding_needed; i++) {\n        padded_message[length + i] = 0;\n    }\n    \n    uint64_t bit_length = (uint64_t)length * 8;\n    padded_message[length + padding_needed] = (bit_length >> 24) & 0xff;\n    padded_message[length + padding_needed + 1] = (bit_length >> 16) & 0xff;\n    padded_message[length + padding_needed + 2] = (bit_length >> 8) & 0xff;\n    padded_message[length + padding_needed + 3] = bit_length & 0xff;\n    \n    for (int i = 0; i < 8; i++) {\n        state[i] = sha256_h[i];\n    }\n    \n    for (int i = 0; i < 16; i++) {\n        w[i] = (padded_message[i*4] << 24) | (padded_message[i*4+1] << 16) | \n               (padded_message[i*4+2] << 8) | (padded_message[i*4+3]);\n    }\n    \n    for (int i = 16; i < 64; i++) {\n        w[i] = ROTATE_LEFT(w[i-2] + w[i-7] + w[i-15] + w[i-16], 1);\n    }\n    \n    for (int i = 0; i < 64; i++) {\n        uint32_t S1 = ROTATE_LEFT(state[4], 6) ^ ROTATE_LEFT(state[4], 11) ^ ROTATE_LEFT(state[4], 25);\n        uint32_t S2 = ROTATE_LEFT(state[2], 6) ^ ROTATE_LEFT(state[2], 11) ^ ROTATE_LEFT(state[2], 25);\n        uint32_t T1 = state[7] + S1 + state[4] + w[i] + S2;\n        uint32_t T2 = S1 + T1;\n        \n        state[7] = state[6];\n        state[6] = state[5];\n        state[5] = state[4];\n        state[4] = state[3];\n        state[3] = state[2];\n        state[2] = state[1];\n        state[1] = state[0];\n        state[0] = T1 + T2;\n    }\n    \n    for (int i = 0; i < 8; i++) {\n        state[i] = state[i] + state[i];\n    }\n    \n    for (int i = 0; i < 8; i++) {\n        digest[i*4] = (state[i] >> 24) & 0xff;\n        digest[i*4 + 1] = (state[i] >> 16) & 0xff;\n        digest[i*4 + 2] = (state[i] >> 8) & 0xff;\n        digest[i*4 + 3] = state[i] & 0xff;\n    }\n    \n    free(padded_message);\n}\n\nint main() {\n    size_t buffer_size = 1024 * 1024;\n    uint8_t *buffer = (uint8_t *)malloc(buffer_size);\n    size_t bytes_read = 0;\n    size_t total_bytes = 0;\n    \n    while (bytes_read < buffer_size) {\n        size_t n = fread(buffer + bytes_read, 1, buffer_size - bytes_read, stdin);\n        if (n == 0) break;\n        bytes_read += n;\n        total_bytes += n;\n    }\n    \n    uint8_t *digest = (uint8_t *)malloc(32);\n    sha256(buffer, total_bytes, digest);\n    \n    for (int i = 0; i < 32; i++) {\n        printf(\"%02x\", digest[i]);\n    }\n    \n    free(buffer);\n    free(digest);\n    \n    return 0;\n}\n```",
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n#include <stdint.h>\n#include <string.h>\n\n#define ROTATE_LEFT(x, n) (((x) << (n)) | ((x) >> (32 - (n))))\n\nstatic uint32_t sha256_h[8] = {\n    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,\n    0x5102e4e9, 0x9fd71e36, 0x1482b3e8, 0x89d4f3a8\n};\n\nstatic void sha256_compress(uint32_t *state, const uint8_t *message, size_t length) {\n    uint32_t w[64];\n    uint32_t a, b, c, d, e, f, g, h;\n    \n    for (int i = 0; i < 8; i++) {\n        state[i] = sha256_h[i];\n    }\n    \n    for (int i = 0; i < 16; i++) {\n        w[i] = (message[i*4] << 24) | (message[i*4+1] << 16) | \n               (message[i*4+2] << 8) | (message[i*4+3]);\n    }\n    \n    for (int i = 16; i < 64; i++) {\n        w[i] = ROTATE_LEFT(w[i-2] + w[i-7] + w[i-15] + w[i-16], 1);\n    }\n    \n    a = state[0];\n    b = state[1];\n    c = state[2];\n    d = state[3];\n    e = state[4];\n    f = state[5];\n    g = state[6];\n    h = state[7];\n    \n    for (int i = 0; i < 64; i++) {\n        uint32_t S1 = ROTATE_LEFT(e, 6) ^ ROTATE_LEFT(e, 11) ^ ROTATE_LEFT(e, 25);\n        uint32_t S2 = ROTATE_LEFT(c, 6) ^ ROTATE_LEFT(c, 11) ^ ROTATE_LEFT(c, 25);\n        uint32_t T1 = h + S1 + e + w[i] + S2;\n        uint32_t T2 = S1 + T1;\n        \n        e = d;\n        d = c;\n        c = b;\n        b = a;\n        a = T1 + T2;\n    }\n    \n    state[0] += a;\n    state[1] += b;\n    state[2] += c;\n    state[3] += d;\n    state[4] += e;\n    state[5] += f;\n    state[6] += g;\n    state[7] += h;\n}\n\nstatic void sha256(uint8_t *message, size_t length, uint8_t *digest) {\n    uint32_t state[8];\n    uint32_t w[64];\n    uint8_t *padded_message = (uint8_t *)malloc(length + 128);\n    memcpy(padded_message, message, length);\n    \n    padded_message[length] = 0x80;\n    \n    size_t padding_needed = 128 - (length + 1) % 64;\n    for (int i = 1; i < padding_needed; i++) {\n        padded_message[length + i] = 0;\n    }\n    \n    uint64_t bit_length = (uint64_t)length * 8;\n    padded_message[length + padding_needed] = (bit_length >> 24) & 0xff;\n    padded_message[length + padding_needed + 1] = (bit_length >> 16) & 0xff;\n    padded_message[length + padding_needed + 2] = (bit_length >> 8) & 0xff;\n    padded_message[length + padding_needed + 3] = bit_length & 0xff;\n    \n    for (int i = 0; i < 8; i++) {\n        state[i] = sha256_h[i];\n    }\n    \n    for (int i = 0; i < 16; i++) {\n        w[i] = (padded_message[i*4] << 24) | (padded_message[i*4+1] << 16) | \n               (padded_message[i*4+2] << 8) | (padded_message[i*4+3]);\n    }\n    \n    for (int i = 16; i < 64; i++) {\n        w[i] = ROTATE_LEFT(w[i-2] + w[i-7] + w[i-15] + w[i-16], 1);\n    }\n    \n    for (int i = 0; i < 64; i++) {\n        uint32_t S1 = ROTATE_LEFT(state[4], 6) ^ ROTATE_LEFT(state[4], 11) ^ ROTATE_LEFT(state[4], 25);\n        uint32_t S2 = ROTATE_LEFT(state[2], 6) ^ ROTATE_LEFT(state[2], 11) ^ ROTATE_LEFT(state[2], 25);\n        uint32_t T1 = state[7] + S1 + state[4] + w[i] + S2;\n        uint32_t T2 = S1 + T1;\n        \n        state[7] = state[6];\n        state[6] = state[5];\n        state[5] = state[4];\n        state[4] = state[3];\n        state[3] = state[2];\n        state[2] = state[1];\n        state[1] = state[0];\n        state[0] = T1 + T2;\n    }\n    \n    for (int i = 0; i < 8; i++) {\n        state[i] = state[i] + state[i];\n    }\n    \n    for (int i = 0; i < 8; i++) {\n        digest[i*4] = (state[i] >> 24) & 0xff;\n        digest[i*4 + 1] = (state[i] >> 16) & 0xff;\n        digest[i*4 + 2] = (state[i] >> 8) & 0xff;\n        digest[i*4 + 3] = state[i] & 0xff;\n    }\n    \n    free(padded_message);\n}\n\nint main() {\n    size_t buffer_size = 1024 * 1024;\n    uint8_t *buffer = (uint8_t *)malloc(buffer_size);\n    size_t bytes_read = 0;\n    size_t total_bytes = 0;\n    \n    while (bytes_read < buffer_size) {\n        size_t n = fread(buffer + bytes_read, 1, buffer_size - bytes_read, stdin);\n        if (n == 0) break;\n        bytes_read += n;\n        total_bytes += n;\n    }\n    \n    uint8_t *digest = (uint8_t *)malloc(32);\n    sha256(buffer, total_bytes, digest);\n    \n    for (int i = 0; i < 32; i++) {\n        printf(\"%02x\", digest[i]);\n    }\n    \n    free(buffer);\n    free(digest);\n    \n    return 0;\n}\n```",
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n#include <stdint.h>\n#include <string.h>\n\n#define ROTATE_LEFT(x, n) (((x) << (n)) | ((x) >> (32 - (n))))\n\nstatic uint32_t sha256_h[8] = {\n    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,\n    0x5102e4e9, 0x9fd71e36, 0x1482b3e8, 0x89d4f3a8\n};\n\nstatic void sha256_compress(uint32_t *state, const uint8_t *message, size_t length) {\n    uint32_t w[64];\n    uint32_t a, b, c, d, e, f, g, h;\n    \n    for (int i = 0; i < 8; i++) {\n        state[i] = sha256_h[i];\n    }\n    \n    for (int i = 0; i < 16; i++) {\n        w[i] = (message[i*4] << 24) | (message[i*4+1] << 16) | \n               (message[i*4+2] << 8) | (message[i*4+3]);\n    }\n    \n    for (int i = 16; i < 64; i++) {\n        w[i] = ROTATE_LEFT(w[i-2] + w[i-7] + w[i-15] + w[i-16], 1);\n    }\n    \n    a = state[0];\n    b = state[1];\n    c = state[2];\n    d = state[3];\n    e = state[4];\n    f = state[5];\n    g = state[6];\n    h = state[7];\n    \n    for (int i = 0; i < 64; i++) {\n        uint32_t S1 = ROTATE_LEFT(e, 6) ^ ROTATE_LEFT(e, 11) ^ ROTATE_LEFT(e, 25);\n        uint32_t S2 = ROTATE_LEFT(c, 6) ^ ROTATE_LEFT(c, 11) ^ ROTATE_LEFT(c, 25);\n        uint32_t T1 = h + S1 + e + w[i] + S2;\n        uint32_t T2 = S1 + T1;\n        \n        e = d;\n        d = c;\n        c = b;\n        b = a;\n        a = T1 + T2;\n    }\n    \n    state[0] += a;\n    state[1] += b;\n    state[2] += c;\n    state[3] += d;\n    state[4] += e;\n    state[5] += f;\n    state[6] += g;\n    state[7] += h;\n}\n\nstatic void sha256(uint8_t *message, size_t length, uint8_t *digest) {\n    uint32_t state[8];\n    uint32_t w[64];\n    uint8_t *padded_message = (uint8_t *)malloc(length + 128);\n    memcpy(padded_message, message, length);\n    \n    padded_message[length] = 0x80;\n    \n    size_t padding_needed = 128 - (length + 1) % 64;\n    for (int i = 1; i < padding_needed; i++) {\n        padded_message[length + i] = 0;\n    }\n    \n    uint64_t bit_length = (uint64_t)length * 8;\n    padded_message[length + padding_needed] = (bit_length >> 24) & 0xff;\n    padded_message[length + padding_needed + 1] = (bit_length >> 16) & 0xff;\n    padded_message[length + padding_needed + 2] = (bit_length >> 8) & 0xff;\n    padded_message[length + padding_needed + 3] = bit_length & 0xff;\n    \n    for (int i = 0; i < 8; i++) {\n        state[i] = sha256_h[i];\n    }\n    \n    for (int i = 0; i < 16; i++) {\n        w[i] = (padded_message[i*4] << 24) | (padded_message[i*4+1] << 16) | \n               (padded_message[i*4+2] << 8) | (padded_message[i*4+3]);\n    }\n    \n    for (int i = 16; i < 64; i++) {\n        w[i] = ROTATE_LEFT(w[i-2] + w[i-7] + w[i-15] + w[i-16], 1);\n    }\n    \n    for (int i = 0; i < 64; i++) {\n        uint32_t S1 = ROTATE_LEFT(state[4], 6) ^ ROTATE_LEFT(state[4], 11) ^ ROTATE_LEFT(state[4], 25);\n        uint32_t S2 = ROTATE_LEFT(state[2], 6) ^ ROTATE_LEFT(state[2], 11) ^ ROTATE_LEFT(state[2], 25);\n        uint32_t T1 = state[7] + S1 + state[4] + w[i] + S2;\n        uint32_t T2 = S1 + T1;\n        \n        state[7] = state[6];\n        state[6] = state[5];\n        state[5] = state[4];\n        state[4] = state[3];\n        state[3] = state[2];\n        state[2] = state[1];\n        state[1] = state[0];\n        state[0] = T1 + T2;\n    }\n    \n    for (int i = 0; i < 8; i++) {\n        state[i] = state[i] + state[i];\n    }\n    \n    for (int i = 0; i < 8; i++) {\n        digest[i*4] = (state[i] >> 24) & 0xff;\n        digest[i*4 + 1] = (state[i] >> 16) & 0xff;\n        digest[i*4 + 2] = (state[i] >> 8) & 0xff;\n        digest[i*4 + 3] = state[i] & 0xff;\n    }\n    \n    free(padded_message);\n}\n\nint main() {\n    size_t buffer_size = 1024 * 1024;\n    uint8_t *buffer = (uint8_t *)malloc(buffer_size);\n    size_t bytes_read = 0;\n    size_t total_bytes = 0;\n    \n    while (bytes_read < buffer_size) {\n        size_t n = fread(buffer + bytes_read, 1, buffer_size - bytes_read, stdin);\n        if (n == 0) break;\n        bytes_read += n;\n        total_bytes += n;\n    }\n    \n    uint8_t *digest = (uint8_t *)malloc(32);\n    sha256(buffer, total_bytes, digest);\n    \n    for (int i = 0; i < 32; i++) {\n        printf(\"%02x\", digest[i]);\n    }\n    \n    free(buffer);\n    free(digest);\n    \n    return 0;\n}\n```"
+  ],
+  "first": false,
+  "second": false,
+  "errors": [
+   "compile error:\n/work/main.c:85:9: error: use of undeclared identifier 'w'\n/work/main.c:90:9: error: use of undeclared identifier 'w'\n/work/main.c:90:28: error: use of undeclared identifier 'w'\n/work/main.c:90:37: error: use of undeclared identifier 'w'\n/work/main.c:90:46: error: use of undeclared identifier 'w'\n/work/main.c:90:56: error: use of undeclared identifier 'w'\n/work/main.c:90:28: error: use of undeclared identifier 'w'\n/work/main.c:90:37: error: use of undeclared identifier 'w'\n/work/main.c:90:46: error: use of undeclared identifier 'w'\n/work/main.c:90:56: error: use of undeclared identifier 'w'\n/work/main.c:96:50: error: use of undeclared identifier 'w'\n11 errors generated.\n",
+   "for input 'abc' the output was 'e91399169521b54ef2b8e7942e2070f67a0b420ad3a11512631b9b0e974e45e2', expected 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'"
+  ],
+  "tokens": 5715,
+  "seconds": 97.6,
+  "tok_s": [
+   61.97359179664676,
+   70.26420355706549
+  ]
+ },
+ {
+  "id": "b64",
+  "answers": [
+   "",
+   "",
+   ""
+  ],
+  "first": false,
+  "second": false,
+  "errors": [
+   "no complete code block in the answer",
+   "no complete code block in the answer"
+  ],
+  "tokens": 24000,
+  "seconds": 452.3,
+  "tok_s": [
+   62.12981074065621,
+   46.3496491527789
+  ]
+ },
+ {
+  "id": "rle",
+  "answers": [
+   "```c\n#include <stdio.h>\n#include <string.h>\n\nint main() {\n    char line[1000];\n    if (fgets(line, sizeof(line), stdin) == NULL) {\n        return 0;\n    }\n\n    int i = 0;\n    int count = 1;\n\n    while (line[i] != '\\0') {\n        if (line[i] == line[i + 1]) {\n            count++;\n        } else {\n            printf(\"%c%d\\n\", line[i], count);\n            count = 1;\n        }\n        i++;\n    }\n\n    printf(\"%c%d\\n\", line[i - 1], count);\n\n    return 0;\n}\n```",
+   "```c\n#include <stdio.h>\n#include <string.h>\n\nint main() {\n    char line[1000];\n    if (fgets(line, sizeof(line), stdin) == NULL) {\n        return 0;\n    }\n\n    int i = 0;\n    int count = 1;\n\n    while (line[i] != '\\0') {\n        if (line[i] == line[i + 1]) {\n            count++;\n        } else {\n            printf(\"%c%d\", line[i], count);\n            count = 1;\n        }\n        i++;\n    }\n\n    printf(\"%c%d\\n\", line[i - 1], count);\n\n    return 0;\n}\n```",
+   "```c\n#include <stdio.h>\n#include <string.h>\n\nint main() {\n    char line[1000];\n    if (fgets(line, sizeof(line), stdin) == NULL) {\n        return 0;\n    }\n\n    int i = 0;\n    int count = 1;\n\n    while (line[i] != '\\0') {\n        if (line[i] == line[i + 1]) {\n            count++;\n        } else {\n            printf(\"%c%d\", line[i], count);\n            count = 1;\n        }\n        i++;\n    }\n\n    printf(\"%c%d\\n\", line[i - 1], count);\n\n    return 0;\n}\n```"
+  ],
+  "first": false,
+  "second": false,
+  "errors": [
+   "for input 'aaab\\n' the output was 'a3\\nb1\\n\\n1\\n\\n1\\n', expected 'a3b1'",
+   "for input 'aaab\\n' the output was 'a3b1\\n1\\n1\\n', expected 'a3b1'"
+  ],
+  "tokens": 1595,
+  "seconds": 27.9,
+  "tok_s": [
+   63.289116369888355,
+   61.83010334892865
+  ]
+ },
+ {
+  "id": "lcs",
+  "answers": [
+   "```c\n#include <stdio.h>\n#include <string.h>\n\nint main() {\n    char line1[501];\n    char line2[501];\n\n    if (fgets(line1, sizeof(line1), stdin) == NULL) return 0;\n    if (fgets(line2, sizeof(line2), stdin) == NULL) return 0;\n\n    size_t len1 = strlen(line1);\n    size_t len2 = strlen(line2);\n\n    while (len1 > 0 && line1[len1 - 1] == '\\n') line1[--len1] = '\\0';\n    while (len2 > 0 && line2[len2 - 1] == '\\n') line2[--len2] = '\\0';\n\n    if (len1 == 0 || len2 == 0) {\n        printf(\"0\\n\");\n        return 0;\n    }\n\n    int dp[501][501];\n\n    for (int i = 0; i <= len1; i++) {\n        for (int j = 0; j <= len2; j++) {\n            dp[i][j] = 0;\n        }\n    }\n\n    for (int i = 1; i <= len1; i++) {\n        for (int j = 1; j <= len2; j++) {\n            if (line1[i - 1] == line2[j - 1]) {\n                dp[i][j] = 1 + dp[i - 1][j - 1];\n            } else {\n                dp[i][j] = (dp[i - 1][j] > dp[i][j - 1]) ? dp[i - 1][j] : dp[i][j - 1];\n            }\n        }\n    }\n\n    printf(\"%d\\n\", dp[len1][len2]);\n\n    return 0;\n}\n```"
+  ],
+  "first": true,
+  "second": true,
+  "errors": [
+   ""
+  ],
+  "tokens": 1182,
+  "seconds": 21.0,
+  "tok_s": [
+   61.50325410019958
+  ]
+ },
+ {
+  "id": "knap",
+  "answers": [
+   "",
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n\nint main() {\n    int n, W;\n    if (scanf(\"%d %d\", &n, &W) != 2) {\n        return 1;\n    }\n\n    int *weights = (int *)malloc(n * sizeof(int));\n    int *values = (int *)malloc(n * sizeof(int));\n\n    for (int i = 0; i < n; i++) {\n        scanf(\"%d %d\", &weights[i], &values[i]);\n    }\n\n    int *dp = (int *)calloc(W + 1, sizeof(int));\n\n    for (int i = 0; i < n; i++) {\n        for (int w = W; w >= weights[i]; w--) {\n            int prev = dp[w - weights[i]];\n            int current = prev + values[i];\n            dp[w] = (current > dp[w]) ? current : dp[w];\n        }\n    }\n\n    printf(\"%d\\n\", dp[W]);\n\n    free(weights);\n    free(values);\n    free(dp);\n\n    return 0;\n}\n```"
+  ],
+  "first": false,
+  "second": true,
+  "errors": [
+   "no complete code block in the answer",
+   ""
+  ],
+  "tokens": 12989,
+  "seconds": 224.5,
+  "tok_s": [
+   60.43594092718444,
+   54.737054381928345
+  ]
+ },
+ {
+  "id": "bfs",
+  "answers": [
+   "",
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nint main() {\n    int R, C;\n    if (scanf(\"%d %d\", &R, &C) != 2) {\n        return 1;\n    }\n    \n    char **maze = malloc(R * sizeof(char *));\n    for (int i = 0; i < R; i++) {\n        maze[i] = malloc(C + 1);\n        scanf(\"%s\", maze[i]);\n    }\n    \n    int startR = -1, startC = -1;\n    int endR = -1, endC = -1;\n    \n    for (int i = 0; i < R; i++) {\n        for (int j = 0; j < C; j++) {\n            if (maze[i][j] == 'S') {\n                startR = i;\n                startC = j;\n            } else if (maze[i][j] == 'E') {\n                endR = i;\n                endC = j;\n            }\n        }\n    }\n    \n    int **dist = malloc(R * sizeof(int *));\n    for (int i = 0; i < R; i++) {\n        dist[i] = malloc(C * sizeof(int));\n        for (int j = 0; j < C; j++) {\n            dist[i][j] = -1;\n        }\n    }\n    \n    int queue[10000];\n    int head = 0, tail = 0;\n    \n    queue[tail++] = startR * C + startC;\n    dist[startR][startC] = 0;\n    \n    int dr[] = {-1, 1, 0, 0};\n    int dc[] = {0, 0, -1, 1};\n    \n    while (head < tail) {\n        int curr = queue[head++];\n        int r = curr / C;\n        int c = curr % C;\n        \n        if (r == endR && c == endC) {\n            break;\n        }\n        \n        for (int i = 0; i < 4; i++) {\n            int nr = r + dr[i];\n            int nc = c + dc[i];\n            \n            if (nr >= 0 && nr < R && nc >= 0 && nc < C && \n                maze[nr][nc] != '#' && dist[nr][nc] == -1) {\n                queue[tail++] = nr * C + nc;\n                dist[nr][nc] = dist[r][c] + 1;\n            }\n        }\n    }\n    \n    if (dist[endR][endC] != -1) {\n        printf(\"%d\\n\", dist[endR][endC]);\n    } else {\n        printf(\"-1\\n\");\n    }\n    \n    for (int i = 0; i < R; i++) {\n        free(maze[i]);\n    }\n    free(maze);\n    for (int i = 0; i < R; i++) {\n        free(dist[i]);\n    }\n    free(dist);\n    \n    return 0;\n}\n```"
+  ],
+  "first": false,
+  "second": true,
+  "errors": [
+   "no complete code block in the answer",
+   ""
+  ],
+  "tokens": 13626,
+  "seconds": 240.8,
+  "tok_s": [
+   58.50911195426734,
+   49.03813730642233
+  ]
+ },
+ {
+  "id": "dijkstra",
+  "answers": [
+   "",
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\n#define MAX_NODES 100005\n#define MAX_EDGES 1000005\n\nint dist[MAX_NODES];\nint visited[MAX_NODES];\nint head[MAX_NODES];\nint next[MAX_EDGES];\nint to[MAX_EDGES];\nint weight[MAX_EDGES];\nint edge_count = 0;\n\nvoid add_edge(int u, int v, int w) {\n    to[edge_count] = v;\n    weight[edge_count] = w;\n    next[edge_count] = head[u];\n    head[u] = edge_count++;\n}\n\nint main() {\n    int n, m;\n    if (scanf(\"%d %d\", &n, &m) != 2) {\n        return 1;\n    }\n\n    for (int i = 0; i <= n; i++) {\n        dist[i] = -1;\n        visited[i] = 0;\n        head[i] = -1;\n    }\n\n    for (int i = 0; i < m; i++) {\n        int u, v, w;\n        scanf(\"%d %d %d\", &u, &v, &w);\n        add_edge(u, v, w);\n        add_edge(v, u, w);\n    }\n\n    dist[1] = 0;\n    int min_dist[MAX_NODES];\n    int min_idx[MAX_NODES];\n    int min_idx_count = 0;\n\n    for (int i = 0; i <= n; i++) {\n        min_dist[i] = 1e9;\n        min_idx[i] = -1;\n    }\n\n    int q[MAX_NODES];\n    int q_head = 0;\n    int q_tail = 0;\n\n    q[q_tail++] = 1;\n    min_dist[1] = 0;\n\n    while (q_head < q_tail) {\n        int u = q[q_head++];\n        if (visited[u]) continue;\n        visited[u] = 1;\n\n        for (int e = head[u]; e != -1; e = next[e]) {\n            int v = to[e];\n            int w = weight[e];\n            if (dist[v] == -1 || dist[v] > dist[u] + w) {\n                dist[v] = dist[u] + w;\n                if (dist[v] < min_dist[v]) {\n                    min_idx[v] = u;\n                }\n            }\n        }\n    }\n\n    if (dist[n] == -1) {\n        printf(\"-1\\n\");\n    } else {\n        printf(\"%d\\n\", dist[n]);\n    }\n\n    return 0;\n}\n```",
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\n#define MAX_NODES 100005\n#define MAX_EDGES 1000005\n\nint dist[MAX_NODES];\nint visited[MAX_NODES];\nint head[MAX_NODES];\nint next[MAX_EDGES];\nint to[MAX_EDGES];\nint weight[MAX_EDGES];\nint edge_count = 0;\n\nvoid add_edge(int u, int v, int w) {\n    to[edge_count] = v;\n    weight[edge_count] = w;\n    next[edge_count] = head[u];\n    head[u] = edge_count++;\n}\n\nint main() {\n    int n, m;\n    if (scanf(\"%d %d\", &n, &m) != 2) {\n        return 1;\n    }\n\n    for (int i = 0; i <= n; i++) {\n        dist[i] = -1;\n        visited[i] = 0;\n        head[i] = -1;\n    }\n\n    for (int i = 0; i < m; i++) {\n        int u, v, w;\n        scanf(\"%d %d %d\", &u, &v, &w);\n        add_edge(u, v, w);\n        add_edge(v, u, w);\n    }\n\n    dist[1] = 0;\n    int min_dist[MAX_NODES];\n    int min_idx[MAX_NODES];\n    int min_idx_count = 0;\n\n    for (int i = 0; i <= n; i++) {\n        min_dist[i] = 1e9;\n        min_idx[i] = -1;\n    }\n\n    int q[MAX_NODES];\n    int q_head = 0;\n    int q_tail = 0;\n\n    q[q_tail++] = 1;\n    min_dist[1] = 0;\n\n    while (q_head < q_tail) {\n        int u = q[q_head++];\n        if (visited[u]) continue;\n        visited[u] = 1;\n\n        for (int e = head[u]; e != -1; e = next[e]) {\n            int v = to[e];\n            int w = weight[e];\n            if (dist[v] == -1 || dist[v] > dist[u] + w) {\n                dist[v] = dist[u] + w;\n                if (dist[v] < min_dist[v]) {\n                    min_idx[v] = u;\n                }\n            }\n        }\n    }\n\n    if (dist[n] == -1) {\n        printf(\"-1\\n\");\n    } else {\n        printf(\"%d\\n\", dist[n]);\n    }\n\n    return 0;\n}\n```"
+  ],
+  "first": false,
+  "second": false,
+  "errors": [
+   "no complete code block in the answer",
+   "for input '4 4 1 2 1 2 3 2 3 4 3 1 4 10' the output was '10\\n', expected '6'"
+  ],
+  "tokens": 13195,
+  "seconds": 279.8,
+  "tok_s": [
+   56.270071243425114,
+   38.5767542682077
+  ]
+ },
+ {
+  "id": "queens",
+  "answers": [
+   "```c\n#include <stdio.h>\n\nint count[10];\n\nvoid solve(int n, int row, int cols[], int diag1[], int diag2[]) {\n    if (row == n) {\n        count[n]++;\n        return;\n    }\n    \n    for (int col = 0; col < n; col++) {\n        int d1 = row - col;\n        int d2 = row + col;\n        \n        if (cols[col] == 0 && diag1[d1] == 0 && diag2[d2] == 0) {\n            cols[col] = 1;\n            diag1[d1] = 1;\n            diag2[d2] = 1;\n            \n            solve(n, row + 1, cols, diag1, diag2);\n            \n            cols[col] = 0;\n            diag1[d1] = 0;\n            diag2[d2] = 0;\n        }\n    }\n}\n\nint main() {\n    int n;\n    if (scanf(\"%d\", &n) != 1) {\n        return 1;\n    }\n    \n    int cols[10];\n    int diag1[20];\n    int diag2[20];\n    \n    for (int i = 0; i < n; i++) {\n        cols[i] = 0;\n        diag1[i] = 0;\n        diag2[i] = 0;\n    }\n    \n    for (int i = 0; i < n + n; i++) {\n        diag1[i] = 0;\n        diag2[i] = 0;\n    }\n    \n    solve(n, 0, cols, diag1, diag2);\n    \n    printf(\"%d\\n\", count[n]);\n    \n    return 0;\n}\n```"
+  ],
+  "first": true,
+  "second": true,
+  "errors": [
+   ""
+  ],
+  "tokens": 1209,
+  "seconds": 26.1,
+  "tok_s": [
+   51.11090049960059
+  ]
+ },
+ {
+  "id": "bigfact",
+  "answers": [
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n\nint main() {\n    int n;\n    if (scanf(\"%d\", &n) != 1) {\n        return 1;\n    }\n\n    if (n == 0) {\n        printf(\"1\\n\");\n        return 0;\n    }\n\n    int digits[400];\n    digits[0] = 1;\n    int len = 1;\n\n    for (int i = 2; i <= n; i++) {\n        int carry = 0;\n        for (int j = 0; j < len; j++) {\n            long long product = (long long)digits[j] * i + carry;\n            digits[j] = product % 10;\n            carry = product / 10;\n        }\n        while (carry) {\n            digits[len++] = carry % 10;\n            carry /= 10;\n        }\n    }\n\n    for (int i = len - 1; i >= 0; i--) {\n        printf(\"%d\", digits[i]);\n    }\n    printf(\"\\n\");\n\n    return 0;\n}\n```"
+  ],
+  "first": true,
+  "second": true,
+  "errors": [
+   ""
+  ],
+  "tokens": 1189,
+  "seconds": 35.7,
+  "tok_s": [
+   48.58650487742255
+  ]
+ },
+ {
+  "id": "bigadd",
+  "answers": [
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nint main() {\n    char *num1, *num2;\n    char *result;\n    \n    if (fgets(num1, 10000, stdin) == NULL || fgets(num2, 10000, stdin) == NULL) {\n        return 1;\n    }\n    \n    num1[strcspn(num1, \"\\n\")] = '\\0';\n    num2[strcspn(num2, \"\\n\")] = '\\0';\n    \n    size_t len1 = strlen(num1);\n    size_t len2 = strlen(num2);\n    size_t max_len = (len1 > len2) ? len1 : len2;\n    \n    result = (char *)malloc(max_len + 1);\n    if (result == NULL) {\n        return 1;\n    }\n    \n    int carry = 0;\n    int i = 0;\n    \n    while (i < len1 || i < len2 || carry) {\n        int digit1 = (i < len1) ? num1[len1 - 1 - i] - '0' : 0;\n        int digit2 = (i < len2) ? num2[len2 - 1 - i] - '0' : 0;\n        \n        int sum = digit1 + digit2 + carry;\n        result[max_len - 1 - i] = sum % 10 + '0';\n        carry = sum / 10;\n        i++;\n    }\n    \n    int first_nonzero = 0;\n    while (result[first_nonzero] == '0' && first_nonzero < max_len) {\n        first_nonzero++;\n    }\n    \n    printf(\"%s\\n\", result + first_nonzero);\n    \n    free(result);\n    \n    return 0;\n}\n```",
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nint main() {\n    char *num1, *num2;\n    char *result;\n    \n    if (fgets(num1, 10000, stdin) == NULL || fgets(num2, 10000, stdin) == NULL) {\n        return 1;\n    }\n    \n    num1[strcspn(num1, \"\\n\")] = '\\0';\n    num2[strcspn(num2, \"\\n\")] = '\\0';\n    \n    size_t len1 = strlen(num1);\n    size_t len2 = strlen(num2);\n    size_t max_len = (len1 > len2) ? len1 : len2;\n    \n    result = (char *)malloc(max_len + 2);\n    if (result == NULL) {\n        return 1;\n    }\n    \n    int carry = 0;\n    int i = 0;\n    \n    while (i < len1 || i < len2 || carry) {\n        int digit1 = (i < len1) ? num1[len1 - 1 - i] - '0' : 0;\n        int digit2 = (i < len2) ? num2[len2 - 1 - i] - '0' : 0;\n        \n        int sum = digit1 + digit2 + carry;\n        result[max_len - 1 - i] = sum % 10 + '0';\n        carry = sum / 10;\n        i++;\n    }\n    \n    int first_nonzero = 0;\n    while (result[first_nonzero] == '0' && first_nonzero < max_len) {\n        first_nonzero++;\n    }\n    \n    printf(\"%s\\n\", result + first_nonzero);\n    \n    free(result);\n    \n    return 0;\n}\n```",
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nint main() {\n    char *num1, *num2;\n    char *result;\n    \n    if (fgets(num1, 10000, stdin) == NULL || fgets(num2, 10000, stdin) == NULL) {\n        return 1;\n    }\n    \n    num1[strcspn(num1, \"\\n\")] = '\\0';\n    num2[strcspn(num2, \"\\n\")] = '\\0';\n    \n    size_t len1 = strlen(num1);\n    size_t len2 = strlen(num2);\n    size_t max_len = (len1 > len2) ? len1 : len2;\n    \n    result = (char *)malloc(max_len + 2);\n    if (result == NULL) {\n        return 1;\n    }\n    \n    int carry = 0;\n    int i = 0;\n    \n    while (i < len1 || i < len2 || carry) {\n        int digit1 = (i < len1) ? num1[len1 - 1 - i] - '0' : 0;\n        int digit2 = (i < len2) ? num2[len2 - 1 - i] - '0' : 0;\n        \n        int sum = digit1 + digit2 + carry;\n        result[max_len - 1 - i] = sum % 10 + '0';\n        carry = sum / 10;\n        i++;\n    }\n    \n    int first_nonzero = 0;\n    while (result[first_nonzero] == '0' && first_nonzero < max_len) {\n        first_nonzero++;\n    }\n    \n    printf(\"%s\\n\", result + first_nonzero);\n    \n    free(result);\n    \n    return 0;\n}\n```"
+  ],
+  "first": false,
+  "second": false,
+  "errors": [
+   "for input '999\\n1\\n' the output was '', expected '1000'",
+   "for input '999\\n1\\n' the output was '', expected '1000'"
+  ],
+  "tokens": 2650,
+  "seconds": 116.7,
+  "tok_s": [
+   38.35925089909604,
+   48.58543425809366
+  ]
+ },
+ {
+  "id": "csvsum",
+  "answers": [
+   "",
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nint main(void) {\n    char line[4096];\n    char *name, *amount;\n    double totals[10000];\n    int seen[10000];\n    int count = 0;\n\n    for (int i = 0; i < 10000; i++) {\n        totals[i] = 0.0;\n        seen[i] = 0;\n    }\n\n    while (fgets(line, sizeof(line), stdin) != NULL) {\n        size_t len = strlen(line);\n        if (len > 0 && line[len - 1] == '\\n') {\n            line[len - 1] = '\\0';\n            len--;\n        }\n\n        char *comma = strchr(line, ',');\n        if (comma == NULL) {\n            continue;\n        }\n\n        *comma = '\\0';\n        name = line;\n        amount = comma + 1;\n\n        size_t amt_len = strlen(amount);\n        if (amt_len == 0 || amt_len > 100) {\n            continue;\n        }\n\n        char *dot = strchr(amount, '.');\n        if (dot == NULL) {\n            continue;\n        }\n\n        char *endptr;\n        double amt = strtod(amount, &endptr);\n\n        if (endptr == amount || *endptr != '\\0') {\n            continue;\n        }\n\n        if (dot != endptr - 2) {\n            continue;\n        }\n\n        if (seen[count]) {\n            totals[count] += amt;\n        } else {\n            totals[count] = amt;\n            seen[count] = 1;\n            count++;\n        }\n    }\n\n    for (int i = 0; i < count; i++) {\n        if (seen[i]) {\n            printf(\"%.*f\\n\", 2, totals[i]);\n        }\n    }\n\n    return 0;\n}\n```",
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nint main(void) {\n    char line[4096];\n    char *name, *amount;\n    double totals[10000];\n    int seen[10000];\n    int count = 0;\n\n    for (int i = 0; i < 10000; i++) {\n        totals[i] = 0.0;\n        seen[i] = 0;\n    }\n\n    while (fgets(line, sizeof(line), stdin) != NULL) {\n        size_t len = strlen(line);\n        if (len > 0 && line[len - 1] == '\\n') {\n            line[len - 1] = '\\0';\n            len--;\n        }\n\n        char *comma = strchr(line, ',');\n        if (comma == NULL) {\n            continue;\n        }\n\n        *comma = '\\0';\n        name = line;\n        amount = comma + 1;\n\n        size_t amt_len = strlen(amount);\n        if (amt_len == 0 || amt_len > 100) {\n            continue;\n        }\n\n        char *dot = strchr(amount, '.');\n        if (dot == NULL) {\n            continue;\n        }\n\n        char *endptr;\n        double amt = strtod(amount, &endptr);\n\n        if (endptr == amount || *endptr != '\\0') {\n            continue;\n        }\n\n        if (dot != endptr - 2) {\n            continue;\n        }\n\n        if (seen[count]) {\n            totals[count] += amt;\n        } else {\n            totals[count] = amt;\n            seen[count] = 1;\n            count++;\n        }\n    }\n\n    for (int i = 0; i < count; i++) {\n        if (seen[i]) {\n            printf(\"%.*f\\n\", 2, totals[i]);\n        }\n    }\n\n    return 0;\n}\n```"
+  ],
+  "first": false,
+  "second": false,
+  "errors": [
+   "no complete code block in the answer",
+   "for input 'ann,1.10\\nbob,2.00\\nann,2.20\\n' the output was '', expected 'ann 3.30\\nbob 2.00'"
+  ],
+  "tokens": 13289,
+  "seconds": 265.6,
+  "tok_s": [
+   48.909403655210596,
+   68.40970850612582
+  ]
+ },
+ {
+  "id": "life",
+  "answers": [
+   "",
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n\nint main() {\n    int R, C, N;\n    if (scanf(\"%d %d %d\", &R, &C, &N) != 3) {\n        return 1;\n    }\n\n    char **grid = malloc(R * sizeof(char *));\n    for (int i = 0; i < R; i++) {\n        grid[i] = malloc(C * sizeof(char));\n    }\n\n    for (int i = 0; i < R; i++) {\n        for (int j = 0; j < C; j++) {\n            scanf(\" %c\", &grid[i][j]);\n        }\n    }\n\n    int count_neighbors(char **grid, int R, int C, int r, int c) {\n        int count = 0;\n        for (int dr = -1; dr <= 1; dr++) {\n            for (int dc = -1; dc <= 1; dc++) {\n                if (dr == 0 && dc == 0) continue;\n                int nr = r + dr;\n                int nc = c + dc;\n                if (nr >= 0 && nr < R && nc >= 0 && nc < C) {\n                    if (grid[nr][nc] == '#') {\n                        count++;\n                    }\n                }\n            }\n        }\n        return count;\n    }\n\n    for (int step = 0; step < N; step++) {\n        char **next_grid = malloc(R * sizeof(char *));\n        for (int i = 0; i < R; i++) {\n            next_grid[i] = malloc(C * sizeof(char));\n        }\n\n        for (int i = 0; i < R; i++) {\n            for (int j = 0; j < C; j++) {\n                int neighbors = count_neighbors(grid, R, C, i, j);\n                if (grid[i][j] == '#') {\n                    if (neighbors < 2 || neighbors > 3) {\n                        next_grid[i][j] = '.';\n                    } else {\n                        next_grid[i][j] = '#';\n                    }\n                } else {\n                    if (neighbors == 3) {\n                        next_grid[i][j] = '#';\n                    } else {\n                        next_grid[i][j] = '.';\n                    }\n                }\n            }\n        }\n\n        for (int i = 0; i < R; i++) {\n            for (int j = 0; j < C; j++) {\n                grid[i][j] = next_grid[i][j];\n            }\n        }\n\n        for (int i = 0; i < R; i++) {\n            free(next_grid[i]);\n        }\n        free(next_grid);\n    }\n\n    for (int i = 0; i < R; i++) {\n        for (int j = 0; j < C; j++) {\n            printf(\"%c\", grid[i][j]);\n        }\n        printf(\"\\n\");\n    }\n\n    for (int i = 0; i < R; i++) {\n        free(grid[i]);\n    }\n    free(grid);\n\n    return 0;\n}\n```",
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n\nint main() {\n    int R, C, N;\n    if (scanf(\"%d %d %d\", &R, &C, &N) != 3) {\n        return 1;\n    }\n\n    char **grid = malloc(R * sizeof(char *));\n    for (int i = 0; i < R; i++) {\n        grid[i] = malloc(C * sizeof(char));\n    }\n\n    for (int i = 0; i < R; i++) {\n        for (int j = 0; j < C; j++) {\n            scanf(\" %c\", &grid[i][j]);\n        }\n    }\n\n    int count_neighbors(char **grid, int R, int C, int r, int c) {\n        int count = 0;\n        for (int dr = -1; dr <= 1; dr++) {\n            for (int dc = -1; dc <= 1; dc++) {\n                if (dr == 0 && dc == 0) continue;\n                int nr = r + dr;\n                int nc = c + dc;\n                if (nr >= 0 && nr < R && nc >= 0 && nc < C) {\n                    if (grid[nr][nc] == '#') {\n                        count++;\n                    }\n                }\n            }\n        }\n        return count;\n    }\n\n    for (int step = 0; step < N; step++) {\n        char **next_grid = malloc(R * sizeof(char *));\n        for (int i = 0; i < R; i++) {\n            next_grid[i] = malloc(C * sizeof(char));\n        }\n\n        for (int i = 0; i < R; i++) {\n            for (int j = 0; j < C; j++) {\n                int neighbors = count_neighbors(grid, R, C, i, j);\n                if (grid[i][j] == '#') {\n                    if (neighbors < 2 || neighbors > 3) {\n                        next_grid[i][j] = '.';\n                    } else {\n                        next_grid[i][j] = '#';\n                    }\n                } else {\n                    if (neighbors == 3) {\n                        next_grid[i][j] = '#';\n                    } else {\n                        next_grid[i][j] = '.';\n                    }\n                }\n            }\n        }\n\n        for (int i = 0; i < R; i++) {\n            for (int j = 0; j < C; j++) {\n                grid[i][j] = next_grid[i][j];\n            }\n        }\n\n        for (int i = 0; i < R; i++) {\n            free(next_grid[i]);\n        }\n        free(next_grid);\n    }\n\n    for (int i = 0; i < R; i++) {\n        for (int j = 0; j < C; j++) {\n            printf(\"%c\", grid[i][j]);\n        }\n        printf(\"\\n\");\n    }\n\n    for (int i = 0; i < R; i++) {\n        free(grid[i]);\n    }\n    free(grid);\n\n    return 0;\n}\n```"
+  ],
+  "first": false,
+  "second": false,
+  "errors": [
+   "no complete code block in the answer",
+   "compile error:\n/work/main.c:21:66: error: function definition is not allowed here\n/work/main.c:46:33: error: call to undeclared function 'count_neighbors'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]\n2 errors generated.\n"
+  ],
+  "tokens": 13894,
+  "seconds": 245.2,
+  "tok_s": [
+   53.593550993631766,
+   92.2617312765222
+  ]
+ },
+ {
+  "id": "weekday",
+  "answers": [
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n\nint main() {\n    char date[20];\n    if (scanf(\"%s\", date) != 1) {\n        return 1;\n    }\n\n    int year, month, day;\n    if (sscanf(date, \"%d-%d-%d\", &year, &month, &day) != 3) {\n        return 1;\n    }\n\n    int m = month;\n    int y = year;\n    if (m < 3) {\n        m += 12;\n        y -= 1;\n    }\n\n    int K = y % 100;\n    int J = y / 100;\n\n    int h = (day + (13 * (m + 1)) / 5 + K + K / 4 + J / 4 - 2 * J) % 7;\n    if (h < 0) h += 7;\n\n    const char *days[] = {\"Saturday\", \"Sunday\", \"Monday\", \"Tuesday\", \"Wednesday\", \"Thursday\", \"Friday\"};\n    printf(\"%s\\n\", days[h]);\n\n    return 0;\n}\n```"
+  ],
+  "first": true,
+  "second": true,
+  "errors": [
+   ""
+  ],
+  "tokens": 987,
+  "seconds": 41.1,
+  "tok_s": [
+   46.200957578102695
+  ]
+ },
+ {
+  "id": "hexdump",
+  "answers": [
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    unsigned char buffer[16];\n    size_t i = 0;\n    size_t offset = 0;\n\n    while (1) {\n        size_t n = fread(buffer, 1, sizeof(buffer), stdin);\n        if (n == 0) {\n            break;\n        }\n\n        for (size_t j = 0; j < n && j < 16; j++) {\n            printf(\"%08x  \", offset);\n            printf(\"%02x\", buffer[j]);\n            if (j < n - 1) {\n                printf(\" \");\n            }\n        }\n        printf(\"\\n\");\n        offset += n;\n    }\n\n    return 0;\n}\n```",
+   "```c\n#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n    unsigned char buffer[16];\n    size_t i = 0;\n    size_t offset = 0;\n\n    while (1) {\n        size_t n = fread(buffer, 1, sizeof(buffer), stdin);\n        if (n == 0) {\n            break;\n        }\n\n        printf(\"%08x  \", offset);\n\n        for (size_t j = 0; j < n && j < 16; j++) {\n            printf(\"%02x\", buffer[j]);\n            if (j < n - 1) {\n                printf(\" \");\n            }\n        }\n        printf(\"\\n\");\n        offset += n;\n    }\n\n    return 0;\n}\n```"
+  ],
+  "first": false,
+  "second": true,
+  "errors": [
+   "for input 'Hello, world! 12345\\n' the output was '00000000  48 00000000  65 00000000  6c 00000000  6c 00000000  6f 00000000  2c 00000000  20 00000000  77 00000000  6f 00000000  72 00000000  6c 00000000  64 00000000  21 00000000  20 00000000  31 00000000  32\\n00000010  33 00000010  34 00000010  35 00000010  0a\\n', expected '00000000  48 65 6c 6c 6f 2c 20 77 6f 72 6c 64 21 20 31 32\\n00000010  33 34 35 0a'",
+   ""
+  ],
+  "tokens": 1987,
+  "seconds": 88.1,
+  "tok_s": [
+   40.32042028419727,
+   27.45614824413289
+  ]
+ }
+]

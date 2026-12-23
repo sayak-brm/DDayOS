@@ -1,0 +1,6 @@
+#!/bin/sh
+# Opens the data part of the stick and starts DDayOS from it.
+sudo /usr/local/sbin/ddayos-mount || { echo "  Press Enter to close."; read -r _; exit 1; }
+set --; grep -qw ddayos.cpu /proc/cmdline && set -- cpu
+sh /media/ddayos/start-linux.sh "$@"
+echo; echo "  DDayOS has stopped. Start it again from the menu. Press Enter to close this window."; read -r _

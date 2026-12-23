@@ -1,0 +1,11 @@
+#!/bin/sh
+# Mount the DDAYOS partition of the stick we started from, for the normal user.
+. /usr/local/sbin/ddayos-lib
+mountpoint -q /media/ddayos && exit 0
+disk=$(live_disk); p=$(part_named "$disk" ddayos-data)
+[ -n "$p" ] || { echo "  The DDayOS data partition was not found on $disk."; exit 1; }
+[ "$(blkid -o value -s TYPE "$p")" = exfat ] || { echo "  The data partition $p is damaged or not exFAT."; exit 1; }
+mkdir -p /media/ddayos
+# Repair after the stick was pulled out during a write; exFAT keeps no journal.
+fsck.exfat -p "$p" >/run/ddayos-fsck.log 2>&1 || echo "  The data partition had errors. See /run/ddayos-fsck.log"
+mount -t exfat -o uid=1000,gid=1000,umask=022,noatime,nosuid,nodev "$p" /media/ddayos || { echo "  $p could not be opened."; exit 1; }

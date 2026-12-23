@@ -1,0 +1,7 @@
+work/
+__pycache__/
+target/
+*.img
+*.vhdx
+*.gguf
+*.zim

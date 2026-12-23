@@ -1,0 +1,51 @@
+<!doctype html><html lang="en"><title>DDayOS: C11 quick reference</title><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>:root{color-scheme:light dark}body{font:17px/1.55 system-ui,sans-serif;max-width:46rem;margin:0 auto;padding:1.5rem}pre,code{font:15px/1.45 ui-monospace,Consolas,monospace}pre{overflow-x:auto;padding:.8rem;border:1px solid #8886;border-radius:4px}table{border-collapse:collapse}td,th{border:1px solid #8886;padding:.3rem .6rem;text-align:left;vertical-align:top}h2{margin-top:2rem}</style>
+<h1>C11 quick reference</h1>
+<pre>cc -std=c11 -Wall -Wextra -g -fsanitize=address,undefined prog.c -o prog -lm</pre>
+<h2>Types and formats</h2>
+<table><tr><th>Type</th><th>At least</th><th>printf</th><th>scanf</th></tr>
+<tr><td>int</td><td>16 bits (usually 32)</td><td>%d</td><td>%d</td></tr>
+<tr><td>long long</td><td>64 bits</td><td>%lld</td><td>%lld</td></tr>
+<tr><td>unsigned long long</td><td>64 bits</td><td>%llu</td><td>%llu</td></tr>
+<tr><td>size_t</td><td></td><td>%zu</td><td>%zu</td></tr>
+<tr><td>double</td><td></td><td>%f %g</td><td><b>%lf</b></td></tr>
+<tr><td>int64_t</td><td>exactly 64</td><td>"%" PRId64</td><td>"%" SCNd64</td></tr>
+<tr><td>char *</td><td></td><td>%s</td><td>%99s for char[100]</td></tr></table>
+<h2>Read lines and numbers safely</h2>
+<pre>char line[256];
+while (fgets(line, sizeof line, stdin)) {
+    line[strcspn(line, "\r\n")] = 0;
+    char *end; errno = 0;
+    long v = strtol(line, &amp;end, 10);
+    if (end == line || errno == ERANGE) { /* not a number, or too big */ }
+}</pre>
+<h2>Memory</h2>
+<pre>int *a = malloc(n * sizeof *a);
+if (!a) { perror("malloc"); exit(1); }
+int *b = realloc(a, 2 * n * sizeof *a);   /* keep a until b is known good */
+if (!b) { free(a); exit(1); }
+free(b);</pre>
+<h2>Sort and search</h2>
+<pre>static int cmp(const void *x, const void *y) {
+    int a = *(const int *)x, b = *(const int *)y;
+    return (a &gt; b) - (a &lt; b);            /* not a - b: it can overflow */
+}
+qsort(arr, n, sizeof arr[0], cmp);
+int *hit = bsearch(&amp;key, arr, n, sizeof arr[0], cmp);</pre>
+<h2>Files</h2>
+<pre>FILE *f = fopen("in.bin", "rb");
+if (!f) { perror("in.bin"); return 1; }
+unsigned char buf[4096]; size_t n;
+while ((n = fread(buf, 1, sizeof buf, f)) &gt; 0) { /* use n bytes */ }
+fclose(f);</pre>
+<h2>Added in C11</h2>
+<pre>_Static_assert(sizeof(int) == 4, "need 32-bit int");
+#define absval(x) _Generic((x), int: abs, long: labs, double: fabs)(x)
+_Atomic int counter;  _Alignas(16) char block[64];  _Noreturn void die(void);</pre>
+<h2>Common traps</h2>
+<ul>
+<li>Signed overflow, reading past an array, using freed memory and uninitialised variables are undefined: anything can happen.</li>
+<li><code>getchar()</code> returns <code>int</code>, not <code>char</code>. Compare with <code>EOF</code>.</li>
+<li><code>strncpy</code> may leave out the final zero. Prefer <code>snprintf(dst, sizeof dst, "%s", src)</code>.</li>
+<li><code>sizeof</code> on an array parameter gives the size of a pointer.</li>
+<li>Pass <code>unsigned char</code> values to <code>isalpha</code> and friends.</li>
+</ul></html>

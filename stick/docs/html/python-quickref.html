@@ -1,0 +1,50 @@
+<!doctype html><html lang="en"><title>DDayOS: Python 3 quick reference</title><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>:root{color-scheme:light dark}body{font:17px/1.55 system-ui,sans-serif;max-width:46rem;margin:0 auto;padding:1.5rem}pre,code{font:15px/1.45 ui-monospace,Consolas,monospace}pre{overflow-x:auto;padding:.8rem;border:1px solid #8886;border-radius:4px}table{border-collapse:collapse}td,th{border:1px solid #8886;padding:.3rem .6rem;text-align:left;vertical-align:top}h2{margin-top:2rem}</style>
+<h1>Python 3 quick reference</h1>
+<h2>Text and collections</h2>
+<pre>f"{name!r} {x:.2f} {n:&gt;8} {n:08b} {n:,}"     # repr, 2 decimals, right-align, binary, 1,000
+s.split(",")  ",".join(parts)  s.strip()  s.replace("a", "b")  s[::-1]
+a = [x*x for x in range(10) if x % 2]
+d = {"k": 1}; d.get("z", 0); d.setdefault("l", []).append(3)
+for k, v in d.items(): ...
+for i, x in enumerate(a, 1): ...
+for x, y in zip(a, b): ...
+first, *rest = a
+sorted(people, key=lambda p: (-p.age, p.name))</pre>
+<h2>Files</h2>
+<pre>from pathlib import Path
+text = Path("in.txt").read_text(encoding="utf-8")
+with open("big.log", encoding="utf-8", errors="replace") as f:
+    for line in f: ...
+for p in Path(".").rglob("*.txt"): print(p, p.stat().st_size)
+import json, csv
+data = json.loads(text); Path("o.json").write_text(json.dumps(data, indent=2))
+rows = list(csv.DictReader(open("t.csv", newline="", encoding="utf-8")))</pre>
+<h2>Functions, classes, errors</h2>
+<pre>from dataclasses import dataclass, field
+@dataclass
+class Job:
+    name: str
+    tags: list[str] = field(default_factory=list)   # never use [] as a default
+
+try:
+    risky()
+except (OSError, ValueError) as e:
+    print("failed:", e)
+finally:
+    cleanup()</pre>
+<h2>Useful standard library</h2>
+<table>
+<tr><td>collections</td><td>Counter, defaultdict, deque</td></tr>
+<tr><td>itertools</td><td>chain, groupby (sort first), product, combinations</td></tr>
+<tr><td>functools</td><td>cache, partial, reduce</td></tr>
+<tr><td>re</td><td>re.findall(r"\d+", s), re.sub, re.fullmatch</td></tr>
+<tr><td>subprocess</td><td>run(["ls", "-l"], capture_output=True, text=True, check=True)</td></tr>
+<tr><td>datetime</td><td>datetime.now(timezone.utc).isoformat()</td></tr>
+<tr><td>hashlib</td><td>hashlib.file_digest(f, "sha256").hexdigest() (3.11+)</td></tr>
+<tr><td>argparse, sqlite3, logging</td><td>command lines, a small database, logs</td></tr></table>
+<h2>Environments</h2>
+<pre>python -m venv .venv
+.venv\Scripts\activate        # Windows
+. .venv/bin/activate          # Linux, macOS
+python -m http.server 8000 --bind 127.0.0.1     # share a folder with this PC only</pre>
+</html>

@@ -1,0 +1,12 @@
+#!/bin/sh
+# Open one partition of this PC read-only. Nothing is ever written to it.
+. /usr/local/sbin/ddayos-lib
+stick=$(live_disk); echo; echo "  Disks in this PC (the DDayOS stick is left out):"; echo
+lsblk -npo NAME,SIZE,FSTYPE,LABEL,MODEL,SERIAL | grep -v "${stick#/dev/}"; echo
+printf '  Partition to open, for example /dev/sda2: '; read -r p
+[ -b "$p" ] && [ "$(lsblk -dnro TYPE "$p")" = part ] || { echo "  That is not a partition. Press Enter."; read -r _; exit 1; }
+case "$p" in "$stick"*) echo "  That is the DDayOS stick itself. Press Enter."; read -r _; exit 1;; esac
+blockdev --setro "$p"; m=/media/disk-$(basename "$p"); mkdir -p "$m"; t=$(blkid -p -o value -s TYPE "$p")
+case "$t" in ntfs) o=ro,uid=1000; t=ntfs3;; exfat|vfat) o=ro,uid=1000;; ext4|ext3) o=ro,noload;; xfs) o=ro,norecovery;; BitLocker) echo "  This is a BitLocker disk. It needs its recovery key: cryptsetup open --type bitlk --readonly $p name"; read -r _; exit 1;; *) o=ro;; esac
+if mount -t "$t" -o "$o,nosuid,nodev,noexec" "$p" "$m"; then echo "  Opened read-only at $m"; else echo "  It could not be opened. If the disk is failing, copy it first with ddrescue."; fi
+echo "  Press Enter to close this window."; read -r _

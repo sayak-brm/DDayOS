@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DDayOS</title><link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header>
+  <h1>DDayOS</h1>
+  <p id="state" role="status"></p>
+  <nav><a id="library" target="_blank" rel="noreferrer noopener" hidden>Library</a><button id="new" type="button">New chat</button><button id="settings" type="button" aria-expanded="false" aria-controls="panel">Settings</button></nav>
+</header>
+<main>
+  <section id="talk" aria-label="Chat">
+    <div id="log" aria-live="polite"></div>
+    <form id="ask">
+      <label class="hide" for="text">Your question</label>
+      <textarea id="text" rows="2" placeholder="Ask something" autocomplete="off"></textarea>
+      <label id="inputrow" hidden>Input for the program <textarea id="stdin" rows="2" spellcheck="false"></textarea></label>
+      <div class="row">
+        <label>Answer with <select id="target"></select></label>
+        <label><input id="docs" type="checkbox" checked> Look in the library</label>
+        <label><input id="program" type="checkbox"> Write and run a C program</label>
+        <button id="send" class="main">Ask</button><button id="stop" type="button" hidden>Stop</button>
+      </div>
+      <p id="where"></p>
+    </form>
+  </section>
+  <aside id="panel" hidden aria-label="Settings">
+    <h2>Local model</h2>
+    <p id="hardware"></p>
+    <div id="models"></div>
+    <label><input id="cpu" type="checkbox"> Do not use the graphics card</label>
+    <h2>Remote services</h2>
+    <p>Off unless you pick one under “Answer with”. Your question, the chat so far and any library excerpts are then sent to that service.</p>
+    <div id="services"></div>
+    <form id="unlock" hidden><label>Passphrase for saved keys <input id="unlockpass" type="password" autocomplete="off"></label><button>Unlock</button></form>
+    <button id="lock" type="button" hidden>Lock saved keys</button>
+    <details id="adder"><summary>Add a service</summary>
+      <form id="add" autocomplete="off">
+        <label>Name <input id="sname" maxlength="40" required placeholder="My service"></label>
+        <label>Address <input id="sbase" required placeholder="https://api.example.com/v1" spellcheck="false"></label>
+        <label>Model <input id="smodel" required spellcheck="false"></label>
+        <label>Key <input id="skey" type="password" autocomplete="off"></label>
+        <label><input id="ssave" type="checkbox"> Save the key on the stick, encrypted</label>
+        <label id="spassrow" hidden>Passphrase <input id="spass" type="password" autocomplete="off"><small>At least four random words. If you forget it, the saved keys are lost.</small></label>
+        <button>Add</button>
+      </form>
+    </details>
+    <p id="problem" role="alert"></p>
+    <h2>Stop</h2>
+    <button id="quit" type="button">Stop DDayOS</button>
+  </aside>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

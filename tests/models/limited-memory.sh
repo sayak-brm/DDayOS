@@ -1,0 +1,8 @@
+# in a container with a hard memory cap, no swap: load a model on the CPU, 3 prompts, report speed and peak memory
+export LD_LIBRARY_PATH=/b; cp -r /stick/apps/linux-x64 /b; chmod +x /b/*
+s=$(date +%s); /b/llama-server -m "/m/$1" --host 127.0.0.1 --port 8080 --offline --no-slots -np 1 -c ${2:-8192} --cache-ram 0 --load-mode none --device none -t 4 --reasoning off >/tmp/l 2>&1 & P=$!
+for i in $(seq 280); do curl -sf -o /dev/null http://127.0.0.1:8080/health && break; kill -0 $P 2>/dev/null || { echo "server died"; tail -4 /tmp/l; cat /sys/fs/cgroup/memory.events; exit; }; sleep 1; done; echo "$1 load $(($(date +%s)-s)) s"
+ask(){ curl -s -m 900 http://127.0.0.1:8080/v1/chat/completions -H 'Content-Type: application/json' -d "$1" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const t=JSON.parse(s).timings;console.log("prompt",t.prompt_n,"tok",t.prompt_per_second.toFixed(1),"tok/s | answer",t.predicted_n,"tok",t.predicted_per_second.toFixed(1),"tok/s")}catch(e){console.log("bad reply",s.slice(0,200))}})'; }
+ask '{"messages":[{"role":"user","content":"Explain how to purify water with bleach."}],"max_tokens":150}'
+node -e 'console.log(JSON.stringify({messages:[{role:"user",content:"Summarise this text in three points:\n"+require("fs").readFileSync("/usr/share/common-licenses/GPL-3","utf8").slice(0,12000)}],max_tokens:80}))' > /tmp/q; ask @/tmp/q
+echo "peak MiB $(( $(cat /sys/fs/cgroup/memory.peak)/1048576 )) of $(( $(cat /sys/fs/cgroup/memory.max)/1048576 )); process RSS $(grep VmHWM /proc/$P/status)"; grep -E 'oom' /sys/fs/cgroup/memory.events | tr '\n' ' '; echo

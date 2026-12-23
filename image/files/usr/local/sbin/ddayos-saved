@@ -1,0 +1,26 @@
+#!/bin/sh
+# Make the encrypted area for saved data on the stick we started from. Test use: passphrase on standard input with --stdin.
+. /usr/local/sbin/ddayos-lib
+end() { echo "  $1"; [ "$MODE" = --stdin ] || { echo "  Press Enter to close."; read -r _; }; exit "$2"; }
+MODE=$1; disk=$(live_disk); p=$(part_named "$disk" ddayos-saved)
+[ -n "$p" ] || end "This stick has no partition for saved data." 1
+grep -qw persistence /proc/cmdline && [ -n "$(lsblk -nro MOUNTPOINTS "$p" | tr -d '\n ')" ] && end "Saved data is in use right now." 1
+t=$(blkid -p -o value -s TYPE "$p"); echo "  Stick: $(lsblk -dnro MODEL,SIZE,SERIAL "$disk")"; echo "  Partition: $p"
+if [ -n "$t" ]; then
+  [ "$MODE" = --stdin ] && end "It already holds data ($t)." 1
+  printf '  It already holds data (%s). Continuing ERASES the saved data. Type ERASE to go on: ' "$t"; read -r a; [ "$a" = ERASE ] || end "Nothing was changed." 1
+fi
+if [ "$MODE" = --stdin ]; then read -r one; two=$one; else
+  echo "  Choose a passphrase: at least four random words. If you forget it, the saved data is lost."
+  stty -echo; printf '  Passphrase: '; read -r one; echo; printf '  Again: '; read -r two; stty echo; echo
+fi
+[ "$one" = "$two" ] || end "The two did not match. Nothing was changed." 1
+[ ${#one} -ge 16 ] || end "Use at least 16 characters. Nothing was changed." 1
+# At most 512 MiB for the key step, so the stick also opens on small PCs.
+printf %s "$one" | cryptsetup luksFormat --batch-mode --type luks2 --label persistence --pbkdf argon2id --pbkdf-memory 524288 --iter-time 2000 --key-file - "$p" || end "Encrypting failed." 1
+printf %s "$one" | cryptsetup open --key-file - "$p" ddayos-new || end "Opening failed." 1
+one=; two=; m=$(mktemp -d)
+mkfs.ext4 -q -L persistence /dev/mapper/ddayos-new && mount /dev/mapper/ddayos-new "$m" && printf '/home union\n/etc/NetworkManager/system-connections union\n' > "$m/persistence.conf" && ok=1
+umount "$m"; cryptsetup close ddayos-new; rmdir "$m"
+[ "$ok" = 1 ] && end "Done. Restart and pick 'With saved data' in the boot menu." 0
+end "Making the file system failed." 1

@@ -1,0 +1,4 @@
+[Desktop Entry]
+Type=Application
+Name=DDayOS
+Exec=qterminal -e /usr/local/bin/ddayos-start

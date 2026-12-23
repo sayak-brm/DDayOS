@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=DDayOS
+Categories=System;
+Comment=Documents, chat and programs
+Exec=qterminal -e /usr/local/bin/ddayos-start
