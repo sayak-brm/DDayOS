@@ -74,6 +74,18 @@ If you only want to use it on running PCs, skip `live`, `image` and `test`. Run 
   `tools\format-stick.ps1` erases a stick and makes it exFAT.
 - Linux: `sh tools/copy-to-stick.sh work/folder /path/of/the/stick`
 
+## Macs (optional, untested)
+
+`build.py all` does **not** build the main DDayOS program for macOS. Without it, a Mac starts the simple version: the library, plus the chat program's own page on Apple silicon. There is no model choice, library search in chat, remote service, key vault or sandbox.
+
+To include it, run this after `host` and before `folder`, then make the folder and image again:
+
+```sh
+python3 build.py host-mac
+```
+
+It is optional because nobody has run it on a Mac yet. If you do, please open an issue and say what happened.
+
 ## Boot from it
 
 Pick the USB stick in the PC's boot menu, often F12, F11, F9 or Esc right after switching on.

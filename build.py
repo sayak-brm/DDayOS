@@ -3,7 +3,7 @@
 
   python build.py folder     download, check and assemble the DDayOS folder (about 19 GB of downloads)
   python build.py host       build the ddayos program for Windows and Linux, in containers
-  python build.py host-mac   the same for macOS (these builds have never been run on a Mac)
+  python build.py host-mac   optional, not part of "all": the same for macOS. Run it before folder. Never tried on a Mac
   python build.py live       build the bootable Debian system, in a container
   python build.py image      make one 28.6 GiB image file with all three partitions
   python build.py test       boot that image in QEMU with Secure Boot (Linux with KVM, or Docker Desktop on WSL2)

@@ -99,7 +99,14 @@ def main():
                 f = os.path.join(h, plat, n)
                 if os.path.exists(f):
                     shutil.copyfile(f, os.path.join(out, "apps", plat, n)); own.append({"id": "ddayos-" + plat, "dest": f"apps/{plat}/{n}", "size": os.path.getsize(f), "sha256": sha(f), "licence": "DDayOS, with the libraries listed in licenses/rust-libraries.txt"})
-        print("host programs:", ", ".join(o["dest"] for o in own))
+        print("host programs:", ", ".join(o["dest"] for o in own) or "none")
+        have = {o["dest"].split("/")[1] for o in own}; must = [p for p in ("win-x64", "linux-x64") if p not in have]
+        if must: raise SystemExit(f"No ddayos program for {' and '.join(must)} in {h}. Run: python build.py host")
+        for plat in ("mac-arm64", "mac-x64"):
+            if plat not in have:
+                old = os.path.join(out, "apps", plat, "ddayos")
+                if os.path.exists(old): os.remove(old)   # left over from an older build, not listed any more
+                print(f"NOTE: no ddayos program for {plat}: on such a Mac only the simple version starts. To add it: python build.py host-mac, then folder and image again.")
     json.dump({"built_from": "manifest.lock", "items": [{k: i[k] for k in ("id", "version", "dest", "url", "size", "sha256", "sha256_source", "licence")} for i, _ in got], "built_here": own},
               open(os.path.join(out, "manifest.json"), "w", encoding="utf8", newline="\n"), indent=1)
     with open(os.path.join(out, "SHA256SUMS"), "w", encoding="utf8", newline="\n") as f:  # lets the stick copy be checked
