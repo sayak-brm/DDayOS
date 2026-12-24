@@ -12,7 +12,8 @@ class Pages(http.server.SimpleHTTPRequestHandler):
     def end_headers(self): self.send_header("Content-Security-Policy", CSP); self.send_header("Cache-Control", "no-store"); super().end_headers()
     def log_message(self, *a): pass
     def do_GET(self): (self.send_response(204), self.end_headers()) if self.path == "/favicon.ico" else super().do_GET()   # only browsers ask for it
-server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Pages); threading.Thread(target=server.serve_forever, daemon=True).start(); URL = f"http://127.0.0.1:{server.server_port}/"
+class Server(http.server.ThreadingHTTPServer): request_queue_size = 128   # with the usual 5, Windows refuses some of the files of a page
+server = Server(("127.0.0.1", 0), Pages); threading.Thread(target=server.serve_forever, daemon=True).start(); URL = f"http://127.0.0.1:{server.server_port}/"
 
 # ---- made-up data; the items, presets and regions are the real lists
 pre, lock = json.loads(read("presets.json")), json.loads(read("manifest.lock"))["items"]
@@ -37,7 +38,7 @@ with sync_playwright() as p:
         g.on("request", lambda r: None if r.url.startswith((URL, "data:")) else outside.append(r.url))
         data = {"sticks": ONE, "found": FOUND, "tight": 25 * 10**8, **f}
         c.add_init_script("{const RELEASE=" + json.dumps(release) + ",F=" + json.dumps(data) + ";" + read("tests", "wizard", "fake.js") + "}")
-        g.goto(URL); g.wait_for_selector("h1"); 
+        g.goto(URL); g.wait_for_selector("h1")
         if theme == "light": g.evaluate("document.documentElement.dataset.theme = 'light'")
         return g
     title = lambda g: g.inner_text("h1"); step = lambda g: g.inner_text("#steps [aria-current]")
