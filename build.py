@@ -7,6 +7,7 @@
   python build.py host-mac   optional, not part of "all": the same for macOS. Run it before folder. Never tried on a Mac
   python build.py live       build the bootable Debian system, in a container
   python build.py image      make one image file with all three partitions, sized for --stick
+  python build.py check      look into that image without starting it: menus, signatures, package sources. Also done at the start of test
   python build.py test       boot that image in QEMU with Secure Boot (Linux with KVM, or Docker Desktop on WSL2)
   python build.py all        host, maps, folder, live, image, test
 
@@ -50,7 +51,7 @@ def verify(path):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("step", choices=["folder", "host", "host-mac", "maps", "live", "image", "test", "all"]); p.add_argument("boot_steps", nargs="*", help="for test: normal tools save again clean cpu large, and look for pictures of the desktop")
+    p.add_argument("step", choices=["folder", "host", "host-mac", "maps", "live", "image", "check", "test", "all"]); p.add_argument("boot_steps", nargs="*", help="for test: normal tools save again clean cpu large, and look for pictures of the desktop")
     p.add_argument("--work", default=os.path.join(HERE, "work")); p.add_argument("--cache"); p.add_argument("--folder")
     p.add_argument("--region", action="append", default=[]); p.add_argument("--map-date"); p.add_argument("--stick", choices=STICKS, default="standard"); p.add_argument("--preset", choices=["lite", "standard", "full", "none"]); p.add_argument("--name", default="ddayos"); p.add_argument("--menu", choices=["grub", "limine"], default="grub")
     a = p.parse_args(); W = os.path.abspath(a.work); cache = os.path.abspath(a.cache or os.path.join(W, "cache")); folder = os.path.abspath(a.folder or os.path.join(W, "folder"))
@@ -79,6 +80,8 @@ def main():
         if not os.path.exists(out): need(size // 10**9 + 1, image)
         docker("--privileged", *mount(image, "/w", False), *mount(os.path.join(live, "esp"), "/esp"), *mount(folder, "/data"), *mount(os.path.join(HERE, "image"), "/src"), "debian:13", "bash", "/src/make-stick.sh", f"/w/{a.name}.img", str(size), a.menu)
         verify(out)
+    if a.step == "check" or do("test"):
+        docker("--privileged", *mount(image, "/w"), *mount(os.path.join(HERE, "image"), "/src"), "debian:13", "bash", "/src/test/check-image.sh", f"/w/{a.name}.img")
     if do("test"):
         docker("--privileged", "-e", f"IMAGE={a.name}.img", *mount(image, "/w", False), *mount(os.path.join(HERE, "image"), "/src"), "debian:13", "bash", "/src/test/boot-test.sh", *(a.boot_steps or ["normal", "tools", "save", "again", "clean", "cpu", "large"]))
 main()

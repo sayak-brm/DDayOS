@@ -14,14 +14,18 @@ For the project owner. GitHub builds everything; only you can sign it.
 
 ## Each release
 
-1. Set the version in `wizard/app/Cargo.toml` and `wizard/core/Cargo.toml`, run `cargo test` in `wizard/`, commit and push.
-2. Push a tag with the same version: `git tag v0.1.0`, `git push origin v0.1.0`. The workflow *release* takes one to two hours and ends with a **draft** release.
-3. Download `release.json` from the draft and sign it where the key is:
+1. Take the newest Debian: `python tools/snapshot_date.py newest`. The live system is built from the day in `image/snapshot-date`, so security fixes made later are **not** in it. The workflow stops if that day is more than 30 days ago.
+   Then run `python build.py live`, `image` and `test`, and commit the file.
+2. Set the version in `wizard/app/Cargo.toml` and `wizard/core/Cargo.toml`, run `cargo test` in `wizard/`, commit and push.
+3. Push a tag with the same version: `git tag v0.1.0`, `git push origin v0.1.0`. The workflow *release* takes one to two hours and ends with a **draft** release.
+4. Download `release.json` from the draft and sign it where the key is:
    ```
    minisign -Sm release.json -s ddayos-release.key
    ```
-4. Upload `release.json.minisig` to the draft.
-5. Try the wizard from the draft on a real stick: put all files of the draft into one folder and start it with `--base FOLDER`.
-6. Publish the draft. The wizard always uses the newest published release.
+5. Upload `release.json.minisig` to the draft.
+6. Try the wizard from the draft on a real stick: put all files of the draft into one folder and start it with `--base FOLDER`.
+7. Publish the draft. The wizard always uses the newest published release.
+
+**Before 23 March 2027:** GitHub's `ubuntu-22.04`, which builds the wizard for Linux, goes away. The plan is written in `.github/workflows/wizard.yml`.
 
 GitHub takes less than 2 GiB for one file. The boot system is about 1.6 GB now; `tools/make_release.py` cuts anything above 1.9 GB into parts, and the wizard joins them.

@@ -136,11 +136,12 @@ This table is the target. Each "Yes" must pass the test plan before we claim it.
 - **Secure Boot stays on.** We use Debian's own signed shim, GRUB and kernel, unchanged. Debian says disabling Secure Boot
   ["is not required when running standard kernels provided by Debian"](https://wiki.debian.org/SecureBoot).
 - Debian 13 ships shim 16.1. The shim in our trial image carries [both the 2011 and 2023](https://wiki.debian.org/SecureBoot/CAChanges) Microsoft signatures (checked). It booted to the login screen in a virtual machine with Secure Boot firmware; no real PC was tried.
-- The 2011 certificate ended on 27 June 2026. [That stops no PC from starting](https://techcommunity.microsoft.com/blog/LinuxandOpenSourceBlog/what-it-teams-need-to-know-about-linux-secure-boot-certificates-expiring-in-2026/4530725). But a few older PCs with faulty firmware [refuse a shim with two signatures](https://bugs.debian.org/1139248) ("Invalid signature"); a copy with one signature starts there. Not on the stick yet.
+- The 2011 certificate ended on 27 June 2026. [That stops no PC from starting](https://techcommunity.microsoft.com/blog/LinuxandOpenSourceBlog/what-it-teams-need-to-know-about-linux-secure-boot-certificates-expiring-in-2026/4530725). But a few older PCs with faulty firmware [refuse a shim with two signatures](https://bugs.debian.org/1139248) ("Invalid signature"); a copy with one signature starts there, see the next point.
+- **Second start file** for older PCs that refuse a file with two signatures (Debian bugs [1138983](https://bugs.debian.org/1138983), [1142417](https://bugs.debian.org/1142417)): `EFI/old-pc/bootx64.efi`, Debian's same shim with only the 2011 signature, unchanged from its source package. The normal start file stays first. Not tried on such a PC.
 - Some PCs need "Allow Microsoft 3rd-party UEFI CA" switched on in firmware settings: [Secured-core PCs](https://learn.microsoft.com/en-us/windows-hardware/design/device-experiences/oem-highly-secure-11), and probably more and more PCs [sold with Windows 11 25H2 or later](https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/windows-secure-boot-key-creation-and-management-guidance). Details: [open items, 5a](docs/OPEN-ITEMS.md#5-the-other-open-points-in-the-spec).
 - **Two boot menus.** Debian's signed shim and GRUB always start first on UEFI. If the stick was made with Limine and Secure Boot is off, GRUB hands over to Limine; PCs without UEFI start Limine from the first sector and a small partition in the gap before the data. Limine has no Microsoft signature, and signing it with an own key would mean enrolling that key on every PC. The choice is one sector, `live/bootmenu.cfg`.
 - Ventoy is not used: it needs a [key enrolled once on every PC](https://www.ventoy.net/en/doc_secure.html), and by default it then lets unsigned files boot.
-- Boot menu: **normal (nothing saved)**, **with saved data (asks for passphrase)**, **safe graphics, CPU only**, **memory test** (not in the menu yet; [Memtest86+ does not start with Secure Boot on](https://bugs.debian.org/1032375)).
+- Boot menu: **normal (nothing saved)**, **with saved data (asks for passphrase)**, **safe graphics, CPU only**, **memory test**. Debian's memtest86+ 7.20 has no signature (checked), so it starts only with Secure Boot off. With Secure Boot on, the entry says so.
 - Saved data uses live-boot's [LUKS persistence](https://live-team.pages.debian.net/live-manual/html/live-manual/customizing-run-time-behaviours.en.html). Only the home folder and network settings are saved, not the whole system.
 
 ## 5. Documents
@@ -299,7 +300,7 @@ Private use is simple. Giving sticks or images to others adds duties:
 
 1. `manifest.lock` lists every download: address, version, size, sha256, licence. Kiwix and Hugging Face publish sha256 values. Without a published one, record our own and mark it.
 2. Download to a cache and verify. Stop on any mismatch.
-3. Build the live image with Debian `live-build`, using a dated Debian snapshot. Stop if it exceeds 2.2 GiB.
+3. Build the live image with Debian `live-build`, using a dated Debian snapshot: `image/snapshot-date` holds one moment for packages and security updates, and `tools/snapshot_date.py` moves it. Two builds then hold the same packages, though not the same bytes. The finished system has the normal Debian addresses. Stop if it exceeds 2.2 GiB.
 4. Build the host program for four targets.
 5. Check the size budget. Stop if the margin is under 2 GiB.
 6. Produce a disk image **file**. Test it in a virtual machine.
@@ -323,7 +324,7 @@ Built into the wizard (`ddayos-stick update` and `check`).
 |---|---|
 | Budget | Fits a 28.64 GiB image file with at least 2 GiB free |
 | Plugged in | Windows 11, macOS on Apple silicon, Ubuntu, each on an account without admin rights: plain docs, ZIM search, chat, one sandboxed program. No network. Windows must not offer to format partition 3 |
-| Boot | Virtual machine with Secure Boot, then at least 3 real PCs that between them cover 8 GB, 16 GB, NVIDIA, and a 2024 or newer model |
+| Boot | `build.py check`: day of Debian, normal package sources, both menus, both start files with their signatures. Virtual machine with Secure Boot, then at least 3 real PCs that between them cover 8 GB, 16 GB, NVIDIA, and a 2024 or newer model |
 | Models | 30 fixed C11 tasks plus 20 questions from the docs. Record pass rate, tokens per second and peak memory for each tier |
 | Memory | 30 minutes of chat plus docs on 8 GB and 16 GB without running out |
 | GPU | AMD, Intel, NVIDIA. A forced driver crash must fall back to CPU |

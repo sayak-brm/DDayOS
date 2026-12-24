@@ -14,6 +14,11 @@ jobs:
       matrix:
         include:
           - { os: windows-latest, name: windows, bundles: nsis, target: "" }
+          # GitHub ends ubuntu-22.04 on 17 April 2027, and lets its jobs fail for hours on 23 and 30 March, 6 and 13 April (actions/runner-images issue 14254).
+          # The program needs at least the glibc of the system it is built on: 2.35 here. On ubuntu-24.04 that becomes 2.39, and Debian 12 (2.36), Ubuntu 22.04
+          # and Mint 21 can no longer start it. Plan: os ubuntu-24.04 with "container: debian:12" for this row (2.36). Only Ubuntu 22.04 and Mint 21 are lost then,
+          # and their normal support ends in spring 2027 as well. In a container the steps need: no sudo, git, curl, file, rustup installed first, and
+          # APPIMAGE_EXTRACT_AND_RUN=1 because there is no FUSE. Not changed yet: it was never run, and ubuntu-22.04 still works.
           - { os: ubuntu-22.04, name: linux, bundles: "appimage,deb", target: "" }   # the oldest one, so that the program also runs on older systems
           - { os: macos-latest, name: macos, bundles: dmg, target: universal-apple-darwin }
     runs-on: ${{ matrix.os }}
