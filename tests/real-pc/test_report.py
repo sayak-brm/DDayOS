@@ -68,7 +68,7 @@ for a in ("iwlwifi 0000:00:14.3: loaded iwlwifi-ty-a0-gf-a0-89.ucode", "6.12.122
 
 # time limits: only where there are signals like on Linux
 if os.name == "posix":
-    t = time.time(); s = R.limited([sys.executable, "-c", "import signal,time;signal.signal(signal.SIGTERM,signal.SIG_IGN);time.sleep(60)"], 1)[0]; ok("a hanging program is ended", s == "took too long" and time.time() - t < 8, s)
+    t = time.time(); s = R.limited([sys.executable, "-c", "import signal,time;signal.signal(signal.SIGTERM,signal.SIG_IGN);time.sleep(60)"], 1)[0]; ok("a hanging program is ended", s == "took too long" and time.time() - t < 25, "%s after %.0f s" % (s, time.time() - t))   # it would sleep for 60; the limits add up to 5, a busy PC needs more
     s = R.limited([sys.executable, "-c", "import os;os.kill(os.getpid(),11)"], 5)[0]; ok("a crash is named", s == "crashed (SIGSEGV)", s)
     s = R.limited(["/does/not/exist"], 5)[0]; ok("a missing program is a result", s.startswith("cannot start"), s)
 if len(sys.argv) > 1:

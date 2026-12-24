@@ -19,7 +19,7 @@ Only use PCs that are yours, or whose owner says yes. Not a company PC.
 
 ## Before you start: once
 
-1. Plug the stick into your own Windows PC. Copy `report.sh` and `report.ps1` from `tests/real-pc` into the folder **my-files** on the drive **DDAYOS**.
+1. Plug the stick into your own Windows PC. Copy `report.sh`, `report.ps1` and `keys.py` from `tests/real-pc` into the folder **my-files** on the drive **DDAYOS**.
 2. Eject the stick, then pull it out.
 
 ## On each PC
@@ -49,7 +49,7 @@ Only use PCs that are yours, or whose owner says yes. Not a company PC.
    ```sh
    sh /media/ddayos/my-files/report.sh --long
    ```
-7. Leave the PC alone until it says **Finished**. DDayOS itself is closed near the end; that is part of the test.
+7. Leave the PC alone until it says **Finished**. The quick test takes about 5 minutes, up to 10 on a slow PC. DDayOS itself is closed near the end; that is part of the test.
 8. While you are there, look at what no program can know, and write it down: Is the picture sharp? Do keyboard and touchpad work? Do you hear sound from a film? Is your Wi-Fi in the list?
 9. Switch off from the menu. When the PC is off, pull the stick out.
 
@@ -74,6 +74,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File F:\my-files\report.ps1
 ```
 
 It starts DDayOS, measures it, closes it and looks for anything left behind. If Windows blocks a program, it writes that down. It never changes a Windows setting, and neither should you.
+
+## Once, on any one PC: are saved keys safe?
+
+With DDayOS booted, in the terminal. It saves a made-up key, uses it and then searches the whole stick for it, about 5 minutes. If you already keep keys on this stick, they are left alone.
+
+```sh
+python3 /media/ddayos/my-files/keys.py --raw
+```
 
 ## Bring back
 

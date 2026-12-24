@@ -1,7 +1,7 @@
 #!/bin/sh
 # DDayOS report for a real PC. One file, nothing to install.
 #
-#   sh /media/ddayos/my-files/report.sh          about 5 minutes
+#   sh /media/ddayos/my-files/report.sh          about 5 minutes, up to 10 on a slow PC
 #   sh /media/ddayos/my-files/report.sh --long   about 45 minutes: 30 minutes of chat and library, then the speeds
 #
 # It writes two files to my-files/reports on the stick: a .txt to read and a .json for compare.py.
@@ -413,6 +413,7 @@ def facts(pc, R):
     R["swap_areas"] = max(0, len(pc.read("/proc/swaps").splitlines()) - 1)
     name = stick_disk(pc); stick, inside = parse_disks(pc.run("lsblk", "-J", "-b", "-o", DISK_FIELDS), name)
     R["disks"] = {"stick": stick, "usb_mbit": usb_speed(pc, name) if name else None, "inside": inside, "written_inside": written(pc, inside)}
+    if R["graphics"]["cards"] and not R["graphics"]["gpu_program_access"]: R.setdefault("notes", []).append("Programs may not use the graphics card: /dev/dri/renderD* is missing or closed to this user.")
     fsck = pc.read("/run/ddayos-fsck.log"); R["stick_check"] = "clean" if ": clean" in fsck else "had errors" if fsck else "not known"
     R["looks_like_2024_or_newer"] = looks_new(R["computer"]["cpu"]["name"])
     return name, inside
@@ -455,6 +456,7 @@ class Watch(threading.Thread):
     def fresh(self):
         with self.lock: self.part = {}
     def taken(self):
+        self.note()   # a very short run can end before the first look
         with self.lock: return self.tidy(self.part)
     def total(self):
         with self.lock: d = self.tidy(self.whole)
@@ -772,7 +774,7 @@ def main(argv):
     long, pc, began = "--long" in argv, PC(), time.monotonic()
     budget = 7200 if long else 290                       # seconds
     left = lambda: budget - (time.monotonic() - began)
-    say("\n  DDayOS report. It looks at this PC and tries the chat%s.\n  Disks inside this PC are not opened. No serial numbers, addresses or names are written down.\n" % (" for 30 minutes" if long else ", about 5 minutes"))
+    say("\n  DDayOS report. It looks at this PC and tries the chat%s.\n  Disks inside this PC are not opened. No serial numbers, addresses or names are written down.\n" % (" for 30 minutes" if long else ", about 5 minutes, up to 10 on a slow PC"))
     folder = find_folder(pc, os.environ.get("REPORT_SELF", "/"))
     out = os.path.join(folder, "my-files", "reports") if folder else os.path.join(os.environ.get("REPORT_SELF", "/tmp"), "reports")
     try: os.makedirs(out, exist_ok=True); open(out + "/.try", "w").close(); os.remove(out + "/.try")
@@ -801,7 +803,7 @@ def main(argv):
             R["long"] = long_test(pc, watch, minutes, say); say(""); rep.save("the long test is done, speeds not yet")
         elif chat and chat["ready"]:
             watch.fresh(); u = {"model": chat["model"], "device": chat["device"], "result": "ok"}
-            try: u.update(speeds(json.loads(ask_http(chat["base"] + "/completion", {"prompt": TEXT, "n_predict": 48, "ignore_eos": True, "cache_prompt": False, "temperature": 0}, min(60, left())))))
+            try: u.update(speeds(json.loads(ask_http(chat["base"] + "/completion", {"prompt": TEXT, "n_predict": 48, "ignore_eos": True, "cache_prompt": False, "temperature": 0}, min(80, left())))))
             except (OSError, ValueError) as e: u["result"] = "took too long" if "timed out" in str(e) else "no answer"
             u.update(watch.taken()); R["as_used"] = u
     rep.save("DDayOS was looked at, speeds not yet")
