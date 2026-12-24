@@ -16,7 +16,8 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
 use std::time::Instant;
 
-const MARK_AT: u64 = 1024 * 512; // in the empty space before the first partition
+pub(crate) const MARK_AT: u64 = 1024 * 512; // in the empty space before the first partition
+pub(crate) const MARK: &str = "DDayOS stick in progress";
 const WORLD_ZOOM: u8 = 8;
 const CHUNK: usize = 4 << 20;
 
@@ -225,7 +226,7 @@ pub fn run(j: &Job, sel: &Selection, t: &dyn Target, stick: &str) -> Res<()> {
     let plan = sha(format!("{list:?}{}", old.seed).as_bytes());
 
     // Is this the stick we were working on? Then its marker is still there.
-    let mut mark = vec![0u8; 4096]; let m = format!("DDayOS stick in progress {plan}"); mark[..m.len()].copy_from_slice(m.as_bytes());
+    let mut mark = vec![0u8; 4096]; let m = format!("{MARK} {plan}"); mark[..m.len()].copy_from_slice(m.as_bytes());
     let mut b = vec![0u8; 4096];
     let going_on = old.plan == plan && old.boot | old.meta | !old.items.is_empty() | !old.maps.is_empty() && t.read(MARK_AT, &mut b).is_ok() && b == mark;
     if !going_on {

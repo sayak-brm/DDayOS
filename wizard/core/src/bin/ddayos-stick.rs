@@ -5,7 +5,7 @@ use wizard_core::{check, disks, fetch::*, gpt, helper, make, release, seen, targ
 
 const HELP: &str = "ddayos-stick list
 ddayos-stick make --stick ID --serial SERIAL [options]      ERASES the stick
-ddayos-stick make --image FILE --size BYTES [options]       writes an ordinary file instead
+ddayos-stick make --image FILE --size BYTES [options]       writes an ordinary file instead. A file that is there and is something else: only with --overwrite
 options: --preset lite|standard|full   --region NAME (again for more)   --menu grub|limine   --only ITEM (again; instead of the preset's)
          --no-world  --zoom N  --saved MIB  --base ADDRESS-OR-FOLDER  --key PUBLIC-KEY-FILE  --cache FOLDER
 
@@ -68,7 +68,7 @@ fn drive(one: One, folder: &std::path::Path) -> Result<Option<disks::Stick>, Str
 /// For tests: the boot partition in the image file of a stick.
 fn image(one: One) -> Result<Option<(Box<dyn Target>, String)>, String> {
     let Some(f) = one("--image") else { return Ok(None) };
-    let size = std::fs::metadata(&f).map_err(|e| format!("{f}: {e}"))?.len(); let t = FileTarget::open(f.as_ref(), size).map_err(|e| e.to_string())?;
+    let t = FileTarget::existing(f.as_ref()).map_err(|e| format!("{f}: {e}"))?;
     let (at, n) = gpt::boot_part(&t)?; let l = gpt::limine_on(&t).map_err(|e| e.to_string())?;
     Ok(Some((Box::new(Window::new(t, at, n).map_err(|e| e.to_string())?), l)))
 }
@@ -129,7 +129,7 @@ type Go<'a> = &'a dyn Fn(&dyn wizard_core::target::Target, &str) -> Result<(), S
 fn run(one: &dyn Fn(&str) -> Option<String>, go: Go) -> Result<(), String> {
     if let Some(f) = one("--image") {
         let size = one("--size").and_then(|s| s.parse().ok()).ok_or("--size needs a number of bytes")?;
-        return go(&FileTarget::open(f.as_ref(), size).map_err(|e| e.to_string())?, &f)
+        return go(&FileTarget::make(f.as_ref(), size, std::env::args().any(|a| a == "--overwrite")).map_err(|e| e.to_string())?, &f)
     }
     let (id, serial) = (one("--stick").ok_or("Say which stick: see  ddayos-stick list")?, one("--serial").ok_or("Give the serial number too")?);
     let s = disks::list()?.into_iter().find(|s| s.id == id && s.serial == serial).ok_or("There is no such stick.")?;
