@@ -2,7 +2,7 @@
 # Look into a finished stick image without starting it: day of Debian, package sources, boot menus, start files and their signatures. Changes nothing.
 # In a debian:13 container: check-image.sh IMAGE (needs --privileged to open the partition) or check-image.sh FOLDER (the files of the boot partition). /src image folder.
 # "PASS" and "FAIL" lines like the boot test. Ends with 1 if anything failed.
-export DEBIAN_FRONTEND=noninteractive; apt-get update -qq; apt-get install -y -qq --no-install-recommends gdisk mount squashfs-tools grub-common sbsigntool python3-virt-firmware shim-unsigned >/dev/null 2>&1 || { echo "FAIL the test programs could not be installed"; exit 1; }
+export DEBIAN_FRONTEND=noninteractive; apt-get update -qq; apt-get install -y -qq --no-install-recommends gdisk mount squashfs-tools grub-common openssl sbsigntool python3-virt-firmware shim-unsigned >/dev/null 2>&1 || { echo "FAIL the test programs could not be installed"; exit 1; }
 bad=0; ok() { if eval "$2"; then echo "PASS $1"; else echo "FAIL $1"; bad=1; fi; }
 P=$1; [ -e "$P" ] || { echo "FAIL there is no $P"; exit 1; }
 if [ -f "$P" ]; then
