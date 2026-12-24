@@ -305,7 +305,7 @@ A widget works when a script that fills in fields and presses buttons finds the 
 
 - **The five** are the ways to move the widget's own frame to another address. The browser refuses, but has already looked up the name. A name can carry some letters of what was typed into that widget.
 - **"The chat freezes too":** these two run the chat and the widget in one process. Close the tab.
-- **The test is checked too.** In a frame without our walls the same routes are caught: 49 of 82 in Chrome, 48 in Chromium 131, 29 in Firefox and 24 in WebKit. The rest are ways these browsers do not have, or refuse to every frame. An early version passed only because a busy PC had not started the attacks yet; now every attack must report that it ran.
+- **The test is checked too.** In a frame without our walls the same routes are caught: 47 of 82 in Chrome and in Chromium 131, 29 in Firefox and 25 in WebKit. The rest are ways these browsers do not have, or refuse to every frame. An early version passed only because a busy PC had not started the attacks yet; now every attack must report that it ran.
 - **Keyboard:** a hostile widget got up to four letters of a question (60 ms per key) before the chat noticed, and none of a passphrase.
 - After Stop, a hung widget kept a processor core busy for about 10 seconds in Chrome 159.
 - **Found and fixed by these tests:** `rel=prerender` and WebRTC got out in Chrome in spite of sandbox and policy; a hung widget also blocked the next one; a hidden widget still took the keys of the passphrase field; a real click was taken for theft on a busy PC.

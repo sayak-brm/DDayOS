@@ -97,6 +97,7 @@ def main():
     with ThreadPoolExecutor(4) as ex: got = [g for g in ex.map(fetch, lock["items"]) if g]
     print(f"{len(got)} files match manifest.lock")
     shutil.copytree(os.path.join(REPO, "stick"), out, dirs_exist_ok=True); os.makedirs(os.path.join(out, "my-files"), exist_ok=True)
+    shutil.rmtree(os.path.join(out, "apps", "shared", "clang"), ignore_errors=True)   # left in folders built before widgets replaced the C sandbox
     make_guides.make(out); known_zims = {os.path.basename(i["dest"]) for i in lock["items"] if i["kind"] == "zim"}
     for n in os.listdir(os.path.join(out, "docs", "zim")) if os.path.isdir(os.path.join(out, "docs", "zim")) else []:
         if n.endswith(".zim") and n not in known_zims: raise SystemExit(f"docs/zim/{n} is not part of this preset (left from an older build?). Move it away and run this again.")
