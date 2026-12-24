@@ -1,6 +1,6 @@
 use super::{Found, Stick};
 use crate::Res;
-use crate::target::{Target, check};
+use crate::target::{Target, Window, check};
 use std::io;
 use std::ptr::{null, null_mut};
 use std::sync::Mutex;
@@ -34,8 +34,8 @@ fn control(h: &Handle, code: u32, input: &[u8], out: usize) -> io::Result<Vec<u8
 }
 fn num<const N: usize>(b: &[u8], at: usize) -> u64 { let mut v = [0u8; 8]; if let Some(s) = b.get(at..at + N) { v[..N].copy_from_slice(s); } u64::from_le_bytes(v) }
 
-/// Every volume with the numbers of the drives it lies on.
-fn volumes() -> Vec<(String, Vec<u32>)> {
+/// Every volume with the places it lies on: number of the drive, start and length.
+fn volumes() -> Vec<(String, Vec<(u32, u64, u64)>)> {
     let (mut out, mut b) = (vec![], [0u16; 64]);
     let text = |b: &[u16]| String::from_utf16_lossy(&b[..b.iter().position(|c| *c == 0).unwrap_or(b.len())]);
     unsafe {
@@ -44,7 +44,7 @@ fn volumes() -> Vec<(String, Vec<u32>)> {
         loop {
             let path = text(&b);
             if let Ok(h) = handle(path.trim_end_matches('\\'), 0, 0) {
-                if let Ok(e) = control(&h, EXTENTS, &[], 8 + 24 * 32) { out.push((path, (0..num::<4>(&e, 0) as usize).map(|i| num::<4>(&e, 8 + 24 * i) as u32).collect())); }
+                if let Ok(e) = control(&h, EXTENTS, &[], 8 + 24 * 32) { out.push((path, (0..num::<4>(&e, 0) as usize).map(|i| (num::<4>(&e, 8 + 24 * i) as u32, num::<8>(&e, 16 + 24 * i), num::<8>(&e, 24 + 24 * i))).collect())); }
             }
             if FindNextVolumeW(f, b.as_mut_ptr(), 64) == 0 { break }
         }
@@ -56,6 +56,11 @@ fn letters(volume: &str) -> Vec<String> {
     let (mut b, mut n) = (vec![0u16; 1024], 0u32);
     if unsafe { GetVolumePathNamesForVolumeNameW(wide(volume).as_ptr(), b.as_mut_ptr(), 1024, &mut n) } == 0 { return vec![] }
     b.split(|c| *c == 0).filter(|s| !s.is_empty()).map(String::from_utf16_lossy).collect()
+}
+fn label(volume: &str) -> String {
+    let mut l = [0u16; 64];
+    if unsafe { GetVolumeInformationW(wide(volume).as_ptr(), l.as_mut_ptr(), 64, null_mut(), null_mut(), null_mut(), null_mut(), 0) } == 0 { return String::new() }
+    String::from_utf16_lossy(&l[..l.iter().position(|c| *c == 0).unwrap_or(0)])
 }
 fn describe(volume: &str) -> String {
     let (mut label, mut kind) = ([0u16; 64], [0u16; 32]);
@@ -79,11 +84,14 @@ pub fn find() -> Res<Vec<Found>> {
         let Ok(p) = control(&h, PROPERTY, &[0; 12], 1024) else { continue };
         let t = |at: usize| { let o = num::<4>(&p, at) as usize; if o == 0 || o >= p.len() { String::new() } else { String::from_utf8_lossy(p[o..].split(|c| *c == 0).next().unwrap_or(&[])).trim().to_string() } };
         let g = control(&h, GEOMETRY_EX, &[], 256).unwrap_or_default();
-        let mine: Vec<&(String, Vec<u32>)> = vols.iter().filter(|v| v.1.contains(&n)).collect();
+        let mine: Vec<&(String, Vec<(u32, u64, u64)>)> = vols.iter().filter(|v| v.1.iter().any(|e| e.0 == n)).collect();
         // the drive Windows runs from, and any drive with a page file on it
         let system = mine.iter().any(|v| letters(&v.0).iter().any(|l| l.to_uppercase().starts_with(&windows) || std::path::Path::new(&format!("{l}pagefile.sys")).exists()));
+        let usb = num::<4>(&p, 28) == 7; // other drives are not looked into
+        let folder = mine.iter().filter(|_| usb).find_map(|v| letters(&v.0).into_iter().next().filter(|l| super::is_ours(l, &label(&v.0)))).unwrap_or_default();
+        let boot_folder = mine.iter().filter(|_| usb).find(|v| label(&v.0) == "DDAYBOOT").map(|v| v.0.clone()).unwrap_or_default();
         out.push(Found { id, name: format!("{} {}", t(12), t(16)).trim().to_string(), serial: t(24), size: num::<8>(&g, 24), holds: mine.iter().map(|v| describe(&v.0)).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", "),
-            usb: num::<4>(&p, 28) == 7, removable: p.get(10).is_some_and(|r| *r != 0) && num::<4>(&g, 8) == 11, system,
+            usb, folder, boot_folder, removable: p.get(10).is_some_and(|r| *r != 0) && num::<4>(&g, 8) == 11, system,
             readonly: control(&h, IS_WRITABLE, &[], 0).is_err_and(|e| e.raw_os_error() == Some(19)), sector: num::<4>(&g, 20) as u32 });
     }
     Ok(out)
@@ -93,25 +101,46 @@ struct Raw { disk: Mutex<Handle>, size: u64, _held: Vec<Handle> }
 pub fn open(s: &Stick) -> Res<Box<dyn Target>> {
     let n: u32 = s.id.trim_start_matches("\\\\.\\PhysicalDrive").parse().map_err(|_| "Odd drive name.")?;
     let mut held = vec![];
-    for (v, disks) in volumes().into_iter().filter(|v| v.1.contains(&n)) {
+    for (v, disks) in volumes().into_iter().filter(|v| v.1.iter().any(|e| e.0 == n)) {
         if disks.len() != 1 { return Err("A volume spans several drives. Nothing was written.".into()) }
-        let h = handle(v.trim_end_matches('\\'), GENERIC_READ | GENERIC_WRITE, 0).map_err(|e| format!("The stick could not be opened: {e}. Nothing was written."))?;
-        // another program may let go in a moment
-        if !(0..20).any(|i| { if i > 0 { std::thread::sleep(std::time::Duration::from_millis(250)); } control(&h, LOCK, &[], 0).is_ok() }) { return Err("The stick is in use by another program. Close open files and Explorer windows on it and try again. Nothing was written.".into()) }
-        control(&h, DISMOUNT, &[], 0).map_err(|e| format!("The stick could not be released: {e}. Nothing was written."))?;
-        held.push(h);
+        held.push(hold(&v)?);
     }
-    let h = handle(&s.id, GENERIC_READ | GENERIC_WRITE, FILE_FLAG_WRITE_THROUGH).map_err(|e| match e.raw_os_error() { Some(5) => "Windows did not allow writing to this stick. A company PC may block USB drives.".to_string(), Some(19) => "The stick is write-protected.".into(), _ => format!("The stick could not be opened: {e}") })?;
-    // First see whether writing is allowed at all: put the first block back as it is. If something forbids it, the stick is still as it was.
-    let raw = Raw { disk: Mutex::new(h), size: s.size, _held: held };
-    let mut b = vec![0u8; 4096];
-    raw.read(0, &mut b).map_err(|e| format!("The stick could not be read: {e}. Nothing was changed."))?;
-    if let Err(e) = raw.write(0, &b) { return Err(if e.raw_os_error() == Some(5) { denied() } else { format!("Windows did not allow writing: {e}. Nothing was changed.") }) }
+    let raw = writable(s, held, 0)?;
     let h = raw.disk.lock().unwrap();
     let _ = control(&h, DELETE_LAYOUT, &[], 0); // a stick without partitions has nothing to delete
     let _ = control(&h, UPDATE, &[], 0);
     drop(h);
     Ok(Box::new(raw))
+}
+/// Lock and release one volume, so that no other program uses it while the handle lives.
+fn hold(volume: &str) -> Res<Handle> {
+    let h = handle(volume.trim_end_matches('\\'), GENERIC_READ | GENERIC_WRITE, 0).map_err(|e| format!("The stick could not be opened: {e}. Nothing was written."))?;
+    // another program may let go in a moment
+    if !(0..20).any(|i| { if i > 0 { std::thread::sleep(std::time::Duration::from_millis(250)); } control(&h, LOCK, &[], 0).is_ok() }) { return Err("The stick is in use by another program. Close open files and Explorer windows on it and try again. Nothing was written.".into()) }
+    control(&h, DISMOUNT, &[], 0).map_err(|e| format!("The stick could not be released: {e}. Nothing was written."))?;
+    Ok(h)
+}
+/// The whole drive, only for reading. Nothing is locked.
+pub fn peek(s: &Stick) -> Res<Box<dyn Target>> { Ok(Box::new(Raw { disk: Mutex::new(handle(&s.id, GENERIC_READ, 0).map_err(|e| format!("The stick could not be opened: {e}"))?), size: s.size, _held: vec![] })) }
+/// Only the boot partition: its volume is locked, the one with the files stays in use, and a window keeps everything else out of reach.
+pub fn open_part(s: &Stick, start: u64, len: u64) -> Res<Box<dyn Target>> {
+    let n: u32 = s.id.trim_start_matches("\\\\.\\PhysicalDrive").parse().map_err(|_| "Odd drive name.")?;
+    let mut held = vec![];
+    for (v, places) in volumes().into_iter().filter(|v| v.1.iter().any(|e| e.0 == n && e.1 < start + len && start < e.1.saturating_add(e.2))) {
+        if places != [(n, start, len)] { return Err("Windows sees the partitions of this stick differently. The boot partition was not changed.".into()) }
+        held.push(hold(&v)?);
+    }
+    Ok(Box::new(Window::new(writable(s, held, start)?, start, len).map_err(|e| e.to_string())?))
+}
+/// Open the drive for writing and see whether that is allowed: the block at `at` is put back as it is.
+fn writable(s: &Stick, held: Vec<Handle>, at: u64) -> Res<Raw> {
+    let h = handle(&s.id, GENERIC_READ | GENERIC_WRITE, FILE_FLAG_WRITE_THROUGH).map_err(|e| match e.raw_os_error() { Some(5) => "Windows did not allow writing to this stick. A company PC may block USB drives.".to_string(), Some(19) => "The stick is write-protected.".into(), _ => format!("The stick could not be opened: {e}") })?;
+    // First see whether writing is allowed at all: put the first block back as it is. If something forbids it, the stick is still as it was.
+    let raw = Raw { disk: Mutex::new(h), size: s.size, _held: held };
+    let mut b = vec![0u8; 4096];
+    raw.read(at, &mut b).map_err(|e| format!("The stick could not be read: {e}. Nothing was changed."))?;
+    if let Err(e) = raw.write(at, &b) { return Err(if e.raw_os_error() == Some(5) { denied() } else { format!("Windows did not allow writing: {e}. Nothing was changed.") }) }
+    Ok(raw)
 }
 
 /// Is "Controlled folder access" of Microsoft Defender on? 1: on, 3: only protects drives from direct writing. Read only: this program never changes it.

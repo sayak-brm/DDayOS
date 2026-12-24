@@ -3,9 +3,9 @@
 use crate::fetch::{Base, Net, PIECE, STOPPED, unpack};
 use crate::gpt::MIB;
 use crate::pmtiles::{self, Box4};
-use crate::release::Release;
+use crate::release::{Blob, Release};
 use crate::target::Target;
-use crate::{Res, exfat, gpt, hex, random, text};
+use crate::{Res, exfat, folder, gpt, hex, random, text};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -60,33 +60,51 @@ pub fn region(r: &Release, name: &str) -> Res<(String, String, Vec<Box4>)> {
     Ok((name.into(), g.name.clone(), pmtiles::boxes(g)))
 }
 
-struct Made { entries: Vec<Entry>, maps: Vec<Map>, tar: Vec<u8>, stage2: Vec<u8>, date: String, boot_files: Vec<PathBuf> }
+struct Made { entries: Vec<Entry>, maps: Vec<Map>, tar: Vec<u8>, stage2: Vec<u8>, date: String, boot_files: Vec<PathBuf>, menu: String }
 
-/// Fetch the base pack and find out the exact size of everything. Nothing is written to the stick.
-fn prepare(j: &Job, sel: &Selection, date: &str) -> Res<Made> {
-    let r = j.release;
+/// Parts of the base pack in the cache folder of this PC, checked: one list of files for each blob.
+pub(crate) fn fetch_base(j: &Job, blobs: &[&Blob]) -> Res<Vec<Vec<PathBuf>>> {
     let count = AtomicU64::new(0);
-    let total = r.boot.size() + r.pack.size();
-    let mut parts = [vec![], vec![]];
-    for (n, blob) in [&r.boot, &r.pack].into_iter().enumerate() {
-        for p in &blob.parts { parts[n].push(j.net.part(j.base, p, &j.cache, j.stop, &mut |b| { let d = count.fetch_add(b, SeqCst) + b; (j.tell)(Progress { phase: "base", done: d.min(total), total, what: "the DDayOS system".into() }) })?); }
-    }
-    let [boot_files, pack_files] = parts;
+    let total = blobs.iter().map(|b| b.size()).sum();
+    blobs.iter().map(|b| b.parts.iter().map(|p| j.net.part(j.base, p, &j.cache, j.stop, &mut |b| { let d = count.fetch_add(b, SeqCst) + b; (j.tell)(Progress { phase: "base", done: d.min(total), total, what: "the DDayOS system".into() }) })).collect()).collect()
+}
+/// The programs and pages, unpacked in memory.
+pub(crate) fn unpack_programs(r: &Release, files: Vec<PathBuf>) -> Res<Vec<u8>> {
     let mut tar = Vec::with_capacity(r.pack.raw_size as usize);
-    unpack(pack_files)?.take(r.pack.raw_size + 1).read_to_end(&mut tar).map_err(text("The base pack could not be unpacked"))?;
+    unpack(files)?.take(r.pack.raw_size + 1).read_to_end(&mut tar).map_err(text("The base pack could not be unpacked"))?;
     if tar.len() as u64 != r.pack.raw_size || sha(&tar) != r.pack.raw_sha256 { return Err("The base pack is damaged.".into()) }
-
-    (j.tell)(Progress { phase: "plan", done: 0, total: 0, what: "Working out the exact sizes".into() });
-    let mut entries: Vec<Entry> = vec![];
-    let mut stage2 = vec![];
-    for f in tar::Archive::new(&tar[..]).entries().map_err(|e| e.to_string())? {
+    Ok(tar)
+}
+/// Name, place and size of each file in it, and the second part of Limine.
+pub(crate) fn list_programs(r: &Release, tar: &[u8]) -> Res<(Vec<(String, usize, u64)>, Vec<u8>)> {
+    let (mut out, mut stage2) = (vec![], vec![]);
+    for f in tar::Archive::new(tar).entries().map_err(|e| e.to_string())? {
         let f = f.map_err(|e| e.to_string())?;
         if !f.header().entry_type().is_file() { continue }
         let path = f.path().map_err(|e| e.to_string())?.to_string_lossy().trim_start_matches("./").to_string();
         let (at, size) = (f.raw_file_position() as usize, f.size());
         if path == r.limine.stage2 { stage2 = tar[at..at + size as usize].to_vec(); continue }
-        entries.push(Entry { path, size, from: Source::Pack(at) });
+        out.push((path, at, size));
     }
+    Ok((out, stage2))
+}
+/// Pages with links to documents that may have been left out.
+pub(crate) const PAGES: [&str; 2] = ["START-HERE.html", "docs/html/survival/index.html"];
+pub(crate) fn trim_page(page: &[u8], left_out: &[&str]) -> Res<Vec<u8>> {
+    let t = std::str::from_utf8(page).map_err(|e| e.to_string())?;
+    Ok(t.split_inclusive('\n').filter(|l| !left_out.iter().any(|x| l.contains(&format!("/{x}\"")))).collect::<String>().into_bytes())
+}
+
+/// Fetch the base pack and find out the exact size of everything. Nothing is written to the stick.
+fn prepare(j: &Job, sel: &Selection, date: &str) -> Res<Made> {
+    let r = j.release;
+    let mut parts = fetch_base(j, &[&r.boot, &r.pack])?;
+    let (pack_files, boot_files) = (parts.pop().unwrap_or_default(), parts.pop().unwrap_or_default());
+    let tar = unpack_programs(r, pack_files)?;
+
+    (j.tell)(Progress { phase: "plan", done: 0, total: 0, what: "Working out the exact sizes".into() });
+    let (programs, stage2) = list_programs(r, &tar)?;
+    let mut entries: Vec<Entry> = programs.into_iter().map(|(path, at, size)| Entry { path, size, from: Source::Pack(at) }).collect();
     // chosen documents and models
     let mut left_out: Vec<&str> = vec![];
     for (i, it) in r.items.iter().enumerate() {
@@ -97,11 +115,7 @@ fn prepare(j: &Job, sel: &Selection, date: &str) -> Res<Made> {
     }
     if let Some(x) = sel.items.iter().find(|x| !r.items.iter().any(|i| i.id == **x)) { return Err(format!("This release has no {x}.")) }
     // the start pages must not link to what is not there
-    for e in &mut entries { if ["START-HERE.html", "docs/html/survival/index.html"].contains(&e.path.as_str()) && let Source::Pack(at) = e.from {
-        let t = std::str::from_utf8(&tar[at..at + e.size as usize]).map_err(|e| e.to_string())?;
-        let b: String = t.split_inclusive('\n').filter(|l| !left_out.iter().any(|x| l.contains(&format!("/{x}\"")))).collect();
-        e.size = b.len() as u64; e.from = Source::Bytes(b.into_bytes());
-    } }
+    for e in &mut entries { if PAGES.contains(&e.path.as_str()) && let Source::Pack(at) = e.from { let b = trim_page(&tar[at..at + e.size as usize], &left_out)?; e.size = b.len() as u64; e.from = Source::Bytes(b); } }
     // maps
     let mut areas: Vec<(String, String, Option<Vec<Box4>>, u8, u8)> = vec![];
     if sel.world { areas.push(("world".into(), "World".into(), None, 0, WORLD_ZOOM)); }
@@ -120,22 +134,22 @@ fn prepare(j: &Job, sel: &Selection, date: &str) -> Res<Made> {
     for p in ["manifest.json", "SHA256SUMS"] { entries.push(Entry { path: p.into(), size: 0, from: Source::Late }); }
     // The late files hold checksums. A checksum always has 64 characters, so their size is known now.
     let none = HashMap::new();
-    let sizes = late(r, &entries, &maps, &day, &none);
+    let sizes = late(r, &entries, &maps, &day, &sel.menu, &none);
     for e in &mut entries { if let Source::Late = e.from { e.size = sizes[&e.path].len() as u64; } }
     entries.sort_by(|a, b| (a.size > MIB, &a.path).cmp(&(b.size > MIB, &b.path))); // many small ones together, then the large ones
-    Ok(Made { entries, maps, tar, stage2, date: day, boot_files })
+    Ok(Made { entries, maps, tar, stage2, date: day, boot_files, menu: sel.menu.clone() })
 }
 
 /// maps.json, manifest.json and SHA256SUMS. `sums`: checksums known so far; the others are shown as zeros.
-fn late(r: &Release, entries: &[Entry], maps: &[Map], date: &str, sums: &HashMap<String, String>) -> HashMap<String, Vec<u8>> {
+fn late(r: &Release, entries: &[Entry], maps: &[Map], date: &str, menu: &str, sums: &HashMap<String, String>) -> HashMap<String, Vec<u8>> {
     let zero = "0".repeat(64);
     let sum = |p: &str| sums.get(p).cloned().unwrap_or_else(|| zero.clone());
     let list: Vec<Value> = maps.iter().map(|m| json!({"id": m.id, "title": m.title, "file": format!("{}.pmtiles", m.id), "boxes": m.boxes, "minzoom": m.z0, "maxzoom": m.z1, "date": date, "source": m.plan.url, "size": m.plan.size, "sha256": sum(&format!("docs/maps/{}.pmtiles", m.id)), "licence": "ODbL 1.0, © OpenStreetMap contributors"})).collect();
     let nice = |v: &Value| serde_json::to_vec_pretty(v).unwrap_or_default();
     let mut out = HashMap::new();
     if !maps.is_empty() { out.insert("docs/maps/maps.json".to_string(), nice(&json!({"maps": list}))); }
-    let items: Vec<Value> = entries.iter().filter_map(|e| if let Source::Item(i) = e.from { let i = &r.items[i]; Some(json!({"id": i.id, "version": i.version, "dest": i.dest, "url": i.url, "size": i.size, "sha256": i.sha256, "licence": i.licence})) } else { None }).collect();
-    out.insert("manifest.json".to_string(), nice(&json!({"built_from": format!("DDayOS release {}, with the wizard", r.version), "items": items, "maps": list, "programs": "see licenses/, and the sources named in the release"})));
+    let items: Vec<Value> = entries.iter().filter_map(|e| if let Source::Item(i) = e.from { let i = &r.items[i]; Some(folder::item(i)) } else { None }).collect();
+    out.insert("manifest.json".to_string(), nice(&json!({"built_from": format!("DDayOS release {}, with the wizard", r.version), "release": r.version, "made": today(), "menu": menu, "boot": folder::boot_note(r), "items": items, "maps": list, "programs": "see licenses/, and the sources named in the release"})));
     let mut own: HashMap<String, String> = out.iter().map(|(k, v)| (k.clone(), sha(v))).collect();
     if sums.is_empty() { own.clear(); }
     let mut names: Vec<&str> = entries.iter().map(|e| e.path.as_str()).filter(|p| *p != "SHA256SUMS").collect(); names.sort_unstable();
@@ -178,7 +192,7 @@ fn patch(t: &dyn Target, lock: &Mutex<()>, at: u64, d: &[u8]) -> Res<()> {
     t.write(from, &b).map_err(&e)
 }
 
-const BAD: &str = "The stick gave back different data than was written. It may be worn out or a fake. Try another stick or another USB port.";
+pub(crate) const BAD: &str = "The stick gave back different data than was written. It may be worn out or a fake. Try another stick or another USB port.";
 
 /// Sticks that lie about their size write in circles. Marks all over the stick show it before anything is downloaded.
 fn honest(t: &dyn Target) -> Res<()> {
@@ -323,7 +337,7 @@ pub fn run(j: &Job, sel: &Selection, t: &dyn Target, stick: &str) -> Res<()> {
         if want.is_some_and(|w| w != got) { if let Source::Item(i) = e.from { journal.lock().unwrap().items.remove(&r.items[i].id); } else { journal.lock().unwrap().meta = false; } let _ = save(); return Err(BAD.into()) }
         sums.insert(e.path.clone(), got);
     }
-    let last = late(r, &made.entries, &made.maps, &made.date, &sums);
+    let last = late(r, &made.entries, &made.maps, &made.date, &made.menu, &sums);
     for e in made.entries.iter().filter(|e| matches!(e.from, Source::Late)) {
         let b = &last[&e.path]; if b.len() as u64 != e.size { return Err("The list of checksums came out with another size than planned.".into()) }
         let mut p = Pen { t, at: place(e), buf: vec![] }; p.put(b)?; p.end()?;
@@ -361,6 +375,8 @@ pub fn run(j: &Job, sel: &Selection, t: &dyn Target, stick: &str) -> Res<()> {
     Ok(())
 }
 
+/// Always ten characters.
+pub(crate) fn today() -> String { let d = pmtiles::date(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() / 86400)); format!("{}-{}-{}", &d[..4], &d[4..6], &d[6..]) }
 fn day_of(d: &str) -> u64 { let (y, m, d): (i64, i64, i64) = (d[..4].parse().unwrap_or(2026), d[4..6].parse().unwrap_or(1), d[6..].parse().unwrap_or(1)); let y = if m <= 2 { y - 1 } else { y }; let (era, yoe) = (y.div_euclid(400), y.rem_euclid(400)); let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1; (era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468) as u64 }
 
 /// Items a preset names, only those the release has.
@@ -368,4 +384,20 @@ pub fn preset(r: &Release, id: &str) -> Option<Selection> {
     let p = r.presets.iter().find(|p| p.id == id)?;
     let have: HashSet<&str> = r.items.iter().map(|i| i.id.as_str()).collect();
     Some(Selection { items: p.items.iter().filter(|i| have.contains(i.as_str())).cloned().collect(), regions: vec![], world: true, zoom: p.zoom, saved_mib: p.saved_mib, menu: "grub".into() })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    /// The lists of a new stick are what an update reads later.
+    #[test]
+    fn an_update_understands_the_lists() {
+        let r: Release = serde_json::from_str(&include_str!("../tests/list.json").replace("\"items\":[]", r#""items":[{"id":"a_2026-01","title":"A","group":"g","size":3,"sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad","url":"u","dest":"docs/zim/a.zim","licence":"l","version":"2026-01"}]"#)).unwrap();
+        let e = |p: &str, from| Entry { path: p.into(), size: 3, from };
+        let entries = [e("README.txt", Source::Pack(0)), e("docs/zim/a.zim", Source::Item(0)), e("manifest.json", Source::Late), e("SHA256SUMS", Source::Late)];
+        let zero = late(&r, &entries, &[], "", "limine", &HashMap::new()); let sums = HashMap::from([("README.txt".to_string(), sha(b"abc")), ("docs/zim/a.zim".to_string(), sha(b"abc"))]); let l = late(&r, &entries, &[], "", "limine", &sums);
+        for k in ["manifest.json", "SHA256SUMS"] { assert_eq!(zero[k].len(), l[k].len()); }
+        let l = folder::Lists::parse(std::str::from_utf8(&l["SHA256SUMS"]).unwrap(), serde_json::from_slice(&l["manifest.json"]).unwrap()).unwrap();
+        assert_eq!((l.versions(), l.menu().as_str(), l.items()[0].title.as_str(), l.sums.len()), (("test".into(), "test".into()), "limine", "A", 3)); assert_eq!(today().len(), 10);
+    }
 }

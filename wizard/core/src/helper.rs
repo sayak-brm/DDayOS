@@ -1,5 +1,6 @@
 //! The part with administrator rights. It is the same program started a second time, and it knows only this:
 //! open one checked USB stick, read and write blocks on it, close it. It downloads nothing and reads no files.
+//! For an update it opens only the boot partition of a finished stick. It finds that partition by itself, and nothing outside can be reached.
 //! The window listens on 127.0.0.1 and hands over the port and a random word; the helper connects to it.
 use crate::target::{Target, check};
 use crate::{Res, disks, hex, random, text};
@@ -25,10 +26,12 @@ pub fn run(args: &[String]) -> i32 {
     let _ = s.set_nodelay(true);
     if send_line(&mut s, &json!({"word": word})).is_err() { return 3 }
     let Ok(ask) = read_line(&mut s) else { return 3 };
-    let t = match disks::open(ask["id"].as_str().unwrap_or(""), ask["serial"].as_str().unwrap_or(""), ask["size"].as_u64().unwrap_or(0)) {
+    let (id, serial, size) = (ask["id"].as_str().unwrap_or(""), ask["serial"].as_str().unwrap_or(""), ask["size"].as_u64().unwrap_or(0));
+    let t = match &ask["part"] { Value::Null => disks::open(id, serial, size).map(|t| (t, String::new())), v if v == "boot" || v == "read" => disks::open_boot(id, serial, size, v == "boot"), _ => Err("The helper does not know this part of a stick.".into()) };
+    let (t, limine) = match t {
         Ok(t) => t, Err(e) => { let _ = send_line(&mut s, &json!({"error": e})); return 4 }
     };
-    if send_line(&mut s, &json!({"ok": true})).is_err() { return 3 }
+    if send_line(&mut s, &json!({"ok": true, "size": t.size(), "limine": limine})).is_err() { return 3 }
     let _ = serve(&mut s, &*t);
     0
 }
@@ -76,8 +79,13 @@ impl Target for Remote {
 
 /// Start the helper with administrator rights and let it open the stick. The system asks the person for permission.
 pub fn open(stick: &disks::Stick) -> Res<Remote> { open_with(stick, &elevate) }
+/// The same, but only the boot partition of a finished stick: place 0 is its start. Also what Limine left at the start of the stick, see `gpt::limine_mark`.
+/// `write`: false opens it only for reading.
+pub fn open_boot(stick: &disks::Stick, write: bool) -> Res<(Remote, String)> { start_with(stick, json!(if write { "boot" } else { "read" }), &elevate).map(|(r, a)| (r, a["limine"].as_str().unwrap_or("").into())) }
 /// `start` runs this program again with "--helper", the port and the word. It returns a check for "still running or not known".
-pub fn open_with(stick: &disks::Stick, start: &dyn Fn(&[String]) -> Res<Box<dyn FnMut() -> bool>>) -> Res<Remote> {
+pub fn open_with(stick: &disks::Stick, start: Start) -> Res<Remote> { start_with(stick, Value::Null, start).map(|r| r.0) }
+type Start<'a> = &'a dyn Fn(&[String]) -> Res<Box<dyn FnMut() -> bool>>;
+fn start_with(stick: &disks::Stick, part: Value, start: Start) -> Res<(Remote, Value)> {
     let l = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).map_err(text("No connection to the helper"))?;
     l.set_nonblocking(true).map_err(|e| e.to_string())?;
     let word = hex(&random::<16>());
@@ -89,10 +97,11 @@ pub fn open_with(stick: &disks::Stick, start: &dyn Fn(&[String]) -> Res<Box<dyn 
                 let _ = s.set_nonblocking(false); let _ = s.set_nodelay(true); let _ = s.set_read_timeout(Some(Duration::from_secs(10)));
                 if !read_line(&mut s).is_ok_and(|v| v["word"] == json!(word)) { continue } // someone else knocked
                 let _ = s.set_read_timeout(Some(Duration::from_secs(120)));
-                send_line(&mut s, &json!({"id": stick.id, "serial": stick.serial, "size": stick.size})).map_err(text("The helper ended"))?;
+                send_line(&mut s, &json!({"id": stick.id, "serial": stick.serial, "size": stick.size, "part": part})).map_err(text("The helper ended"))?;
                 let a = read_line(&mut s).map_err(text("The helper ended"))?;
                 if let Some(e) = a["error"].as_str() { return Err(e.into()) }
-                return Ok(Remote { s: Mutex::new(s), size: stick.size })
+                let size = if part.is_null() { stick.size } else { a["size"].as_u64().filter(|n| *n <= stick.size).ok_or("The helper gave an odd answer.")? };
+                return Ok((Remote { s: Mutex::new(s), size }, a))
             }
             Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
                 if !alive() { return Err("Permission was not given. Nothing was written.".into()) }
@@ -156,6 +165,12 @@ mod tests {
             let mut bad = TcpStream::connect((Ipv4Addr::LOCALHOST, p)).unwrap(); let _ = send_line(&mut bad, &json!({"word": "guess"}));
             let mut c = TcpStream::connect((Ipv4Addr::LOCALHOST, p)).unwrap(); send_line(&mut c, &json!({"word": w})).unwrap(); let _ = read_line(&mut c); let _ = send_line(&mut c, &json!({"error": "no"})); }); Ok(Box::new(|| true)) });
         assert_eq!(r.err().unwrap(), "no");
+        // the size of the boot partition is what counts then, and an unbelievable one is refused
+        for (n, good) in [(4096u64, true), (1 << 40, false)] {
+            let s = disks::Stick { id: "x".into(), size: 1 << 30, ..Default::default() };
+            let r = start_with(&s, json!("boot"), &|a| { let (p, w) = (a[1].parse::<u16>().unwrap(), a[2].clone()); std::thread::spawn(move || { let mut c = TcpStream::connect((Ipv4Addr::LOCALHOST, p)).unwrap(); send_line(&mut c, &json!({"word": w})).unwrap(); assert_eq!(read_line(&mut c).unwrap()["part"], "boot"); let _ = send_line(&mut c, &json!({"ok": true, "size": n})); }); Ok(Box::new(|| true)) });
+            assert_eq!(r.is_ok_and(|r| r.0.size() == n && r.0.write(4096, &[0; 512]).is_err()), good);
+        }
         assert!(open_with(&s, &|_| Ok(Box::new(|| false))).err().unwrap().contains("Permission"));
     }
 }

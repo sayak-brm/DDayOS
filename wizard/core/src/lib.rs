@@ -1,13 +1,16 @@
 //! Everything the DDayOS wizard does, without the window. See WIZARD-PLAN.md.
+pub mod check;
 pub mod disks;
 pub mod exfat;
 pub mod fetch;
+pub mod folder;
 pub mod gpt;
 pub mod helper;
 pub mod make;
 pub mod pmtiles;
 pub mod release;
 pub mod target;
+pub mod update;
 
 /// Errors are plain sentences for the person at the screen.
 pub type Res<T> = Result<T, String>;
