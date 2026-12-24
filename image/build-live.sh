@@ -13,6 +13,8 @@ mkdir -p config/hooks/normal; cat > config/hooks/normal/9000-ddayos.hook.chroot 
 #!/bin/sh
 set -e
 rm -f /etc/dpkg/dpkg.cfg.d/ddayos-build
+# firmware for old or rare hardware that we may not pass on: docs/LICENCES.md, "Firmware"
+for p in firmware-zd1211 dahdi-firmware-nonfree bluez-firmware firmware-ipw2x00 firmware-ivtv; do if dpkg -s $p >/dev/null 2>&1; then dpkg --purge $p; fi; done
 [ "$(ls /boot/vmlinuz-* | wc -l)" = 1 ] && ls /boot/vmlinuz-*+deb13-amd64 || { echo "exactly one normal kernel is expected"; ls /boot; exit 1; }
 # nothing on this system may write to internal disks or keep logs on the stick by itself
 systemctl mask swap.target hibernate.target suspend-then-hibernate.target hybrid-sleep.target apt-daily.timer apt-daily-upgrade.timer man-db.timer fstrim.timer smartmontools.service || true
@@ -34,4 +36,7 @@ lb build > /out/lb.log 2>&1 || { tail -30 /out/lb.log; exit 1; }
 # hand out the pieces for the stick: everything the boot partition holds
 rm -rf /out/esp; mkdir -p /out/esp; xorriso -osirrox on -indev ddayos-amd64.hybrid.iso -extract /EFI /out/esp/EFI -extract /live /out/esp/live 2>/dev/null; chmod -R u+w /out/esp
 chroot chroot sh -c 'lsinitramfs /boot/initrd.img-*' 2>/dev/null | grep -c cryptsetup || true
-cp binary/live/*.packages /out/ 2>/dev/null || cp chroot.packages.live /out/packages.txt; ls -lR /out/esp | head -40; du -sm /out/esp
+cp binary/live/*.packages /out/ 2>/dev/null || cp chroot.packages.live /out/packages.txt
+# for tools/licence_bundle.py: which source each package was built from, and whether it brings its licence
+cp chroot/var/lib/dpkg/status /out/packages.status; (cd chroot/usr/share/doc; ls -d */copyright) > /out/copyright.list
+ls -lR /out/esp | head -40; du -sm /out/esp
