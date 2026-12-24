@@ -138,7 +138,7 @@ def check(audience, parts, unknown_files, pk, texts_dir, facts, bad):
         if audience == "private":
             if p["share"] != "yes": note.append(f"{p['id']}: for your own use only ({p['why'] or p['licence']})")
             continue
-        if p[audience] != "yes": stop.append(f"{p['id']}: {p['why'] or p['licence']}")
+        if p[audience] != "yes": stop.append(f"{p['id']}: " + ("not part of the base pack, the wizard fetches it from its publisher" if audience == "base-pack" and p["share"] == "yes" else p["why"] or p["licence"]))
         elif not p["texts"]: stop.append(f"{p['id']}: no licence text is named for it in tools/licences.json")
     (note if audience == "private" else stop).extend(f"{f}: not in manifest.lock and not known to tools/licences.json" for f in unknown_files)
     (note if audience == "private" else stop).extend(bad)
@@ -268,6 +268,7 @@ def bundle(folder, audience="private", live=None, out=None, sources_in="", lock=
         for i in lock:
             r = rule_for(facts["parts"], i["id"])
             if i["id"] not in here and r: offered.append({"id": i["id"], "name": r.get("name", i["id"]), "version": i["version"], "source": i["url"], "licence": i["licence"] if unclear(i["licence"]) else r["licence"], "texts": r["texts"], "attribution": r.get("attribution", ""), "share": "no" if unclear(i["licence"]) else r["share"], "why": r.get("why", "")})
+        offered += [{**{k: r.get(k, "") for k in ("name", "licence", "texts", "attribution", "share", "why")}, "id": "", "version": r["offer"], "source": ""} for r in facts["parts"] if r.get("offer")]
     for t in sorted(os.listdir(texts_dir)):
         a, b = os.path.join(texts_dir, t), os.path.join(out, t)
         if os.path.isfile(a) and not (os.path.exists(b) and os.path.samefile(a, b)): shutil.copyfile(a, b)
