@@ -210,7 +210,7 @@ Load one model at a time, with `--load-mode none`, so model data is not re-read 
 A widget is a small page (HTML and JavaScript) that the model writes and the chat shows. It replaces the C sandbox of the first drafts:
 people need a timer or a calculator, not a C program, and the compiler took 99 MiB and half a minute per session. The booted system still has gcc and twelve other languages.
 
-**Flow.** The model decides in its first line what to do. For `WIDGET title` it then gets short notes and writes the page. The chat shows it in a frame. If it reports an error, the code and the error go back to the model, at most twice.
+**Flow.** The model decides in its first line what to do. For `WIDGET title` it then gets short notes and writes the page. The chat shows it in a frame. If it reports an error, the code and the error go back to the model, at most twice. If a model writes a complete page as its answer instead of naming the action, that page becomes a widget as well.
 For `CHANGE` the current code goes along. Later messages carry only the line `WIDGET title`, never the code.
 
 **The layer for the model.** Nothing to learn: plain HTML tags, styled by `host/ui/frame.css` without classes, and ordinary JavaScript. Two helpers only, and the model hears of each only when the request sounds like it: `chart("id", {Mon: 12})` and `beep()`.
@@ -234,8 +234,8 @@ For `CHANGE` the current code goes along. Later messages carry only the line `WI
 
 - **Memory.** A page may use gigabytes before the browser ends it. The chat survives, but a PC with little memory gets slow, and the booted system has no swap. A bomb that grows slowly and keeps answering is not noticed.
 - **After Stop, a hung widget can use the processor for about 10 more seconds**, until the browser ends its process (measured in Chrome 159).
-- **One process for all.** A browser without site isolation (Safari, old or very small ones) freezes together with an endless loop in a widget. Close the tab then; the chat text of that tab is lost.
-- **Older Chromium, without `Connection-Allowlist`** (131 tested; 159 has it). When a widget tries to move its own frame to another address, the browser refuses, but it has already looked up the name and opened an empty connection. No request is sent, yet a name can carry some letters of what you typed into that widget. We found no way to stop this. WebRTC and prerender are closed there only by our script in the frame, which is a weaker wall than the browser.
+- **One process for all.** A browser without site isolation freezes together with an endless loop in a widget. That happened in WebKit, Safari's engine, and in the test build of Firefox 132; the Firefox of the booted system was fine. Close the tab then; the chat text of that tab is lost.
+- **Older Chromium, without `Connection-Allowlist`** (131 and 149 tested; 159 and 161 have it). When a widget tries to move its own frame to another address, the browser refuses, but it has already looked up the name and opened an empty connection. No request is sent, yet a name can carry some letters of what you typed into that widget. We found no way to stop this. WebRTC and prerender are closed there only by our script in the frame, which is a weaker wall than the browser.
 - **Up to three typed letters** can go to a hostile widget before it is removed, in browsers that let a frame take the focus (Chromium 131, Firefox). This is never the case for a passphrase or key.
 - **Words.** A document can still mislead the model into a wrong answer, and that answer stays in the conversation. It cannot start anything.
 - **Copying.** What you mark and copy inside a widget can be something else than you see. Look before you paste it into a terminal.
@@ -247,7 +247,7 @@ This is not a security audit. `tests/host/widget_attacks.py` and `firefox-esr.sh
 
 ### How the model decides
 
-`host/src/actions.rs` and `host/prompts/`. The fixed text is 132 tokens for the small model, 140 once the chat has a widget that could be changed. Each action is one line of it, and an action that this stick cannot do (no maps, for example) is left out:
+`host/src/actions.rs` and `host/prompts/`. The fixed text is 132 tokens for the small model, 140 once the chat has a widget that could be changed. Large models get a slightly plainer wording (165 tokens), because they would rather describe a tool than ask for it. Each action is one line of it, and an action that this stick cannot do (no maps, for example) is left out:
 
 | First line | What happens |
 |---|---|
@@ -261,7 +261,7 @@ This is not a security audit. `tests/host/widget_attacks.py` and `firefox-esr.sh
 - If an emergency card fits the question, it is used whatever the model decides.
 - The large model always thinks first. It is asked to think as little as possible (`reasoning_effort: minimal`): that was enough to pick the right action, and more only took longer.
 - Why not the usual tool calls with JSON schemas: the same five actions take 727 tokens there, the code of every widget stays in the conversation, and the small model picked no better.
-- **To add an action, for example directions:** one line in `prompts/actions.txt`, its word in `ACTIONS`, and an arm in `App::act`.
+- **To add an action, for example directions:** one line in `prompts/actions.txt` and `actions-large.txt`, its word in `ACTIONS`, and an arm in `App::act`.
 
 ## 9. Recovery and archival tools
 

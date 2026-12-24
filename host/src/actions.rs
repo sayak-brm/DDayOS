@@ -25,6 +25,9 @@ pub fn system(h: Has, large: bool) -> String {
     lines.lines().filter(|l| on(l.split(' ').next().unwrap_or(""), h)).fold(system.trim_end().to_string(), |s, l| s + "\n" + l)
 }
 
+/// Only who the model is, without the list of actions: for the second step.
+pub fn plain() -> &'static str { SMALL.0.lines().next().unwrap_or("") }
+
 #[derive(Debug, PartialEq)]
 pub enum Step {
     /// Not clear yet.

@@ -206,14 +206,17 @@ impl App {
         let lib = self.library.lock().unwrap().clone();
         let docs = v["docs"].as_bool().unwrap_or(true);
         let has = actions::Has { library: docs && lib.is_ok(), cards: !self.cards.is_empty(), maps: self.has_maps(), widget: old.is_some() };
-        let mut list: Vec<Value> = std::iter::once(json!({"role": "system", "content": actions::system(has, talk.thinker || talk.service.is_some())}))
+        let mut list: Vec<Value> = std::iter::once(json!({"role": "system", "content": actions::system(has, talk.large())}))
             .chain(keep.iter().map(|(r, c)| json!({"role": r, "content": c}))).chain([json!({"role": "user", "content": question})]).collect();
 
+        // In the second step a large model would still follow "reply with only one line". The small one does not, and reads faster when the beginning stays the same.
+        let first = |l: &mut Vec<Value>, t: &Talk| if t.large() { l[0] = json!({"role": "system", "content": actions::plain()}) };
         // The page asks for a repair when a new widget reports an error. That needs no history and no decision.
         if let Some(e) = v["fix"].as_str() {
             let title = widgets::title(v["widget"]["title"].as_str().unwrap_or(""));
             talk.temperature = 0.7; // at the usual one, a small model writes the same mistake again
             list = vec![list.remove(0), list.pop().unwrap(), json!({"role": "assistant", "content": format!("WIDGET {title}")})];
+            first(&mut list, &talk);
             return self.make_widget(&mut talk, list, title, old, Some(&clip(e, 300)))
         }
 
@@ -234,6 +237,7 @@ impl App {
             if let Some((title, code)) = actions::page(&said) { talk.say(json!({"widget": {"title": title, "code": code, "whole": true}, "keep": format!("WIDGET {title}")})); }
             return Ok(())
         };
+        first(&mut list, &talk);
         self.act(&mut talk, word, about, list, &question, card, lib.ok().filter(|_| docs), old)
     }
 
@@ -298,7 +302,7 @@ impl App {
             })?;
             if let Some((code, whole)) = actions::html(&reply) { talk.say(json!({"widget": {"title": title, "code": code, "whole": whole}, "keep": keep})); return Ok(()) }
             if again || !over { talk.say(json!({"text": reply, "keep": keep})); return Ok(()) }
-            // The large model sometimes only repeats its first line.
+            // A model may only repeat its first line.
             list.push(json!({"role": "assistant", "content": reply}));
             list.push(json!({"role": "user", "content": "That is not the widget. Write its ```html block now."}));
         }
@@ -325,6 +329,7 @@ impl App {
 struct Talk<'a> { app: &'a App, out: &'a mut std::net::TcpStream, base: String, service: Option<Service>, thinker: bool, slow: bool, restarted: bool, temperature: f64 }
 
 impl Talk<'_> {
+    fn large(&self) -> bool { self.thinker || self.service.is_some() }
     /// Send an event to the page. False when the page went away.
     fn say(&mut self, v: Value) -> bool { http::send_event(self.out, &v).is_ok() }
     fn wait_note(&mut self) { let s = if self.slow { "Reading. Without a graphics card this can take a minute…" } else { "Thinking…" }; self.say(json!({"status": s})); }
