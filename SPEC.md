@@ -1,6 +1,6 @@
 # DDayOS: offline AI on a 32 GB stick, spec
 
-Draft 4, 24 Dec 2026. Test results are in [MEASUREMENTS.md](MEASUREMENTS.md).
+Draft 5, 25 Dec 2026. Test results are in [MEASUREMENTS.md](MEASUREMENTS.md).
 Sizes were read from the publishers' servers on that date.
 **[U]** marks anything not verified. GiB = 2^30 bytes.
 
@@ -8,7 +8,7 @@ Sizes were read from the publishers' servers on that date.
 
 One USB stick that works in two ways:
 
-- **Plugged in:** open it on a running Windows, macOS or Linux PC. Docs, chat and sandboxed programs run without installing.
+- **Plugged in:** open it on a running Windows, macOS or Linux PC. Docs, chat and widgets run without installing.
 - **Booted:** start an x86-64 PC from it into a small Debian system with the same files, plus recovery tools.
 
 **It fits.** An image may use 92.5% of the label, so 29.6 GB (27.57 GiB) on a 32 GB stick. See section 3.
@@ -18,7 +18,7 @@ One USB stick that works in two ways:
 1. Build our own small Debian live image and one small host program. Do not build on Project N.O.M.A.D. (section 2).
 2. Two local models: a 2.55 GiB one for 8 GB PCs and an 8.51 GiB one for 16 GB PCs.
 3. A no-picture Wikipedia selection (3.23 GiB), not the full one (49 GiB without pictures).
-4. Programs the model writes are C11 compiled to WebAssembly, run by our own wasmtime host. The compiler runs in the same sandbox.
+4. The model makes small tools as widgets: web pages in a locked frame of the chat (section 8). It decides by itself when to make one, search, or show a card or map.
 
 **Not in version 1:** full Wikipedia, voice, image generation, legacy BIOS boot, booting ARM PCs or Apple silicon Macs,
 installing to a hard disk.
@@ -31,7 +31,7 @@ installing to a hard disk.
 | [survival-station](https://github.com/survivalstation-kit/survival-station) (MIT) | exFAT stick with launchers for Windows, macOS and Linux, llama.cpp, kiwix-serve, and library lookup for the chat. Optional Ventoy + Linux Mint. Has a 16 GB tier | **Closest match.** Launchers read, no code copied. Ideas kept: run a copy when the stick is `noexec`, start kiwix inside its folder. Not kept: it opens the chat to the whole network without a key, stops programs by name (also other people's), and removes the macOS download mark without asking |
 | [Bugout-Kit](https://github.com/Muxumuscode/Bugout-Kit) (MIT) | Windows and Android apps, optional Ventoy menu. Smallest profile is 64 GB | Too big. Ideas only |
 
-None of the three READMEs describes a sandbox for model-written programs. That is the new part here.
+None of the three READMEs describes tools that the model makes itself. That is the new part here.
 
 ## 3. Size budget
 
@@ -44,10 +44,10 @@ None of the three READMEs describes a sandbox for model-written programs. That i
 | Chat models | 11.06 |
 | Documents | 7.10 |
 | Maps: world to zoom 8, India to zoom 14 | 2.27 |
-| Programs, map viewer, pages | 0.35 |
-| **Free for files** | **2.18** |
+| Programs, map viewer, pages | 0.23 |
+| **Free for files** | **2.29** |
 
-What made room: manuals for languages that the boot system does not have were dropped (224 sets, 0.54 GiB).
+What made room: the C compiler and its sandbox (0.12 GiB), and manuals for languages that the boot system does not have were dropped (224 sets, 0.54 GiB).
 
 The first plan follows, for the record. It used the smallest figure found for a "32 GB" stick, 28.64 GiB:
 [30,752,636,928 bytes on a SanDisk Ultra Fit](https://forums.sandisk.com/t/why-does-my-sandisk-only-have-28-6gb/414494).
@@ -73,10 +73,9 @@ The margin holds user files and a new copy of any doc file while it is being upd
 - [llama.cpp b13633](https://github.com/ggml-org/llama.cpp/releases): Windows Vulkan 30 MiB, Linux Vulkan 28 MiB, macOS arm64 17 MiB.
 - [kiwix-tools 4.0.0](https://download.kiwix.org/release/kiwix-tools/): 65 MiB of downloads for four builds. The publisher offers only md5, so we record our own sha256.
 - exFAT cannot store links, so each Linux and Mac library is kept once under the exact name the program asks for. The Linux build also needs `libgomp`, which we bundle.
-- [@yowasp/clang](https://www.npmjs.com/package/@yowasp/clang): 100 MiB unpacked, C and C++ headers and libraries included (33 MiB of it, less if C++ is left out). No extra 50 MiB is needed.
 - [CyberChef](https://github.com/gchq/CyberChef/releases): 80 MiB zipped.
 - [TestDisk/PhotoRec 7.2](https://www.cgsecurity.org/wiki/TestDisk_Download): 31 MiB for three systems. 7-Zip and [age](https://github.com/FiloSottile/age/releases): about 60 MiB.
-- Our host program: four builds, about 40 MiB each [U].
+- Our host program: 7 MiB for each system.
 
 CUDA builds are left out. The Windows one needs about 0.6 GiB of downloads, and Vulkan covers all GPU brands.
 
@@ -108,9 +107,9 @@ DDAYOS/
   docs/html/  docs/zim/    plain docs, ZIM files
   models/                  GGUF files
   apps/win-x64/  apps/mac-arm64/  apps/mac-x64/  apps/linux-x64/
-  apps/shared/             compiler, CyberChef
+  apps/shared/             start scripts, map viewer
   licenses/  manifest.json versions, sources, sha256
-  my-files/                user data, not encrypted
+  my-files/                user data, not encrypted; saved widgets in my-files/widgets
 ```
 
 **What works without booting or installing**
@@ -120,7 +119,7 @@ DDAYOS/
 | Plain HTML and PDF docs, CyberChef | Yes | Yes | Yes | Yes |
 | ZIM docs, by kiwix-serve in the browser | Yes | Yes | Yes | Yes |
 | Local chat (llama.cpp) | Yes | Yes | No: no current official build | Yes |
-| Remote API chat, sandboxed programs | Yes | Yes | Yes | Yes |
+| Remote API chat, widgets | Yes | Yes | Yes | Yes |
 | Boot from the stick | Yes | No | Not tried. Before the T2 chip: probably. With [T2](https://support.apple.com/en-us/103265) (2018 to 2020): only after [allowing it](https://support.apple.com/en-us/102522), and [with a USB keyboard](https://wiki.t2linux.org/guides/preinstall/) | Yes |
 
 This table is the target. Each "Yes" must pass the test plan before we claim it.
@@ -159,7 +158,7 @@ This table is the target. Each "Yes" must pass the test plan before we claim it.
 - **Plain pages (35 MiB), open with no program running:** emergency cards with first aid, radio, psychological first aid, phrasebook, checklists, supplies, 14 PDF guides, disk recovery, C and Python quick references. Source: `guides/`.
 - **Maps:** the world to zoom 8 and chosen regions to zoom 14, cut from a dated Protomaps build by `tools/pmtiles.py`. Shown by MapLibre inside DDayOS, with search for towns, coordinates, distance and direction. The simple start (without the `ddayos` program) has no maps.
 - kiwix-serve is given the whole folder, so there is no index to build: adding a ZIM file is enough.
-- **Search:** kiwix-serve searches the ZIM files. The model first names two likely page titles, then up to three good matches go into the question (2,400 characters without a graphics card, 6,000 with one) and are linked as sources.
+- **Search:** kiwix-serve searches the ZIM files. The model names what to look for, then up to three good matches are put in front of it (2,400 characters without a graphics card, 6,000 with one) and are linked as sources.
   Cards in `docs/cards/` come first: the EPA text on safe drinking water, and every emergency card. A small model gets these right only when it reads them. No separate vector database.
 - Medical and survival answers always show their source page, and the interface says the model can be wrong.
 - **Left out:** Stack Overflow (107 GiB), Python docs site (3.6, DevDocs has it at 5 MiB), Super User (3.74), MDN (0.55, overlaps DevDocs).
@@ -177,7 +176,7 @@ This table is the target. Each "Yes" must pass the test plan before we claim it.
 - **Milestone 0 chose Inkling** over Ornith-1.0-9B on our 30 C tasks, despite its heavy compression. Scores, speed and memory are in [MEASUREMENTS.md](MEASUREMENTS.md).
 - It peaked at 9.9 GiB with 8k context, so it fits a 16 GB PC with little to spare. Close other large programs.
 - It always thinks first and can loop, so start it with `--reasoning-budget 3000` or less.
-- The small model is for explaining and looking things up. It solved fewer than half of the C tasks at the first try, so do not offer it for writing programs without a warning.
+- The small model is for explaining, looking things up and simple widgets. It solved fewer than half of the C tasks at the first try, so check any program it writes.
 - Without a graphics card, reading long text is slow (1 to 3 minutes for 2,700 tokens in our test). Keep text added from the documents short.
 
 **Engine:** `llama-server`, bound to 127.0.0.1. It includes a chat page. Instead of a key to paste, the page sits under a random address path per session
@@ -203,42 +202,69 @@ Load one model at a time, with `--load-mode none`, so model data is not re-read 
 - The interface always shows whether an answer is **local** or **remote**. It never switches to remote by itself.
 - **Default:** paste the key each session. It stays in memory only.
 - **Optional:** save keys in `vault.age`, encrypted with a passphrase through the standard [age](https://github.com/FiloSottile/age) format. The same file works plugged in and booted.
-- Keys are never written in clear, and never put in logs, command lines, environment variables or sandboxed programs.
+- Keys are never written in clear, and never put in logs, command lines, environment variables or widgets.
 - A key is sent only to the address it was saved with, over HTTPS. Plain HTTP is allowed only for the same PC or, after a warning, the local network.
 - The booted system has no swap and no crash dumps.
 - **Limits:** a PC with malware can read the key while it is in use. A copied vault can be guessed offline, so a weak passphrase is refused. Use keys with a spending limit.
 
-## 8. Sandbox for model-written programs
+## 8. Widgets
 
-Based on an earlier trial of wasmtime 52 and wasi-sdk 35. The `wasmtime` command line is not used, because it silently ignores read-only folder grants.
+A widget is a small page (HTML and JavaScript) that the model writes and the chat shows. It replaces the C sandbox of the first drafts:
+people need a timer or a calculator, not a C program, and the compiler took 99 MiB and half a minute per session. The booted system still has gcc and twelve other languages.
 
-**Flow:** model writes C11, the compiler makes a `.wasm`, the host runs it, errors go back to the model (first 8 KiB, at most 5 tries).
+**Flow.** The model decides in its first line what to do. For `WIDGET title` it then gets short notes and writes the page. The chat shows it in a frame. If it reports an error, the code and the error go back to the model, at most twice. If a model writes a complete page as its answer instead of naming the action, that page becomes a widget as well.
+For `CHANGE` the current code goes along. Later messages carry only the line `WIDGET title`, never the code.
 
-**Host (built, `host/`):** one Rust program that embeds wasmtime. It also starts llama-server and kiwix-serve, serves the interface and holds the key vault.
-Each compile or run gets its own worker process, so a hang or crash cannot take down the interface.
+**The layer for the model.** Nothing to learn: plain HTML tags, styled by `host/ui/frame.css`, and ordinary JavaScript. Two extras, and the model hears of each only when the request sounds like it: a `<table class="chart">` gets its bars drawn, and `beep()` makes a sound.
+`frame.js` makes habits of small web code work in the frame: `onclick="…"`, forms, `alert`, `localStorage` (forgets), `DOMContentLoaded`.
+What did not work were helper functions: the small model rewrites or misuses any function it is shown. A helper for live results gave 2 working widgets of 9, a `chart()` function 6 of 16. The plain table gives 16 of 16.
+
+**Widgets are untrusted code.** The walls:
 
 | Risk | Control |
 |---|---|
-| Reading or writing host files | Two folders only: `/in` (read-only) and `/work`. Inputs are **copied** in. Real folders are never granted, which also avoids the hard-link leak |
-| Filling the disk | `/work` lives in memory: 64 MiB and 1,000 files at most. Results reach `my-files/` only when the user saves them |
-| Endless output | Host stops at 1 MiB |
-| Endless loop or sleep | wasmtime deadline, plus the parent kills the worker (10 s default, user can raise it) |
-| Slow wasmtime compile step | Covered by the same worker kill. wasmtime's own timeout does not cover it |
-| Memory | 256 MiB per program |
-| Network, environment variables | None given |
-| Compiler reading private files | clang itself runs as WebAssembly in the same host. It sees only its headers and the one source file |
-| Tampered compiled files | Never load `.cwasm` from the stick. Compiled code is kept in memory only |
+| Reading the chat, storage, keys | Frame with `sandbox="allow-scripts"` only: an origin of its own that matches nothing. The keys are never in the page anyway, only in the host program |
+| Network | The frame's page is served with a policy that allows no address at all, and the chat page allows its frames to open nothing but that one page. In Chromium the header `Connection-Allowlist: ()` also closes what no policy covers: WebRTC, early name look-ups, `rel=prerender`. For browsers without it, `frame.js` takes WebRTC and prerender away before the widget starts; the early look-up stays open, see below |
+| Our own server | It answers only below a secret address that never gets into the frame, refuses the origin `null` and every request that the browser marks as coming from another site. The frame is served from another port that has one page and nothing else |
+| Endless loop, memory bomb, flood of messages | Every widget gets a name of its own (`w….localhost`), so browsers with site isolation run it in a process of its own. No sign of life for 8 seconds, or more than 300 messages a second: it is removed. **Stop** always works. At most three run at a time |
+| Imitating a prompt of ours | The border, the title and the warning are drawn by the chat page, stay visible while scrolling, and cannot be covered. No full screen, no dialogs, no pop-ups |
+| Taking the keyboard | Typing into a passphrase or key field first removes every widget. While you type a question, the chat takes the focus back from a widget, and removes the widget the second time |
+| Driving the chat by messages | The chat takes from a frame a height (bounded), a sign of life and one short error text, which it shows as text. Nothing else has an effect |
+| Saved widgets | Only text to the host. Name and size are checked at every reading, nothing starts by itself, and it runs in the same frame. A download is a data file, so a double-click does not run it outside the frame |
+| Documents that give orders | Actions are read only from the first reply to the person's own message. No document text is in front of the model then, and after a search no action is possible any more |
 
-- **Second wall when booted:** workers also run inside `bubblewrap` with no network. On Windows they run in a Job Object. macOS has only the wasm wall in version 1.
-- **Compiler:** YoWASP clang is an unofficial build (npm says ISC, its repository Apache-2.0). It is a plain WASI preview 1 program and works in our test host on Windows and Linux.
-  A small program compiles in about 0.1 s, but wasmtime must first prepare the compiler: 11 s with 16 threads, 30 s with 4 cores, about 190 MiB. Do this once per session in the background,
-  keep the result in the parent's memory and hand it to workers. The driver cannot start sub-processes, so the host runs the compile and link steps itself.
-  Fallback: native clang in `bubblewrap`, booted mode only. The native Windows SDK is 1.6 GB unpacked, too big to be the plan.
-- **Stack size:** the linker gives programs only 64 KiB of stack, so correct programs with large local arrays crash. Always link with `-Wl,-z,stack-size=8388608`.
-- **In-memory `/work` is built:** `host/src/wasi.rs` answers every system call from memory, for programs and for the compiler. It has no code that opens a real file or socket.
-  The compiler's prepared machine code stays in the parent's memory and goes to workers over a pipe.
-- **Limits to tell the user and the model:** single-threaded, no `threads.h`, `tmpfile`, `system` or network. Version 1 is text and files only. A drawing window comes later, starting with a plain pixel buffer.
-- This is not a security audit. Bugs in wasmtime and CPU side channels remain possible, and program output is untrusted.
+**What the browser does not enforce, so we do not promise it:**
+
+- **Memory.** A page may use gigabytes before the browser ends it. The chat survives, but a PC with little memory gets slow, and the booted system has no swap. A bomb that grows slowly and keeps answering is not noticed.
+- **After Stop, a hung widget can use the processor for about 10 more seconds**, until the browser ends its process (measured in Chrome 159).
+- **One process for all.** A browser without site isolation freezes together with an endless loop in a widget. That happened in WebKit, Safari's engine, and in the test build of Firefox 132; the Firefox of the booted system was fine. Close the tab then; the chat text of that tab is lost.
+- **Older Chromium, without `Connection-Allowlist`** (131 and 149 tested; 159 and 161 have it). When a widget tries to move its own frame to another address, the browser refuses, but it has already looked up the name and opened an empty connection. No request is sent, yet a name can carry some letters of what you typed into that widget. We found no way to stop this. WebRTC and prerender are closed there only by our script in the frame, which is a weaker wall than the browser.
+- **A few typed letters** of a question can go to a hostile widget before the chat notices: up to four in the tests, in every browser. A widget that also delays its answer has 0.6 s. This is never the case for a passphrase or key.
+- **Words.** A document can still mislead the model into a wrong answer, and that answer stays in the conversation. It cannot start anything.
+- **Copying.** What you mark and copy inside a widget can be something else than you see. Look before you paste it into a terminal.
+- **Faults in the browser itself**, and side channels of the processor.
+
+This is not a security audit. `tests/host/widget_attacks.py` and `firefox-esr.sh` attack the real page; results are in [MEASUREMENTS.md](MEASUREMENTS.md).
+
+**Library.** One small file per widget. On a running PC in `my-files/widgets`, not encrypted. Booted with saved data: in the encrypted home folder. Booted without: only until DDayOS stops, with **Download** instead.
+
+### How the model decides
+
+`host/src/actions.rs` and `host/prompts/`. The fixed text is 132 tokens for the small model, 140 once the chat has a widget that could be changed. Large models get a slightly plainer wording (165 tokens), because they would rather describe a tool than ask for it. Each action is one line of it, and an action that this stick cannot do (no maps, for example) is left out:
+
+| First line | What happens |
+|---|---|
+| none of these | It is the answer |
+| `SEARCH words` | Search the library, then answer from what was found, with sources |
+| `CARD topic` | Show the emergency card at once, then answer from it |
+| `MAP place` | Show the place, with a link that opens the map there |
+| `WIDGET title`, `CHANGE what` | See above |
+
+- The notes for an action are sent only after it was picked: the rules for using excerpts, the widget notes. They, the excerpts and the code are not sent again in later messages. Old answers are cut to 3,000 characters.
+- If an emergency card fits the question, it is used whatever the model decides.
+- The large model always thinks first. It is asked to think as little as possible (`reasoning_effort: minimal`): that was enough to pick the right action, and more only took longer.
+- Why not the usual tool calls with JSON schemas: the same five actions take 727 tokens there, the code of every widget stays in the conversation, and the small model picked no better.
+- **To add an action, for example directions:** one line in `prompts/actions.txt` and `actions-large.txt`, its word in `ACTIONS`, and an arm in `App::act`.
 
 ## 9. Recovery and archival tools
 
@@ -295,7 +321,7 @@ Private use is simple. Publishing the base pack, or giving sticks to others, add
 | Large model | 91 s | 4.4 min |
 
 - Writing the full 24.7 GiB at 20 MB/s takes about 22 minutes.
-- Cheap sticks rarely state how many writes they survive, and none was found for this spec. So: logs, browser cache and `/work` stay in memory; no swap; `noatime`; docs and models are written only by updates.
+- Cheap sticks rarely state how many writes they survive, and none was found for this spec. So: logs and browser cache stay in memory; no swap; `noatime`; docs and models are written only by updates.
 - Sticks can lose data when stored for years. Keep two, verify checksums yearly and rewrite if anything fails.
 
 ## 12. Build and update
@@ -332,12 +358,12 @@ Built into the wizard (`ddayos-stick update` and `check`).
 | Area | Pass condition |
 |---|---|
 | Budget | Fits a 28.64 GiB image file with at least 2 GiB free |
-| Plugged in | Windows 11, macOS on Apple silicon, Ubuntu, each on an account without admin rights: plain docs, ZIM search, chat, one sandboxed program. No network. Windows must not offer to format partition 3 |
+| Plugged in | Windows 11, macOS on Apple silicon, Ubuntu, each on an account without admin rights: plain docs, ZIM search, chat, one widget. No network. Windows must not offer to format partition 3 |
 | Boot | `build.py check`: day of Debian, normal package sources, both menus, both start files with their signatures. Virtual machine with Secure Boot, then at least 3 real PCs that between them cover 8 GB, 16 GB, NVIDIA, and a 2024 or newer model |
-| Models | 30 fixed C11 tasks plus 20 questions from the docs. Record pass rate, tokens per second and peak memory for each tier |
+| Models | 76 everyday requests: right action, working widget (`tests/models/everyday.py`), plus 20 questions from the docs. Record pass rate, tokens per second and peak memory for each tier |
 | Memory | 30 minutes of chat plus docs on 8 GB and 16 GB without running out |
 | GPU | AMD, Intel, NVIDIA. A forced driver crash must fall back to CPU |
-| Sandbox | Rerun the trial's probes against **our** host on all three systems, plus: many tiny files, compile bombs, malformed `.wasm` files, and compiler reads by `#include`, `#embed` and `.incbin` |
+| Widgets | Attacks in the real chat page in Chrome, an older Chromium, Firefox and WebKit, and in the booted system's own Firefox: every way out to the network, reach into the page and server, hanging, taking the keyboard, false messages, saved files. A control run without the walls must catch most routes |
 | Keys | Save a marker key, use it, then search the whole stick, logs and process list for it |
 | Power loss | Pull the stick during writes 20 times. It must still boot, and the check tool must find any damage |
 | Recovery | Recover files from prepared damaged disk **images**, never from real disks |
@@ -349,7 +375,7 @@ Built into the wizard (`ddayos-stick update` and `check`).
 | 0 | **Measurements only.** Both large models on a 16 GB PC, YoWASP clang inside a test host, NVK speed, live image size. *Done except NVK and a real 16 GB PC* | The [U] items that could break the plan have numbers |
 | **1** | **Smallest useful version: a folder, no booting.** Docs, small model, kiwix-serve, llama-server with its own chat page, three start scripts. No custom program. Copies onto any exFAT stick, no reformatting. *Built; Mac and a real stick untested* | Docs and chat work offline on Windows, Mac and Linux |
 | 2 | *Built and tested on Windows.* Host program: one interface, model choice by RAM and GPU, docs search in chat, remote services, key vault | Keys and GPU tests pass |
-| 3 | *Built and tested on Windows; no Mac.* Sandbox: C11 programs written, compiled and run | Sandbox tests pass on all three systems |
+| 3 | *Built and tested; no Mac.* Widgets, and a model that decides by itself. Replaces the C sandbox | Widget attacks pass in all browsers |
 | 4 | *Image file built and booted in a VM.* Bootable stick: layout, Secure Boot, saved data | Boot and power loss tests pass |
 | 5 | *Recovery tools tested; update command built and tested on image files, not on a real stick. Licence bundle built.* Recovery tools, update command, licence bundle | Recovery and update tests pass |
 
@@ -368,3 +394,4 @@ Decided on 23 Dec 2026.
 | 5 | PCs without UEFI (roughly before 2012) are skipped. They can still read the docs from their own system |
 | 6 | English only in version 1 |
 | 7 | Milestones 0 and 1 started, including downloading the test models and documents |
+| 8 | 24 Dec: widgets instead of the C sandbox. The model decides what to do and does not ask. Its fixed context stays as small as possible |

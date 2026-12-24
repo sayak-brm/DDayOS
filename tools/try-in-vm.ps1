@@ -44,7 +44,7 @@ DDayOS is starting in its own window, with Secure Boot on.
 Things to try:
  1. Let the menu start "DDayOS (nothing is saved)". The browser opens by itself; the chat is ready some minutes later.
  2. Ask: How do I make river water safe to drink?   Open one of the sources under the answer.
- 3. Tick "Write and run a C program" and ask for a small program.
+ 3. Ask "Make a timer for 5 minutes". A widget must appear and count.
  4. Open Library and search.
  5. System menu, "DDayOS: set up saved data". Restart, pick "with saved data", and check that a file on the desktop survives.
 

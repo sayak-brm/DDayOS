@@ -96,7 +96,7 @@ def plan(ds):
     r.update({k: "missing" for k in inside})   # a card that only ran with the driver of Windows says nothing about the booted system
     fell = [d for d in boot if check(d, "chat_card") == "fail"]
     line("GPU", verdict(list(r.values())), ", ".join("%s: %s" % (k, {"missing": "works inside Windows, not tried booted" if k in inside else "not tried", "pass": "works", "fail": "failed"}[v]) for k, v in r.items()) + ("; on %d PC(s) a card failed and the processor %s" % (len(fell), "still worked" if all(check(d, "chat_cpu") == "pass" for d in fell) else "DID NOT WORK") if fell else "") + ". The forced driver crash is in tests/host")
-    line("Sandbox", "n/a", "not part of this kit")
+    line("Widgets", "n/a", "not part of this kit")
     line("Keys", verdict([d.get("result", "unknown") for d in keys] + [need(any(str(d.get("scope")).startswith("whole stick") and "saving in the vault" not in d.get("not_searched", []) for d in keys))]), "; ".join("%s on %s: %s" % (d.get("result"), d.get("on"), d.get("scope")) for d in keys) or "run keys.py")
     line("Power loss", "OPEN", "by hand, with a spare stick: docs/TESTING-REAL-PCS.md")
     line("Recovery", "n/a", "has its own test on disk images")

@@ -5,7 +5,7 @@ url, out, port = sys.argv[1], sys.argv[2], sys.argv[3]; bad = []
 def check(n, ok, extra=""): print("PASS" if ok else "FAIL", n, extra); bad.append(n) if not ok else None
 with sync_playwright() as p:
     b = p.chromium.launch(channel="chrome", headless=True); pg = b.new_page(viewport={"width": 1240, "height": 820}); outside, errs = [], []
-    pg.on("request", lambda r: None if r.url.startswith("http://127.0.0.1") else outside.append(r.url)); pg.on("pageerror", lambda e: errs.append(str(e))); pg.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
+    pg.on("request", lambda r: None if __import__("re").match(r"http://(127\.0\.0\.1|\w+\.localhost):|blob:", r.url) else outside.append(r.url)); pg.on("pageerror", lambda e: errs.append(str(e))); pg.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
     dlg = []; pg.on("dialog", lambda d: (dlg.append(d.message), d.accept()))
     def ask(q, limit=90):
         n = pg.locator("article").count(); pg.fill("#text", q); pg.press("#text", "Enter"); pg.wait_for_function("n => document.querySelectorAll('article').length > n", arg=n)
@@ -14,9 +14,15 @@ with sync_playwright() as p:
     a = ask("How do I make river water safe to drink?"); t = a.inner_text(); check("answer from the library", len(t) > 200 and a.locator(".sources a").count() >= 1, str(a.locator(".sources a").all_inner_texts()))
     check("answer is marked local", t.startswith("Local")); pg.screenshot(path=f"{out}/ui-docs.png")
     with b.contexts[0].expect_page() as np: a.locator(".sources a").first.click()
-    np.value.wait_for_load_state(); check("source page opens", "/content/" in np.value.url, np.value.title()); check("secret address not passed on", np.value.evaluate("document.referrer") == ""); np.value.close()
-    pg.uncheck("#docs"); a = ask("Write a C program that prints hello. Code only."); check("code block shown", a.locator("pre").count() >= 1)
+    np.value.wait_for_load_state(); check("source page opens", "/content/" in np.value.url or "/pages/" in np.value.url, np.value.title()); check("secret address not passed on", np.value.evaluate("document.referrer") == ""); np.value.close()
+    a = ask("Write a C program that prints hello."); check("code block shown", a.locator("pre").count() >= 1)
     a = ask("What did I ask you to write just now? One sentence."); check("remembers the chat", "hello" in a.inner_text().lower() or "program" in a.inner_text().lower())
+    a = ask("Show me Jaipur on the map"); k = a.locator(".card a"); check("a place on the map", "India" in a.inner_text() and "map.html?at=26.9" in (k.get_attribute("href") or ""), a.inner_text()[:80].replace("\n", " "))
+    with b.contexts[0].expect_page() as np: k.click()
+    np.value.wait_for_timeout(2500); check("the map opens there", "26.9" in np.value.inner_text("#where"), np.value.inner_text("#where")); np.value.close()
+    a = ask("Show me the CPR card"); check("an emergency card", "100 to 120" in a.locator(".card").inner_text() and "#cpr" in a.locator(".card a").get_attribute("href"))
+    a = ask("I need a 5 minute egg timer", 180); check("a widget", a.locator(".widget iframe").count() == 1, a.inner_text()[:80].replace("\n", " ")); pg.wait_for_timeout(800); pg.screenshot(path=f"{out}/ui-widget.png")
+    sent = []; pg.on("request", lambda r: sent.append(r.post_data or "") if r.url.endswith("api/chat") else None); a = ask("Make it start at 10 minutes", 180); check("the widget is changed, not described", a.locator(".widget iframe").count() == 1); m = __import__("json").loads(sent[0]); check("widget code is not in the chat history", not any("<button" in x["content"] or "<script" in x["content"] for x in m["messages"]) and "<" in m["widget"]["code"])
     pg.click("#settings"); pg.click("#adder summary")
     def add(name, base, model, key="sk-MARKER-7f3a9c", save=False, pw=""):
         if not pg.locator("#adder").get_attribute("open") is not None: pg.click("#adder summary")

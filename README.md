@@ -1,6 +1,6 @@
 # <img src="brand/icon.svg" width="36" alt=""> DDayOS
 
-An offline toolkit on a 32 GB USB stick: Wikipedia's top articles, medical and survival documents, maps, emergency cards, a local AI chat, and a sandbox that runs the C programs it writes.
+An offline toolkit on a 32 GB USB stick: Wikipedia's top articles, medical and survival documents, maps, emergency cards, and a local AI chat that also makes small tools for you: a timer, a calculator, a checklist.
 
 - **Plugged in:** open it on a running Windows or Linux PC. Nothing is installed.
 - **Booted:** start a PC from it into a small Debian desktop with the same files, everyday programs, compilers and disk recovery tools. Secure Boot stays on.
@@ -19,6 +19,18 @@ An offline toolkit on a 32 GB USB stick: Wikipedia's top articles, medical and s
 On a narrow window or a small screen:
 
 <img src="docs/screenshots/chat-phone.webp" width="24%" alt="Chat, narrow"> <img src="docs/screenshots/map-phone.webp" width="24%" alt="Map, narrow"> <img src="docs/screenshots/cards-phone.webp" width="24%" alt="Cards, narrow"> <img src="docs/screenshots/emergency-phone.webp" width="24%" alt="Emergency pages, narrow">
+
+## Widgets
+
+![A widget in the chat](docs/screenshots/widget.webp)
+
+Ask for a tool ("I need a 5 minute egg timer") and the model writes it. It appears in the chat and works at once. Ask for changes ("make it start at 10") in the same way.
+
+- **Save** puts it into your library, under *Widgets*. On a running PC that is the folder `my-files/widgets` on the stick, **not encrypted**. In the booted system it is the encrypted saved area, if you set one up and started with it. Otherwise it is gone when you switch off, so use **Download**, and open the file again under *Widgets*.
+- **It can be wrong**, like every answer of the model. Check results that matter.
+- **It is locked in.** A widget has no internet, cannot read the chat, your files or your keys, and can be stopped at any time. The green border and the line above it are drawn by DDayOS. Never type a passphrase or key inside that border. What the lock can and cannot do: [SPEC.md, section 8](SPEC.md#8-widgets).
+
+You never have to choose a mode. The model decides by itself whether to answer, search the library, show an emergency card or a place on the map, or make a widget.
 
 ## Make a stick with the wizard
 
@@ -132,7 +144,7 @@ If you only want to use it on running PCs, skip `live`, `image` and `test`. Run 
 
 ## Macs (optional, untested)
 
-`build.py all` does **not** build the main DDayOS program for macOS. Without it, a Mac starts the simple version: the library, plus the chat program's own page on Apple silicon. There is no model choice, library search in chat, remote service, key vault or sandbox.
+`build.py all` does **not** build the main DDayOS program for macOS. Without it, a Mac starts the simple version: the library, plus the chat program's own page on Apple silicon. There is no model choice, library search in chat, remote service, key vault or widgets.
 
 To include it, run this after `host` and before `folder`, then make the folder and image again:
 
@@ -192,13 +204,13 @@ Some PCs from about 2013 to 2018 cannot read a start file that carries two signa
 | `manifest.lock` | Every download: address, version, size, SHA-256, licence |
 | `wizard/` | The wizard (Rust and Tauri): `core/` does the work, `app/` is the window. [RELEASING.md](RELEASING.md) says how the owner makes a release |
 | `presets.json` | What lite, standard and full contain, and the names shown in the wizard |
-| `host/` | The `ddayos` program (Rust): interface, model choice, document search, remote services, key vault, sandbox |
+| `host/` | The `ddayos` program (Rust): interface, model choice, document search, remote services, key vault, widgets |
 | `guides/` | Emergency cards, radio, checklists, supplies, psychological first aid, phrasebook and quick references |
 | `stick/` | Start scripts and licence texts that go on the stick |
 | `brand/` | The DDayOS mark and wordmark, and the script that draws them |
 | `image/` | The bootable Debian system, the image builder and its boot tests. `snapshot-date` is the day of Debian it is built from; `tools/snapshot_date.py newest` moves it |
 | `tools/` | Folder and map builders, stick writers, integrity tools |
-| `tests/` | Sandbox probes, interface, driver fault, model and recovery tests |
+| `tests/` | Attacks on widgets, interface, driver fault, model and recovery tests |
 | [docs/TESTING-REAL-PCS.md](docs/TESTING-REAL-PCS.md) | How to try the stick on real PCs and bring back a report. Needs no programming |
 
 ## Licence

@@ -30,7 +30,6 @@ None of these files are in this repository. `build.py` fetches them from their p
 | zimgit-medicine_en_2024-08 | 2024-08 | 67 | UNKNOWN: documents of several owners, some give no permission; private use only |
 | zimgit-post-disaster_en_2024-05 | 2024-05 | 615 | UNKNOWN: documents of many owners, with commercial books inside; private use only |
 | zimgit-water_en_2024-08 | 2024-08 | 20 | UNKNOWN: documents of several owners, some name no licence; private use only |
-| yowasp-clang | 22.0.0-git20695-13 | 26 | LLVM: Apache-2.0 with LLVM exception; wasi-libc: mixed MIT, BSD, Apache-2.0; packaging ISC |
 | inkling-2-mini | unsloth 8078d149 | 8,715 | Apache-2.0; also the Thinking Machines Model Acceptable Use Policy |
 | 19 DevDocs sets | see `manifest.lock` | 77 | Each has its own licence, listed in [docs/LICENCES.md](docs/LICENCES.md). All but the man pages may be passed on |
 | maplibre-gl | 6.23.1 | 6 | BSD-3-Clause |

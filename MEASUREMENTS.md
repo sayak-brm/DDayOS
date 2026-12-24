@@ -21,7 +21,7 @@
 
 ## Which model writes better C?
 
-30 fixed C11 tasks (`tests/models/tasks.py`). Answers are compiled by the sandboxed clang and checked against known outputs.
+30 fixed C11 tasks. Answers are compiled by the sandboxed clang and checked against known outputs.
 One run each, temperature 0.2, so differences of 2 or 3 tasks mean little. "After one fix" means the error was sent back once.
 
 | Model | Thinking | First try | After one fix |
@@ -33,7 +33,7 @@ One run each, temperature 0.2, so differences of 2 or 3 tasks mean little. "Afte
 | Qwen3.5-4B Q4_K_M | On, 12,000-token limit | 13 | 18 |
 
 **Inkling wins clearly**, so the plan keeps it. For two of its tasks the second try timed out on the busy PC, so 27 is a minimum.
-A first round with the default 64 KiB stack is left out, because the test setup itself broke correct answers. Raw answers: `tests/models/results/`.
+A first round with the default 64 KiB stack is left out, because the test setup itself broke correct answers. The tasks and raw answers are in commit `1321e11`.
 
 - On the RTX 3090, llama.cpp's Vulkan build put all 49 layers of Inkling on the card: 55 tokens/s for one user, while other programs also used the card.
 - **All processor speeds are low estimates.** Other jobs kept the PC 40 to 90% busy. Repeat them on a quiet, real 8 GB and 16 GB PC.
@@ -116,6 +116,8 @@ Test image with automatic login, 1.15 GiB. It starts the finished folder, opens 
 The 20 answers were checked by keyword only. Medical answers were not judged by a professional.
 
 ## Milestone 3: sandbox
+
+**Removed on 24 December 2026** and replaced by widgets (last section). The sandbox, its tests, the C task runner and the raw answers are in commit `1321e11`.
 
 `tests/host/sandbox_probes.py`, all pass on Windows: 31 probes, 40 broken program files and 3 broken messages.
 Linux (Debian 13 container, bubblewrap on): the same probes all pass, the library and model stay up, and nothing is left after a hard kill or a normal stop.
@@ -250,8 +252,73 @@ The first run failed: `lsblk` lists partitions in two forms, and the wizard read
 
 **Controlled folder access** of Microsoft Defender stopped `write-image.ps1` on a real PC, after the stick had already been emptied. Both writers now test writing first and explain the choices. The new check itself has not met that setting yet.
 
+## Widgets, and a model that decides by itself (24 and 25 December 2026)
+
+Windows 11, RTX 3090. The PC was heavily loaded by other work the whole time (processor at 100%), so no speeds are given.
+
+**Size saved: 118 MiB.** The compiler took 99.3 MiB on the stick. Without wasmtime the `ddayos` program shrinks from 16.2 to 6.8 MiB on Windows and from 16.4 to 7.0 MiB on Linux.
+The compiler's download was 26 MiB. The half minute of preparation at every start and its 190 MiB of memory are gone too.
+
+**How much the small model has to read and write** (tokens, Qwen3.5-4B's own count). "Usual tools" is the same five actions as JSON tool definitions, with the widget as a complete HTML page:
+
+| | Usual tools | DDayOS |
+|---|---|---|
+| Fixed text in every request | 727 | **132**, 140 once there is a widget |
+| Making a widget: in view | 743 | **217** |
+| Making a widget: written, average | 855 | **425** |
+| In view at the next question after one widget | about 1,540 | **171** |
+| Rules for using excerpts | in every request (old version) | 102, only after a search |
+
+**92 everyday requests** (`tests/models/requests.json`) in three sets: 38 used while the prompts were written, 38 kept back until then, and 16 written at the very end and used for nothing but this. Right means that the action is on a list written before the test.
+A widget works when a script that fills in fields and presses buttons finds the expected result. One run each, so a difference of one or two means nothing: an earlier run of the last two columns gave the small model 11 of 11 and 8 of 10. A fourth set of 20 went into the wording for the large model.
+
+| Right action | Used | Kept back | Last |
+|---|---|---|---|
+| Small model, usual tools | 36 of 38 | 34 of 38 | not run |
+| Small model, our first prompt | 36 of 38 | 34 of 38 | not run |
+| **Small model, now** | **37 of 38** | **36 of 38** | **16 of 16** |
+| **Large model, now** | not run | **36 of 38** | **12 of 16** |
+
+| Widgets that work | Used | Kept back | Last |
+|---|---|---|---|
+| Small model, usual tools | 8 of 9 | 6 of 9 | not run |
+| Small model, our first notes | 2 of 9 | not run | not run |
+| **Small model, now** | **9 of 11** | **10 of 11** | **10 of 10** |
+| **Large model, now** | not run | **9 of 11** | **6 of 10** |
+
+- "Now" goes through the whole program, with real searches, up to two repairs and requests to change a widget. The other rows are the model alone.
+- **The large model often answers in words when a tool is only hinted at** ("Work out fuel cost: distance, consumption and price"). Say "make a …" and it does. When it did make a widget, it worked: the two that failed in the kept-back set are right, only the script expected centimetres and no tip.
+- **The small model** makes a widget when only the word is asked about ("What is a calculator app?"), and in a longer chat it made an egg timer when asked how long to boil an egg.
+- **What helped most was taking things away.** The small model rewrites or misuses any function it is shown: with a helper for live results 2 of 9 widgets worked, with a `chart()` function 6 of 16 charts. Now a chart is a plain table that the frame turns into bars: 16 of 16.
+- The large model thinks before every answer. Asked to think as little as possible it chose right as often as with more (37, 36 and 35 of 38 at minimal, low and none), so that is the setting.
+- The model program crashed once on the graphics card in the middle of an answer, while the PC was out of memory. DDayOS started it again on the processor by itself.
+- An emergency cry of one or two words ("He is not breathing") now always brings up its card. Before, the large model answered it from memory.
+
+**Attacks on widgets** (`tests/host/widget_attacks.py`, in the real chat page). 82 ways out to the network, each to a name and port of its own; reach into the page and our server; false messages; taking the keyboard; hanging; the library; a model that obeys orders from a document.
+
+| Browser | Network | Page, server, messages | Keyboard | Library, documents | Hanging |
+|---|---|---|---|---|---|
+| Chrome 159 | nothing gets out | pass | pass | pass | pass |
+| Chromium 161 | nothing gets out | not run | not run | not run | not run |
+| Chromium 149 | **no request, but 5 ways open an empty connection** | not run | not run | not run | not run |
+| Chromium 131 | **the same 5** | pass | pass | pass | pass |
+| Firefox 132 (test build) | nothing gets out | pass | pass | pass | **the chat freezes too** |
+| WebKit 18.2 (Safari's engine, on Windows) | nothing gets out | pass | pass | pass | **the chat freezes too** |
+| **Firefox ESR 153.9**, the booted system's browser, in a container, with real key presses | nothing gets out, no look-ups | not run | pass | not run | pass |
+
+- **The five** are the ways to move the widget's own frame to another address. The browser refuses, but has already looked up the name. A name can carry some letters of what was typed into that widget.
+- **"The chat freezes too":** these two run the chat and the widget in one process. Close the tab.
+- **The test is checked too.** In a frame without our walls the same routes are caught: 47 of 82 in Chrome and in Chromium 131, 29 in Firefox and 25 in WebKit. The rest are ways these browsers do not have, or refuse to every frame. An early version passed only because a busy PC had not started the attacks yet; now every attack must report that it ran.
+- **Keyboard:** a hostile widget got up to four letters of a question (60 ms per key) before the chat noticed, and none of a passphrase.
+- After Stop, a hung widget kept a processor core busy for about 10 seconds in Chrome 159.
+- **Found and fixed by these tests:** `rel=prerender` and WebRTC got out in Chrome in spite of sandbox and policy; a hung widget also blocked the next one; a hidden widget still took the keys of the passphrase field; a real click was taken for theft on a busy PC.
+- **Found by looking at the pictures:** the model asked for the card "bleeding" and got "Shock after injury, bleeding or burns". Now every topic is tested (`tests/host/cards.py`, 33 checks).
+- An independent attempt to break the sandbox is still to come.
+
 ## Not proven yet
 
 - Any real PC booted from the stick, the open NVIDIA driver, and a Mac (the Mac programs build but were never run).
 - `tools/write-image.*` and the wizard on a real stick. They were tested on ordinary files and simulated drives.
 - Speeds on a quiet PC.
+- Widgets in the booted system as a whole: its Firefox was tested in a container, not on the stick. Where the booted system keeps saved widgets has checks in the boot test that have not been run yet.
+- Widgets in Safari on a Mac. Playwright's WebKit on Windows is close to it, but not the same.

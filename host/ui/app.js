@@ -36,7 +36,7 @@ function show(s) {
     const row = el("div", "item"), d = el("div", "", v.name);
     d.append(el("small", "", `${v.model} at ${v.base}. ${v.saved ? "Saved, encrypted" : "Until you stop DDayOS"}${v.clear_text ? ". Not protected on the network" : ""}`));
     const b = el("button", "", "Remove");
-    b.onclick = () => { let pass; if (v.saved) { pass = prompt("Passphrase, to remove the saved key"); if (pass === null) return; } act(call("service/delete", { name: v.name, pass })); };
+    b.onclick = () => { let pass; if (v.saved) { live.forEach(w => w.stop()); pass = prompt("Passphrase, to remove the saved key"); if (pass === null) return; } act(call("service/delete", { name: v.name, pass })); };
     row.append(d, b); list.append(row);
   }
   $("unlock").hidden = !s.vault.exists || s.vault.unlocked; $("lock").hidden = !s.vault.unlocked;
@@ -48,7 +48,6 @@ function show(s) {
     $("target").value = was;
     if ($("target").selectedIndex < 0) $("target").value = "";
   }
-  $("program").disabled = !!s.programs; $("program").parentElement.title = s.programs || "";
   where();
 }
 function where() {
@@ -78,11 +77,6 @@ function render(box, text) {
       const nl = part.indexOf("\n"), code = nl < 0 ? "" : part.slice(nl + 1), wrap = el("div", "code"), bar = el("div", "bar"), copy = el("button", "", "Copy");
       copy.type = "button"; copy.onclick = () => navigator.clipboard.writeText(code).then(() => { copy.textContent = "Copied"; });
       bar.append(copy);
-      if (/\bmain\s*\(/.test(code) && /#\s*include/.test(code) && !status?.programs) {
-        const run = el("button", "", "Run in sandbox"), out = el("div", "result"); run.type = "button";
-        run.onclick = async () => { run.disabled = true; out.textContent = "Compiling and running…"; try { result(out, await call("run", { source: code, stdin: $("stdin").value, seconds: 30 })); } catch (e) { out.textContent = e.message; } run.disabled = false; };
-        bar.prepend(run); wrap.append(out);
-      }
       const pre = el("pre"); pre.append(el("code", "", code)); wrap.prepend(bar, pre); box.append(wrap);
       return;
     }
@@ -100,78 +94,99 @@ function render(box, text) {
     }
   });
 }
-// what a sandboxed program did
-function result(to, r) {
-  to.replaceChildren();
-  const block = (t, x) => { if (x) { to.append(el("p", "note", t)); const p = el("pre"); p.append(el("code", "", x)); to.append(p); } };
-  if (!r.compiled) { to.append(el("p", "error", "It did not compile.")); return block("Compiler messages", r.errors); }
-  to.append(el("p", r.ok ? "good" : "error", r.stopped || (r.ok ? "It ran in the sandbox." : `It ended with error code ${r.exit}.`)));
-  block("Output", r.output || (r.ok ? "(nothing printed)" : "")); block("Error output", r.errors);
-  if (r.files.length) {
-    const p = el("p", "note", "Files made: " + r.files.map(f => `${f[0]} (${f[1]} bytes)`).join(", ") + " "), b = el("button", "", "Save to my-files"); b.type = "button";
-    b.onclick = async () => { try { const s = await call("save", { number: r.number }); b.replaceWith(`Saved in ${s.folder}`); } catch (e) { b.after(" " + e.message); } }; p.append(b); to.append(p);
-  }
-}
 function empty() {
-  const e = el("div"); e.id = "empty"; e.append(el("h1", "", "What do you need to know?"), el("p", "", "Everything runs on this PC, without internet. With the library on, answers link to the pages they came from."));
-  for (const q of ["How do I make river water safe to drink?", "How do I treat a small burn?", "Write a C program that counts the words in its input."]) {
+  const e = el("div"); e.id = "empty"; e.append(el("h1", "", "What do you need to know?"), el("p", "", "Everything runs on this PC, without internet. Ask, look something up, find a place, or have a small tool made: a timer, a calculator, a list."));
+  for (const q of ["How do I make river water safe to drink?", "How do I treat a small burn?", "Make a timer for boiling eggs."]) {
     const b = el("button", "", q); b.type = "button"; b.onclick = () => { $("text").value = q; $("text").focus(); }; e.append(b);
   }
   $("log").replaceChildren(e);
 }
 
 async function ask(question) {
-  const t = $("target").value, service = t ? t.slice(2) : undefined;
   $("empty")?.remove();
   talk.push({ role: "user", content: question });
-  const log = $("log"), a = el("article", service ? "remote" : "local");
-  log.append(el("div", "me", question), a);
-  a.append(el("p", "from", service ? `Remote: ${service}` : `Local: ${status.engine.state.model}`));
+  const a = el("article"); $("log").append(el("div", "me", question), a);
+  const kept = await answer(a, {});
+  if (kept) talk.push({ role: "assistant", content: kept }); else { talk.pop(); $("text").value ||= question; }
+}
+/** Stream one answer into `a`. Returns what the model should remember of it. `more.fix`: an error to repair in the current widget. */
+async function answer(a, more, repairs = 0) {
+  const t = $("target").value, service = t ? t.slice(2) : undefined, log = $("log"), messages = talk.slice(); if (more.fix) messages.splice(0, messages.length, { role: "user", content: more.asked });
+  if (!more.fix) { a.className = service ? "remote" : "local"; a.append(el("p", "from", service ? `Remote: ${service}` : `Local: ${status.engine.state.model}`)); }
   const think = el("details", "think"), thought = el("div"); think.append(el("summary", "", "Thinking"), thought); think.hidden = true;
-  const line = el("p", "status", "…"); let body = el("div", "answer"); a.append(think, line, body);
-  let text = "", all = "", due = false, failed = false;
+  const line = el("p", "status", "…"), body = el("div", "answer"); a.append(think, line, body);
+  let text = "", kept = "", due = false;
   const near = () => log.scrollHeight - log.scrollTop - log.clientHeight < 120, down = n => { if (n) log.scrollTop = log.scrollHeight; };
-  log.scrollTop = log.scrollHeight;
+  if (!more.fix) log.scrollTop = log.scrollHeight;
   busy = new AbortController(); $("stop").hidden = false; $("send").hidden = true; where();
   try {
-    const r = await fetch("api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, signal: busy.signal, body: JSON.stringify({ messages: talk, service, docs: $("docs").checked, program: $("program").checked, stdin: $("stdin").value }) });
+    const r = await fetch("api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, signal: busy.signal, body: JSON.stringify({ messages, service, widget: current ?? undefined, fix: more.fix }) });
     const read = r.body.pipeThrough(new TextDecoderStream()).getReader(); let rest = "";
     for (;;) {
       const { value, done } = await read.read(); if (done) break;
       rest += value; const parts = rest.split("\n\n"); rest = parts.pop();
       for (const p of parts) {
         const v = JSON.parse(p.slice(6)), n = near();
+        if (v.keep) kept = v.keep;
         if (v.status) { line.textContent = v.status; line.hidden = false; a.append(line); }
         if (v.note) a.append(el("p", "note", v.note));
-        if (v.ran) { const d = el("div", "result"); result(d, v.ran); a.append(d); }
-        if (v.attempt) { text += "\n\n"; render(body, text); a.append(el("p", "note", `Try ${v.attempt}: fixing it.`)); body = el("div", "answer"); a.append(body); all += text; text = ""; line.hidden = false; }
-        if (v.error) { failed = true; a.append(el("p", "error", v.error)); }
+        if (v.error) a.append(el("p", "error", v.error));
         if (v.thinking) { think.hidden = false; thought.append(v.thinking); thought.scrollTop = thought.scrollHeight; }
         if (v.sources?.length) {
           const u = el("ol", "sources");
-          v.sources.forEach((s, i) => { const li = el("li", "", `[${i + 1}] `), ok = /^(http:\/\/127\.0\.0\.1:\d+\/content|pages)\//.test(s.url), k = el(ok ? "a" : "span", "", s.title); if (ok) { k.href = s.url; k.target = "_blank"; k.rel = "noreferrer noopener"; } li.append(k, ` (${s.book})`); u.append(li); });
+          v.sources.forEach((s, i) => { const li = el("li", "", `[${i + 1}] `); li.append(link(s.url, s.title), ` (${s.book})`); u.append(li); });
           a.append(u);
         }
+        if (v.card) { const c = el("section", "card"); c.append(el("h3", "", v.card.title)); v.card.text.split("\n").forEach(x => c.append(el("p", "", x))); c.append(link(v.card.url, "Open all emergency cards")); body.before(c); }
+        if (v.map !== undefined) body.before(await place(v.map));
+        if (v.widget) made(a, v.widget, more, repairs);
         if (v.text) { text += v.text; line.hidden = true; if (!due) { due = true; requestAnimationFrame(() => { due = false; const k = near(); render(body, text); down(k); }); } }
         down(n);
       }
     }
-  } catch (e) { if (e.name !== "AbortError") { failed = true; a.append(el("p", "error", "The connection to DDayOS broke off.")); } else a.append(el("p", "note", "Stopped.")); }
+  } catch (e) { a.append(e.name === "AbortError" ? el("p", "note", "Stopped.") : el("p", "error", "The connection to DDayOS broke off.")); }
   line.hidden = true; render(body, text);
-  if (text || all) talk.push({ role: "assistant", content: text || all }); else talk.pop();
-  if (failed && !text && !all) $("text").value ||= question;
   busy = null; $("stop").hidden = true; $("send").hidden = false; where();
+  return kept || text;
+}
+/** A link, only to our own pages or the document library on this PC. */
+function link(url, text) {
+  const ok = /^(http:\/\/127\.0\.0\.1:\d+\/content|pages)\//.test(url), k = el(ok ? "a" : "span", "", text);
+  if (ok) { k.href = url; k.target = "_blank"; k.rel = "noreferrer noopener"; }
+  return k;
+}
+async function place(name) {
+  const c = el("section", "card"), p = await places.one(name).catch(() => null), k = el("a", "button", "Open the map");
+  c.append(el("h3", "", p ? p.name : "Map")); if (p) c.append(el("p", "", p.land === "Coordinates" ? "" : `${p.land}. ${places.text(p)}`));
+  if (!p) c.append(el("p", "", name ? `“${name}” is not in the list of towns. You can look for it on the map.` : "Look for the place on the map."));
+  k.href = "map.html" + (p ? "?" + new URLSearchParams({ at: `${p.lat},${p.lng}`, name: p.name }) : ""); k.target = "_blank"; k.rel = "noopener"; c.append(k); return c;
+}
+/** A widget has arrived: show it, and let the model repair it if it fails at once. */
+function made(a, v, more, repairs) {
+  const asked = more.asked ?? talk.at(-1).content, w = { title: v.title || current?.title || "Widget", code: v.code, whole: v.whole };
+  current?.view?.stop("The newer version is below."); if (more.fix) more.old.box.remove();
+  const view = widget(a, w, async error => {
+    if (busy || repairs >= 2 || current?.view !== view) return;
+    a.append(el("p", "note", "Repairing it.")); await answer(a, { fix: error, asked, old: view }, repairs + 1);
+  });
+  current = { title: w.title, code: w.code, view, toJSON: () => ({ title: w.title, code: w.code }) };
 }
 
 $("ask").onsubmit = e => { e.preventDefault(); const q = $("text").value.trim(); if (!q || busy || $("send").disabled) return; $("text").value = ""; ask(q); };
 $("text").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("ask").requestSubmit(); } };
 $("stop").onclick = () => busy?.abort();
-$("new").onclick = () => { busy?.abort(); talk = []; empty(); $("text").focus(); };
+$("new").onclick = () => { busy?.abort(); talk = []; live.forEach(w => w.stop()); current = null; empty(); $("text").focus(); };
 $("target").onchange = where;
-const panel = open => { $("panel").hidden = !open; $("settings").setAttribute("aria-expanded", String(open)); (open ? $("close") : $("settings")).focus(); };
-$("settings").onclick = () => panel($("panel").hidden);
-$("close").onclick = () => panel(false);
-$("panel").onkeydown = e => { if (e.key === "Escape") panel(false); };
+/** The side panels, one at a time. */
+const sides = { panel: "settings", shelf: "shelfbutton" };
+function drawer(name) {
+  for (const [p, b] of Object.entries(sides)) { if (!$(p).hidden && !name) $(b).focus(); $(p).hidden = p !== name; $(b).setAttribute("aria-expanded", String(p === name)); }
+  if (name) $(name).querySelector("[data-close]").focus();
+}
+for (const [p, b] of Object.entries(sides)) {
+  $(b).onclick = () => { drawer($(p).hidden ? p : ""); if (!$(p).hidden && p === "shelf") shelf().catch(e => { $("shelfproblem").textContent = e.message; }); };
+  $(p).querySelector("[data-close]").onclick = () => drawer(""); $(p).onkeydown = e => { if (e.key === "Escape") drawer(""); };
+}
 $("ssave").onchange = () => { $("spassrow").hidden = !$("ssave").checked; };
 $("unlock").onsubmit = async e => { e.preventDefault(); const pass = $("unlockpass").value; $("unlockpass").value = ""; await act(call("vault/unlock", { pass })); };
 $("lock").onclick = () => act(call("vault/lock", {}));
@@ -184,6 +199,5 @@ $("add").onsubmit = async e => {
   }
   if (await act(p)) { $("add").reset(); $("spassrow").hidden = true; $("adder").open = false; }
 };
-$("program").onchange = () => { $("inputrow").hidden = !$("program").checked; if ($("program").checked) $("docs").checked = false; };
 $("quit").onclick = async () => { if (confirm("Stop DDayOS?")) { await call("quit", {}).catch(() => {}); $("state").textContent = "DDayOS has stopped. Close this page."; } };
 empty(); refresh();

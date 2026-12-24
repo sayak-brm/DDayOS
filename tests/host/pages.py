@@ -34,7 +34,8 @@ def width(w):
                 g.evaluate("document.querySelector('[data-theme-button]').click()"); g.wait_for_timeout(1500 if name == "map" else 300)
                 if g.evaluate("document.documentElement.dataset.theme") != "light": bad.append(f"{at}: light mode does not switch on")
                 g.screenshot(path=f"{out}/{name}-{w}-light.png"); g.evaluate("document.querySelector('[data-theme-button]').click()")
-            if name == "chat": g.click("#settings"); g.wait_for_timeout(250); g.screenshot(path=f"{out}/settings-{w}.png"); g.click("#close")
+            if name == "chat":
+                g.click("#shelfbutton"); g.wait_for_timeout(400); g.screenshot(path=f"{out}/widgets-{w}.png"); g.keyboard.press("Escape"); g.click("#settings"); g.wait_for_timeout(250); g.screenshot(path=f"{out}/settings-{w}.png"); g.click("#close")
             if name == "phrases": g.click(".phrases button"); g.wait_for_timeout(200); g.screenshot(path=f"{out}/phrase-{w}.png")
             if name == "supplies":
                 g.fill(".fields input", "Water 5 L"); g.fill("input[type=date]", "2020-01-01"); g.click(".fields .main"); g.reload(); g.wait_for_timeout(300)

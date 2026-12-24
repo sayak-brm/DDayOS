@@ -20,12 +20,30 @@ pub fn read_cards(dir: &Path) -> Vec<Card> {
     }).collect()
 }
 
-/// The card that fits a question: at least two of its words, and half of them.
+/// The card that fits a question: at least two of its words, and half of them. A cry of one or two words, such as "He is not breathing"
+/// or "Fire!", is enough when it names what the card is about.
 pub fn card_for(cards: &[Card], question: &str) -> Option<Source> {
     let base = words(question);
     let asked: Vec<&str> = base.iter().map(|w| stem(w)).collect();
-    let (n, c) = cards.iter().map(|c| (asked.iter().filter(|a| c.keywords.iter().any(|k| k == *a)).count(), c)).max_by_key(|(n, _)| *n)?;
-    (n >= 2 && n * 2 >= asked.len()).then(|| Source { title: c.title.clone(), book: c.source.clone(), url: c.link.clone(), text: c.text.clone(), score: 9.0 })
+    let named = |c: &Card| words(&c.title).iter().filter(|w| asked.contains(&stem(w))).count();
+    let (n, t, c) = cards.iter().map(|c| (asked.iter().filter(|a| c.keywords.iter().any(|k| k == *a)).count(), named(c), c)).max_by_key(|(n, t, _)| (*n, *t))?;
+    let (n, t, c) = if n < 2 { cards.iter().map(|c| (n, named(c), c)).max_by_key(|(_, t, _)| *t)? } else { (n, t, c) };
+    ((n >= 2 && n * 2 >= asked.len()) || (asked.len() <= 2 && t >= 1)).then(|| c.found())
+}
+impl Card { fn found(&self) -> Source { Source { title: self.title.clone(), book: self.source.clone(), url: self.link.clone(), text: self.text.clone(), score: 9.0 } } }
+
+/// The card somebody asks for by its topic. Words of its title count most, and the card whose title says little else wins:
+/// "bleeding" is "Severe bleeding", not "Shock after injury, bleeding or burns".
+pub fn card_named(cards: &[Card], topic: &str) -> Option<Source> {
+    let asked = words(topic);
+    let score = |c: &Card| {
+        let t = words(&c.title);
+        let named = asked.iter().filter(|a| t.iter().any(|w| stem(w) == stem(a))).count();
+        let known = asked.iter().filter(|a| c.keywords.iter().any(|k| k == stem(a))).count();
+        (3 * named + known) as f64 + named as f64 / t.len().max(1) as f64
+    };
+    let (n, c) = cards.iter().map(|c| (score(c), c)).max_by(|a, b| a.0.total_cmp(&b.0))?;
+    (n >= 1.0).then(|| c.found())
 }
 
 #[derive(Clone, Debug, serde::Serialize)]
@@ -59,7 +77,7 @@ pub fn start(root: &Path, bin: &Path) -> Result<Library, String> {
 
 const STOP: &str = " a about after all also am an and any are as at be because been before being best between but by can could did do does doing down each \
  explain few find first for from get give had has have having he her here hers him his how i if in into is it its just kind know let like list long make many me \
- mean more most much must my need new no nor not of off often on once one only or other our out over own please safely same she should show so some such tell than \
+ mean more most much must my need new no nor not now of off often on once one only or other our out over own please right safely same she should show so some such tell than \
  that the their them then there these they thing this those through to too under until up us use used using very want was way we well were what when where which \
  while who whom whose why will with without work would write you your ";
 
@@ -222,6 +240,11 @@ mod tests {
         assert_eq!(hit("How do I stop severe bleeding from a leg wound?").as_deref(), Some("Bleeding"));
         assert_eq!(hit("What is the boiling point of water?"), None);
         assert_eq!(hit(""), None);
+        assert_eq!((hit("He is bleeding!").as_deref(), hit("bleeding leg").as_deref(), hit("Nice leg")), (Some("Bleeding"), Some("Bleeding"), None));
+        let more = [c("Severe bleeding", "stop blood wound"), c("Shock after injury, bleeding or burns", "shock pale")];
+        assert_eq!((card_named(&more, "bleeding").unwrap().title, card_named(&more, "shock").unwrap().title), ("Severe bleeding".into(), "Shock after injury, bleeding or burns".to_string()));
+        let named = |q: &str| card_named(&cards, q).map(|s| s.title);
+        assert_eq!((named("severe bleeding").as_deref(), named("tourniquet").as_deref(), named("poetry")), (Some("Bleeding"), Some("Bleeding"), None));
     }
     #[test]
     fn question_words() { assert_eq!(words("How do I make river water safe to drink?"), ["river", "water", "safe", "drink"]); assert_eq!(words("What is C++ std::vector?"), ["c", "std", "vector"][1..].to_vec()); }

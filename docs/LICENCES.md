@@ -19,7 +19,7 @@ Three cases differ:
 | Five old firmware packages | yes | **no** | **no** | See "Firmware" |
 | Limine, shim, GRUB | yes | yes, with source | yes, with source | |
 | kiwix-serve, libgomp | yes | yes, with source | yes, with source | GPL: offer the source |
-| llama.cpp, YoWASP clang, map programs, DDayOS | yes | yes | yes | Notices only |
+| llama.cpp, map programs, DDayOS | yes | yes | yes | Notices only |
 | Safe drinking water card (EPA text) | yes | yes | yes, not for sale | EPA names "non-commercial, scientific and educational purposes" |
 | Maps (OpenStreetMap) | yes | not in it | yes | Name the source, keep the ODbL |
 | Wikipedia, Stack Exchange, Arch wiki, Appropedia, OWASP | yes | not in it | yes | Name the source, keep the licence |
@@ -68,7 +68,6 @@ Two mistakes in the old `SOURCES.md`, now corrected by the tool:
 | Limine 12.12.0 | BSD-2-Clause, [COPYING](https://github.com/limine-bootloader/limine/blob/v12.12.0/COPYING) | The notice, already at `boot/limine/LICENSE` on the boot partition |
 | kiwix-tools 4.0.0 | [GPL-3.0-or-later](https://github.com/kiwix/kiwix-tools/blob/4.0.0/README.md), with libkiwix 15.0.0 (GPL-3.0-or-later) and libzim (GPL-2.0-or-later) built in | Text of GPL 3, and the source of **every** library built in. The programs themselves report their versions (`kiwix-serve --version`): libzim **9.9.1** and Xapian 1.4.23, not the libzim 9.4.0 of the release notes. Kiwix's [build recipe r_122](https://github.com/kiwix/kiwix-build/tree/r_122) names them: Xapian, libmicrohttpd, ICU, curl, zlib, xz, zstd, pugixml, Mustache, docopt, libmagic. The downloads contain no licence file at all, so we add the texts |
 | llama.cpp b13633 | MIT, with [other parts](https://github.com/ggml-org/llama.cpp/tree/b13633/licenses) under MIT, Apache-2.0 and similar | Texts |
-| YoWASP clang | [LLVM](https://github.com/llvm/llvm-project/blob/main/llvm/LICENSE.TXT): Apache-2.0 with LLVM exception; [wasi-libc](https://github.com/WebAssembly/wasi-libc/blob/main/LICENSE): several permissive licences; packaging: ISC (`package.json`) | Texts. The download has none |
 | libgomp 10.2.1-6 | GPL-3.0-or-later with [GCC Runtime Library Exception](https://github.com/gcc-mirror/gcc/blob/releases/gcc-14/COPYING.RUNTIME). The exception covers programs built with it, not the library itself | Texts, source package `gcc-10` 10.2.1-6 |
 | Map icons (`protomaps-assets`) | "derived from [MIT-licensed tangrams/icons](https://github.com/tangrams/icons/blob/master/LICENSE.md)", says the [README](https://github.com/protomaps/basemaps-assets/blob/main/README.md). Fonts: OFL-1.1 | Texts of both |
 | TestDisk 7.2 | GPL, "version 2 dated June, 1991", with no "or later", [Debian copyright file](https://metadata.ftp-master.debian.org/changelogs/main/t/testdisk/stable_copyright) | As the kernel |
@@ -195,7 +194,7 @@ Read at the foot of the pages inside each file. DevDocs' own code is MPL-2.0; it
 - OpenStreetMap's [guideline](https://osmfoundation.org/wiki/Licence/Attribution_Guidelines): the credit in a corner of the map, and for databases the notice in "a relevant directory".
 - **New:** the land cover layer comes from [ESA WorldCover](https://esa-worldcover.org/en/data-access), CC BY 4.0. It asks for "© ESA WorldCover project [year] / Contains modified Copernicus Sentinel data ([year]) processed by ESA WorldCover consortium".
 
-**Our reading:** a region file holds map data, not a picture, so we treat it as a database under the ODbL. The map shows the OpenStreetMap credit already, and the method is public (`tools/pmtiles.py`). The ESA credit is now on the licence page. It should also be added to the map itself (`host/ui/map.js`; not changed here).
+**Our reading:** a region file holds map data, not a picture, so we treat it as a database under the ODbL. The map shows the OpenStreetMap credit already, and the method is public (`tools/pmtiles.py`). The ESA credit is on the licence page and, without the years, on the map itself.
 
 ## Models
 

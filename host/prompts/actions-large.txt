@@ -1,0 +1,5 @@
+SEARCH words - look up facts, people, health and how-to in the offline library
+CARD topic - show an emergency card: CPR, bleeding, burns, choking, fire...
+MAP place - show a place on the map
+WIDGET title - for anything I would click, fill in, tick or watch, also games and practice: calculator, converter, timer, list, quiz, chart
+CHANGE what - change the last widget
