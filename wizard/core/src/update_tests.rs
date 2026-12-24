@@ -69,7 +69,11 @@ enum Answer { Good(Vec<u8>), Gone, /** drops the connection in the middle, then 
 struct Lab { dir: PathBuf, stick: PathBuf, disk: PathBuf, net: Net, url: String, files: Arc<Mutex<HashMap<String, Answer>>>, asked: Arc<Mutex<Vec<String>>>, outside: String, rel: Release }
 const SIZE: u64 = 100 * MIB;
 fn sha(b: &[u8]) -> String { hex(&Sha256::digest(b)) }
-fn data(seed: u8, n: usize) -> Vec<u8> { (0..n).map(|i| (i.wrapping_mul(31) >> 3) as u8 ^ (i >> 11) as u8 ^ seed).collect() }
+fn data(seed: u8, n: usize) -> Vec<u8> {
+    static MADE: Mutex<BTreeMap<(u8, usize), Arc<Vec<u8>>>> = Mutex::new(BTreeMap::new()); // slow without optimisation, and always the same
+    if let Some(d) = MADE.lock().unwrap().get(&(seed, n)) { return d.to_vec() }
+    let d: Vec<u8> = (0..n).map(|i| (i.wrapping_mul(31) >> 3) as u8 ^ (i >> 11) as u8 ^ seed).collect(); MADE.lock().unwrap().insert((seed, n), Arc::new(d.clone())); d
+}
 fn boot_image(seed: u8) -> Vec<u8> { let mut b = data(seed, 9 * MIB as usize); b[5 * MIB as usize + 1024..][..512].copy_from_slice(&setting("grub")); b }
 type Files<'a> = &'a [(&'a str, &'a [u8])];
 impl Lab {
