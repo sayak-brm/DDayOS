@@ -42,18 +42,19 @@
   addEventListener("click", e => { const b = e.target.closest?.("button,input"); if (b?.form && ["submit", "image"].includes(b.type) && !e.defaultPrevented) { e.preventDefault(); submit(b.form, b); } });
   addEventListener("keydown", e => { const f = e.target.form; if (e.key === "Enter" && e.target.localName === "input" && f && !e.defaultPrevented && !f.querySelector("button:not([type=button],[type=reset]),[type=submit]")) { e.preventDefault(); submit(f, null); } });
 
-  // ---- the two helpers
+  // ---- the two extras
   let sound;
   def(window, "beep", (hz = 880, ms = 150) => {
     sound ||= new AudioContext(); sound.resume(); const o = sound.createOscillator(), g = sound.createGain(), t = sound.currentTime, end = t + ms / 1000;
     o.frequency.value = hz; g.gain.setValueAtTime(.25, t); g.gain.setValueAtTime(.25, Math.max(t, end - .02)); g.gain.linearRampToValueAtTime(0, end); o.connect(g).connect(sound.destination); o.start(t); o.stop(end);
   });
-  def(window, "chart", (at, data) => {
-    const to = typeof at === "string" ? document.getElementById(at.replace(/^#/, "")) ?? document.querySelector(at) : at, rows = Array.isArray(data) ? data.map(d => Array.isArray(d) ? d : Object.values(d)) : Object.entries(data);
-    const most = Math.max(...rows.map(r => Math.abs(+r[1]) || 0)) || 1, t = make.call(document, "table"); t.className = "bars";
-    for (const [k, v] of rows) { const r = t.insertRow(), bar = make.call(document, "i"); r.insertCell().textContent = k; r.insertCell().append(bar); r.insertCell().textContent = v; bar.style.width = Math.abs(+v || 0) / most * 100 + "%"; }
-    to.replaceChildren(t);
-  });
+  // <table class="chart">: a bar beside every number. No function to call: small models rewrite any function they are shown.
+  const bars = t => {
+    const rows = [...t.rows].map(r => [r.cells[r.cells.length - 1], r.cells.length]).filter(([c, n]) => n > 1 && c.localName === "td" && !c.querySelector("i,input")).map(([c]) => [c, Math.abs(parseFloat(c.textContent.replace(/[^\d.,-]/g, "").replace(/,(?=\d{3})/g, "").replace(",", ".")))]).filter(r => !isNaN(r[1]));
+    const most = Math.max(...rows.map(r => r[1])) || 1;
+    for (const [c, v] of rows) { const i = make.call(document, "i"); i.style.width = v / most * 70 + "%"; c.prepend(i); }
+  };
+  const charts = root => { for (const t of [root, ...root.querySelectorAll?.("table.chart") ?? []]) { const c = t.closest?.("table.chart"); if (c) bars(c); } };
 
   // ---- start: the chat page sends the code once
   let scope = s => (0, eval)(s);
@@ -69,10 +70,10 @@
     const strip = r => { for (const e of r.querySelectorAll(BAD)) e.remove(); for (const t of r.querySelectorAll("template")) strip(t.content); }; strip(d);
     document.head.append(...d.head.querySelectorAll("style")); for (const a of d.body.attributes) document.body.setAttribute(a.name, a.value);
     document.body.append(...d.body.childNodes);
-    new MutationObserver(l => { for (const m of l) for (const n of m.addedNodes) if (n.nodeType === 1) hook(n); }).observe(document, { subtree: true, childList: true });
+    new MutationObserver(l => { for (const m of l) for (const n of m.addedNodes) if (n.nodeType === 1) { hook(n); charts(n); } }).observe(document, { subtree: true, childList: true });
     const later = new Set(["DOMContentLoaded", "load"]); // both are long past
     def(window, "$$scope", f => { scope = f; }); try { (0, eval)(`$$scope(s=>eval(s));\n${js.join("\n;\n")}`); } catch (e) { report(e); }
-    hook(document.body); for (const k of later) (k === "load" ? window : document).dispatchEvent(new Event(k));
+    hook(document.body); charts(document.body); for (const k of later) (k === "load" ? window : document).dispatchEvent(new Event(k));
   };
   addEventListener("message", function first(e) {
     if (e.source !== parent || !e.ports[0]) return;

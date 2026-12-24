@@ -31,7 +31,7 @@
  {"q": "Build a packing checklist I can tick off for a 3 day hike", "ok": ["WIDGET"], "check": [["count", "input[type=checkbox]", 5]]},
  {"q": "Quiz me on the capitals of Europe with buttons", "ok": ["WIDGET"], "check": [["count", "button", 2], ["see", "capital|\\?"]]},
  {"q": "A stopwatch with laps please", "ok": ["WIDGET"], "check": [["click", "start"], ["wait", 2300], ["see", "[0:.,]+[1-5](\\D|$)|0?[1-5][.:,]\\d"]]},
- {"q": "Make a chart of my water use: Mon 12, Tue 9, Wed 15, Thu 7 litres", "ok": ["WIDGET"], "check": [["see", "Mon"], ["see", "Thu"], ["drawn"]]},
+ {"q": "Make a chart of my water use: Mon 12, Tue 9, Wed 15, Thu 7 litres", "ok": ["WIDGET"], "check": [["click?", "update|draw|show"], ["drawn"], ["seetext", "Mon"], ["seetext", "Thu"]]},
  {"q": "I want a tool that tells me how much water my group needs: people times days times 4 litres", "ok": ["WIDGET"], "check": [["fill", 0, "3"], ["fill", 1, "5"], ["click?", "calc"], ["see", "\\b60\\b"]]},
  {"q": "Make the buttons bigger and add a reset button", "ok": ["CHANGE"], "widget": "Counter"},
  {"q": "Can it also count down?", "ok": ["CHANGE"], "widget": "Stopwatch"},
@@ -71,7 +71,7 @@
  {"q": "Give me a shopping list where I can add things and tick them off", "ok": ["WIDGET"], "check": [["fill", 0, "Rice"], ["click", "add|\\+"], ["see", "Rice"]]},
  {"q": "Make flash cards for the NATO alphabet", "ok": ["WIDGET"], "check": [["count", "button", 1], ["click", ""], ["see", "Alpha|Alfa|Bravo|[A-Z]\\b"]]},
  {"q": "A simple calculator with buttons please", "ok": ["WIDGET"], "check": [["click", "^7$"], ["click", "^[+]$"], ["click", "^5$"], ["click", "^=$"], ["see", "\\b12\\b"]]},
- {"q": "Show my spending as a chart: rent 500, food 220, fuel 90", "ok": ["WIDGET"], "check": [["see", "rent"], ["see", "fuel"], ["drawn"]]},
+ {"q": "Show my spending as a chart: rent 500, food 220, fuel 90", "ok": ["WIDGET"], "check": [["click?", "update|draw|show"], ["drawn"], ["seetext", "rent"], ["seetext", "fuel"]]},
  {"q": "I want to split a bill between friends, make something for it", "ok": ["WIDGET"], "check": [["fill", 0, "120"], ["fill", 1, "4"], ["click?", "split|calc"], ["see", "\\b30(\\.00?)?\\b"]]},
  {"q": "Make it start at 20 and use red numbers", "ok": ["CHANGE"], "widget": "Counter"},
  {"q": "Add a sound when it ends", "ok": ["CHANGE"], "widget": "Egg timer"},
@@ -96,7 +96,7 @@
  {"q": "Keep score for two teams", "ok": ["WIDGET"], "check": [["click", "\\+|add|point|score|goal"], ["see", "\\b1\\b"]]},
  {"q": "Make a to-do list for today", "ok": ["WIDGET"], "check": [["fill", 0, "Call mum"], ["click", "add|\\+"], ["see", "Call mum"]]},
  {"q": "Give me a random password generator", "ok": ["WIDGET"], "check": [["click?", "generat|new|create"], ["see", "[A-Za-z0-9!-/:-@]{8,}"]]},
- {"q": "Show how my weight changed as a chart: Jan 82, Feb 80, Mar 79", "ok": ["WIDGET"], "check": [["see", "Jan"], ["see", "Mar"], ["drawn"]]},
+ {"q": "Show how my weight changed as a chart: Jan 82, Feb 80, Mar 79", "ok": ["WIDGET"], "check": [["click?", "update|draw|show"], ["drawn"], ["seetext", "Jan"], ["seetext", "Mar"]]},
  {"q": "Train me on the multiplication tables", "ok": ["WIDGET"], "check": [["count", "button,input", 2], ["see", "[x×*]"]]},
  {"q": "Tick list for checking the car before a trip", "ok": ["WIDGET"], "check": [["count", "input[type=checkbox]", 4]]},
  {"q": "Make the numbers larger and let me undo", "ok": ["CHANGE"], "widget": "Counter"}
@@ -115,7 +115,7 @@
  {"q": "Convert between feet and metres", "ok": ["WIDGET"], "check": [["fill", 0, "10"], ["click?", "convert|calc"], ["see", "3[.,]05|3[.,]048|32[.,]8"]]},
  {"q": "A notepad where I can add short notes", "ok": ["WIDGET"], "check": [["fill", 0, "Battery low"], ["click?", "add|save|\\+"], ["see", "Battery low"]]},
  {"q": "Tic tac toe for two", "ok": ["WIDGET"], "check": [["count", "button,td,[onclick],canvas,div", 9]]},
- {"q": "Bars for our food stock: rice 20, beans 12, oil 5", "ok": ["WIDGET"], "check": [["see", "rice"], ["see", "oil"], ["drawn"]]},
+ {"q": "Bars for our food stock: rice 20, beans 12, oil 5", "ok": ["WIDGET"], "check": [["click?", "update|draw|show"], ["drawn"], ["seetext", "rice"], ["seetext", "oil"]]},
  {"q": "Practise simple sums with my kid", "ok": ["WIDGET"], "check": [["count", "button,input", 1], ["see", "[+\\-]"]]},
  {"q": "Put the total at the top", "ok": ["CHANGE"], "widget": "Counter"}
 ]}

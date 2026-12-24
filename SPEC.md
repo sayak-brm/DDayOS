@@ -213,8 +213,9 @@ people need a timer or a calculator, not a C program, and the compiler took 99 M
 **Flow.** The model decides in its first line what to do. For `WIDGET title` it then gets short notes and writes the page. The chat shows it in a frame. If it reports an error, the code and the error go back to the model, at most twice. If a model writes a complete page as its answer instead of naming the action, that page becomes a widget as well.
 For `CHANGE` the current code goes along. Later messages carry only the line `WIDGET title`, never the code.
 
-**The layer for the model.** Nothing to learn: plain HTML tags, styled by `host/ui/frame.css` without classes, and ordinary JavaScript. Two helpers only, and the model hears of each only when the request sounds like it: `chart("id", {Mon: 12})` and `beep()`.
-`frame.js` makes habits of small web code work in the frame: `onclick="…"`, forms, `alert`, `localStorage` (forgets), `DOMContentLoaded`. An earlier helper for live results was dropped: it cost more tokens and the small model used it wrongly (2 of 9 widgets worked).
+**The layer for the model.** Nothing to learn: plain HTML tags, styled by `host/ui/frame.css`, and ordinary JavaScript. Two extras, and the model hears of each only when the request sounds like it: a `<table class="chart">` gets its bars drawn, and `beep()` makes a sound.
+`frame.js` makes habits of small web code work in the frame: `onclick="…"`, forms, `alert`, `localStorage` (forgets), `DOMContentLoaded`.
+What did not work were helper functions: the small model rewrites or misuses any function it is shown. A helper for live results gave 2 working widgets of 9, a `chart()` function 6 of 16. The plain table gives 16 of 16.
 
 **Widgets are untrusted code.** The walls:
 

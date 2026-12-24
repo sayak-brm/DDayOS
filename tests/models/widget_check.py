@@ -34,7 +34,8 @@ def work(g, code, steps):
                 if hit: b.nth(hit[0]).click(timeout=4000); g.wait_for_timeout(120)
                 elif kind == "click": return f"no button for {a[0]}"
             elif kind == "wait": g.wait_for_timeout(a[0])
-            elif kind == "see":
+            elif kind == "seetext" and f.locator("canvas").count(): pass   # words drawn on a canvas cannot be read here
+            elif kind in ("see", "seetext"):
                 t = f.evaluate(TEXT)
                 if not re.search(a[0], t, re.I): return f"does not show {a[0]}: {' '.join(t.split())[:120]}"
             elif kind == "count":

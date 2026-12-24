@@ -127,7 +127,7 @@ mod tests {
         assert_eq!(html("<p>a</p>").unwrap(), ("<p>a</p>".into(), true));
         assert_eq!(html("```html\n<b>1</b>\n```\nand\n```js\nx()\n```").unwrap(), ("<b>1</b>\n<script>x()</script>".into(), true));
         assert_eq!(html("```html\n<b>1</b>\n```\n```html\n<script>x()</script>\n```").unwrap().0, "<b>1</b>\n<script>x()</script>");
-        assert!(widget_notes("A timer").contains("beep()") && !widget_notes("A timer").contains("chart(") && !widget_notes("tips").contains("beep"));
+        assert!(widget_notes("A timer").contains("beep()") && !widget_notes("A timer").contains("chart") && !widget_notes("tips").contains("beep"));
         assert_eq!(page("Here:\n```html\n<title>List</title><ul></ul><script>x()</script>\n```\nSave it.").unwrap().0, "List");
         assert!(page("```html\n<b>only text</b>\n```").is_none() && page("```js\nx()\n```").is_none() && page("```html\n<p><script>x()").is_none());
         assert!(html("no code").is_none() && html("a < b").is_none());
