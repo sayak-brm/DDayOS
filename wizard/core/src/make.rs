@@ -149,7 +149,7 @@ fn late(r: &Release, entries: &[Entry], maps: &[Map], date: &str, menu: &str, su
     let mut out = HashMap::new();
     if !maps.is_empty() { out.insert("docs/maps/maps.json".to_string(), nice(&json!({"maps": list}))); }
     let items: Vec<Value> = entries.iter().filter_map(|e| if let Source::Item(i) = e.from { let i = &r.items[i]; Some(folder::item(i)) } else { None }).collect();
-    out.insert("manifest.json".to_string(), nice(&json!({"built_from": format!("DDayOS release {}, with the wizard", r.version), "release": r.version, "made": today(), "menu": menu, "boot": folder::boot_note(r), "items": items, "maps": list, "programs": "see licenses/, and the sources named in the release"})));
+    out.insert("manifest.json".to_string(), nice(&json!({"built_from": format!("DDayOS release {}, with the wizard", r.version), "release": r.version, "signed": r.signed(), "made": today(), "menu": menu, "boot": folder::boot_note(r), "items": items, "maps": list, "programs": "see licenses/, and the sources named in the release"})));
     let mut own: HashMap<String, String> = out.iter().map(|(k, v)| (k.clone(), sha(v))).collect();
     if sums.is_empty() { own.clear(); }
     let mut names: Vec<&str> = entries.iter().map(|e| e.path.as_str()).filter(|p| *p != "SHA256SUMS").collect(); names.sort_unstable();
@@ -392,12 +392,12 @@ mod tests {
     /// The lists of a new stick are what an update reads later.
     #[test]
     fn an_update_understands_the_lists() {
-        let r: Release = serde_json::from_str(&include_str!("../tests/list.json").replace("\"items\":[]", r#""items":[{"id":"a_2026-01","title":"A","group":"g","size":3,"sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad","url":"u","dest":"docs/zim/a.zim","licence":"l","version":"2026-01"}]"#)).unwrap();
+        let r: Release = serde_json::from_str(&include_str!("../tests/signed/r1-5.json").replace("\"items\":[]", r#""items":[{"id":"a_2026-01","title":"A","group":"g","size":3,"sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad","url":"u","dest":"docs/zim/a.zim","licence":"l","version":"2026-01"}]"#)).unwrap();
         let e = |p: &str, from| Entry { path: p.into(), size: 3, from };
         let entries = [e("README.txt", Source::Pack(0)), e("docs/zim/a.zim", Source::Item(0)), e("manifest.json", Source::Late), e("SHA256SUMS", Source::Late)];
         let zero = late(&r, &entries, &[], "", "limine", &HashMap::new()); let sums = HashMap::from([("README.txt".to_string(), sha(b"abc")), ("docs/zim/a.zim".to_string(), sha(b"abc"))]); let l = late(&r, &entries, &[], "", "limine", &sums);
         for k in ["manifest.json", "SHA256SUMS"] { assert_eq!(zero[k].len(), l[k].len()); }
         let l = folder::Lists::parse(std::str::from_utf8(&l["SHA256SUMS"]).unwrap(), serde_json::from_slice(&l["manifest.json"]).unwrap()).unwrap();
-        assert_eq!((l.versions(), l.menu().as_str(), l.items()[0].title.as_str(), l.sums.len()), (("test".into(), "test".into()), "limine", "A", 3)); assert_eq!(today().len(), 10);
+        assert_eq!((l.versions(), l.menu().as_str(), l.items()[0].title.as_str(), l.sums.len()), (("0.5.0".into(), "0.5.0".into()), "limine", "A", 3)); assert_eq!(l.signed(), r.signed()); assert_eq!(today().len(), 10);
     }
 }

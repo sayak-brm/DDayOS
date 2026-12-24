@@ -11,8 +11,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
-      - run: |
-          if grep -q 'TEST KEY' wizard/release-key.pub; then echo "::error::wizard/release-key.pub still holds the test key. See RELEASING.md."; exit 1; fi
+      - name: The lists of the releases so far
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.draft | not) | select(any(.assets[]; .name == "release.json")) | .tag_name' > "$RUNNER_TEMP/tags"
+          while read -r t; do gh release download "$t" -R "$GITHUB_REPOSITORY" -p release.json -D "$RUNNER_TEMP/lists/$t"; done < "$RUNNER_TEMP/tags"
+      - name: Keys, numbers and version
+        run: |
+          shopt -s nullglob; python3 tools/check_release.py "$RUNNER_TEMP"/lists/*/release.json
           [ "v$(grep -m1 '^version' wizard/app/Cargo.toml | cut -d'"' -f2)" = "$GITHUB_REF_NAME" ] || { echo "::error::The tag and the version in wizard/app/Cargo.toml differ."; exit 1; }
           python3 tools/snapshot_date.py --max-age 30 || { echo "::error::image/snapshot-date is too old. See RELEASING.md."; exit 1; }
   wizard:

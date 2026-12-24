@@ -17,7 +17,7 @@ use crate::fetch::{STOPPED, sha_file, unpack};
 use crate::folder::{self, Here, Lists, Own, place};
 use crate::gpt::MIB;
 use crate::make::{self, BAD, Job, Progress};
-use crate::release::{Item, Release};
+use crate::release::{self, Item, Release, Signed};
 use crate::target::Target;
 use crate::{Res, disks, fetch, gpt, helper, hex, pmtiles, text};
 use serde::{Deserialize, Serialize};
@@ -46,6 +46,8 @@ pub struct Found {
     /// "grub" or "limine", or empty when the lists do not say.
     pub menu: String,
     pub folder: String,
+    /// Which release it came from last. An unfinished update counts already.
+    #[serde(default)] pub signed: Signed,
 }
 /// A document or a model. Size 0: it is listed, but the file is not there.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -80,11 +82,11 @@ pub fn look(folder: &Path) -> Res<Found> {
     let l = Lists::read(&root)?;
     let size = |n: &str| match place(&root, n) { Ok((_, Here::File(s))) => s, _ => 0 };
     let (p, b) = l.versions();
-    let made = l.manifest["made"].as_str().filter(|d| d.len() == 10 && d.bytes().all(|b| b.is_ascii_digit() || b == b'-')).unwrap_or("").to_string();
+    let made = l.manifest["made"].as_str().filter(|d| release::is_day(d)).unwrap_or("").to_string();
     Ok(Found { version: if p.is_empty() || b.is_empty() { String::new() } else if order(&p, &b) == Some(Ordering::Less) { p } else { b }, made,
         items: l.items().into_iter().map(|i| Have { size: size(&i.dest), id: i.id, title: i.title, version: i.version }).collect(),
         maps: l.maps().into_iter().map(|(title, date, file)| HaveMap { title, date, size: size(&file) }).collect(),
-        free: folder::free(&root)? + folder::waiting(&root), menu: l.menu(), folder: folder.display().to_string() })
+        free: folder::free(&root)? + folder::waiting(&root), menu: l.menu(), folder: folder.display().to_string(), signed: l.signed() })
 }
 /// What an update that did not finish was to put on this stick. Empty when there is none.
 pub fn begun(folder: &Path) -> Vec<String> {
@@ -97,6 +99,17 @@ pub fn begun(folder: &Path) -> Vec<String> {
 fn order(a: &str, b: &str) -> Option<Ordering> {
     let n = |s: &str| s.trim_start_matches('v').split(['-', '+']).next()?.split('.').map(|x| x.parse::<u64>().ok()).collect::<Option<Vec<_>>>();
     let (mut a, mut b) = (n(a)?, n(b)?); let k = a.len().max(b.len()); a.resize(k, 0); b.resize(k, 0); Some(a.cmp(&b))
+}
+/// Why this release would be a step back for this stick. The number of the key notice counts first: a thief of an old key can sign
+/// any serial, and must not keep the stick from honest releases after the key was changed.
+fn way_back(f: &Found, r: &Release) -> Option<String> {
+    let (s, now) = (&f.signed, r.signed());
+    let what = if f.version.is_empty() { "This stick".to_string() } else { format!("This stick has DDayOS {} and", f.version) };
+    if s.serial == 0 || s.key.notice == now.key.notice && s.key.key != now.key.key { // nothing to compare but the version
+        return (order(&f.version, &r.version) == Some(Ordering::Greater)).then(|| format!("This stick has DDayOS {}, which is newer than the release this wizard found ({}). Nothing needs to be done.", f.version, r.version))
+    }
+    if s.key.notice > now.key.notice { return Some(format!("{what} was made or updated with a newer signing key of the project than this wizard knows. Get the newest wizard from the project page. Nothing was changed.")) }
+    (s.key.notice == now.key.notice && s.serial > now.serial).then(|| format!("{what} is from release number {}, which is newer than the one this wizard found (DDayOS {}, number {}). Nothing needs to be done.", s.serial, r.version, now.serial))
 }
 /// Names of documents end with their month. Without it, old and new have the same name.
 fn family(id: &str) -> &str {
@@ -111,7 +124,7 @@ fn gb(n: u64) -> String { format!("{:.1} GB", n.div_ceil(100_000_000).max(1) as 
 /// An item that this release does not have can stay, but not come.
 pub fn plan(found: &Found, release: &Release, wanted: &[String]) -> Res<UpdatePlan> {
     let r = release;
-    if order(&found.version, &r.version) == Some(Ordering::Greater) { return Ok(UpdatePlan { problem: format!("This stick has DDayOS {}, which is newer than the release this wizard found ({}). Nothing needs to be done.", found.version, r.version), room_after: found.free as i64, ..Default::default() }) }
+    if let Some(problem) = way_back(found, r) { return Ok(UpdatePlan { problem, room_after: found.free as i64, ..Default::default() }) }
     let (mut want, mut stay): (Vec<&Item>, Vec<&Have>) = (vec![], vec![]);
     for w in wanted {
         let have = found.items.iter().find(|h| h.id == *w);
@@ -245,7 +258,7 @@ pub fn run_on(job: &Job, plan: &UpdatePlan, folder: &Path, open: &dyn Fn() -> Re
     let sums: Vec<String> = texts.iter().map(|t| hex(&Sha256::digest(&t.1))).collect();
     let needed: Vec<PathBuf> = texts.iter().zip(&sums).map(|(t, s)| folder::staged(&w.root, &t.0, s)).chain(items.iter().map(|(_, i)| folder::staged(&w.root, &i.dest, &i.sha256))).collect();
     folder::begin_stage(&w.root, &|p| needed.iter().any(|n| n == p))?;
-    w.lists.manifest["update"] = json!(wanted);
+    w.lists.manifest["update"] = json!(wanted); w.lists.manifest["signed"] = json!(r.signed());
     if !w.lists.manifest["boot"].is_object() { let v = w.lists.versions().1; w.lists.manifest["boot"] = json!({"version": v}); } // from here on programs and boot partition may differ
     if do_programs && w.lists.versions().0 == r.version { w.lists.manifest["release"] = json!(""); } // a repair that stops is to be done again
     w.lists.save(&w.root)?;

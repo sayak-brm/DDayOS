@@ -5,7 +5,7 @@ usage: make_release.py IMAGE FOLDER OUT_DIR VERSION LIVE_DIR [SOURCES_IN]
   SOURCES_IN  one sentence for SOURCES.md: where copies of the source files are
   FOLDER  the folder that went into it (--preset none: programs and pages, without documents, models and maps)
 Afterwards sign the list on the computer that holds the key:  minisign -Sm OUT_DIR/release.json"""
-import hashlib, io, json, os, re, shutil, struct, subprocess, sys, tarfile
+import datetime, hashlib, io, json, os, re, shutil, struct, subprocess, sys, tarfile
 import licence_bundle
 REPO = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."); MIB = 1 << 20
 MOST = 1_900_000_000   # GitHub takes less than 2 GiB for one file
@@ -78,7 +78,10 @@ def main():
     for i in lock:
         if i["id"] not in pre["titles"]: continue
         items.append({**pre["titles"][i["id"]], **{k: i[k] for k in ("id", "size", "sha256", "url", "dest", "licence", "version")}, "private": not licence_bundle.may_share(i), "optional": bool(i.get("optional"))})
-    json.dump({"format": 1, "version": version, "boot": boot, "boot_mib": boot_mib, "bootmenu_at": menu, "limine": {"mbr": mbr.hex(), "stage2": "limine-stage2.bin", "stage2_at": part["ddayos-bios"][0]}, "pack": pack, "groups": pre["groups"], "items": items, "presets": pre["presets"],
+    numbers = json.load(open(os.path.join(REPO, "wizard", "release-numbers.json"), encoding="utf8"))
+    if numbers["notice"]: # the project signs with another key than at first
+        for n in ("keys.json", "keys.json.minisig"): shutil.copyfile(os.path.join(REPO, "wizard", n), os.path.join(out, n))
+    json.dump({"format": 1, "serial": numbers["serial"], "made": f"{datetime.datetime.now(datetime.timezone.utc):%Y-%m-%d}", "version": version, "boot": boot, "boot_mib": boot_mib, "bootmenu_at": menu, "limine": {"mbr": mbr.hex(), "stage2": "limine-stage2.bin", "stage2_at": part["ddayos-bios"][0]}, "pack": pack, "groups": pre["groups"], "items": items, "presets": pre["presets"],
         "regions": json.load(open(os.path.join(REPO, "tools", "regions.json"), encoding="utf8")), "maps": "https://build.protomaps.com/{date}.pmtiles", "world_mb": 567}, open(os.path.join(out, "release.json"), "w", encoding="utf8", newline="\n"), ensure_ascii=False, separators=(",", ":"))
     for f in sorted(os.listdir(out)): print(f"{os.path.getsize(os.path.join(out, f)) / 1e6:10.1f} MB  {f}")
 main()

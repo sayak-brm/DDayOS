@@ -30,7 +30,7 @@ pub fn good_name(p: &str) -> bool {
     p.len() <= 1000 && p.split('/').all(one) && !["my-files", STAGE, "system volume information", "$recycle.bin"].contains(&fold(p.split('/').next().unwrap_or("")).as_str())
 }
 /// Text from the stick that is shown to a person.
-fn plain(s: &str) -> String { s.chars().filter(|c| !c.is_control() && !('\u{202a}'..='\u{202e}').contains(c) && !('\u{2066}'..='\u{2069}').contains(c)).take(200).collect() }
+pub(crate) fn plain(s: &str) -> String { s.chars().filter(|c| !c.is_control() && !('\u{202a}'..='\u{202e}').contains(c) && !('\u{2066}'..='\u{2069}').contains(c)).take(200).collect() }
 fn version(v: &Value) -> String { v.as_str().filter(|s| s.len() <= 60 && s.chars().all(|c| c.is_ascii_alphanumeric() || ".-_+".contains(c))).unwrap_or("").into() }
 fn is_sha(s: &str) -> bool { s.len() == 64 && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) }
 
@@ -149,6 +149,8 @@ impl Lists {
         let b = if m["boot"].is_object() { version(&m["boot"]["version"]) } else { p.clone() };
         (p, b)
     }
+    /// The release it came from. Serial 0 when the stick does not say, or says nonsense.
+    pub fn signed(&self) -> crate::release::Signed { serde_json::from_value::<crate::release::Signed>(self.manifest["signed"].clone()).ok().filter(|s| s.serial <= crate::release::MOST && s.key.notice <= crate::release::MOST).unwrap_or_default() }
     pub fn menu(&self) -> String { self.manifest["menu"].as_str().filter(|m| ["grub", "limine"].contains(m)).unwrap_or("").into() }
     pub fn sha(&self, name: &str) -> Option<&str> { self.sums.get(&fold(name)).map(|s| s.1.as_str()) }
     pub fn list(&mut self, name: &str, sha: &str) { self.sums.insert(fold(name), (name.into(), sha.into())); }

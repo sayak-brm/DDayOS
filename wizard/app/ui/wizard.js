@@ -66,20 +66,23 @@ const JOBS = {
   check: ["Check a stick", "Reads every file on a DDayOS stick and says which are missing or damaged. Changes nothing.", ["A stick that already has DDayOS on it.", "Some time: a full 32 GB stick takes 5 to 20 minutes.", "No internet."]],
 };
 function welcome(s) {
-  const need = el("div"), list = el("p"); list.setAttribute("role", "status");
+  const need = el("div"), list = el("p"), said = el("div"); list.setAttribute("role", "status"); said.setAttribute("role", "status");
   const draw = () => {
     const [, , needs, warn] = JOBS[job]; need.replaceChildren(el("h2", { textContent: "You need" }), el("ul", {}, needs.map(t => el("li", { textContent: t }))), ...(warn ? [el("p", { className: "warn", textContent: warn })] : []));
     $("next").disabled = !rel && job !== "check";
   };
   const box = el("fieldset", { className: "pick" }, Object.entries(JOBS).map(([k, [title, text]]) => el("label", {}, el("input", { type: "radio", name: "job", value: k, checked: job === k, onchange: () => { job = k; stick = preset = pick = repair = null; notes = []; show(0); $("screen").querySelector(`[value=${k}]`).focus(); } }), el("div", {}, el("b", { textContent: title }), el("span", { textContent: text })))));
   box.setAttribute("aria-label", "What do you want to do?");
-  s.append(el("h1", { textContent: "DDayOS on a stick" }), el("p", { className: "lead", textContent: "An offline library, maps, emergency pages, a chat and rescue tools on one USB stick. It runs on Windows and Linux PCs, and can start a PC by itself." }), list, box, need); draw();
+  s.append(el("h1", { textContent: "DDayOS on a stick" }), el("p", { className: "lead", textContent: "An offline library, maps, emergency pages, a chat and rescue tools on one USB stick. It runs on Windows and Linux PCs, and can start a PC by itself." }), list, said, box, need); draw();
+  const loaded = () => { // the notes are warnings about this release: old, or signed with a new key
+    list.textContent = `Release ${rel.version}. Its list is signed by the project and the signature is right.`; said.replaceChildren(...(rel.notes || []).map(t => el("p", { className: "warn", textContent: t })));
+  };
   const load = () => {
-    if (rel) { list.textContent = `Release ${rel.version}. Its list is signed by the project and the signature is right.`; return; }
+    if (rel) { loaded(); return; }
     const mine = turn; list.className = ""; list.textContent = "Loading the list of the newest release…";
     invoke("load").then(r => {
       if (!rel) { rel = r; for (const p of r.presets) p.items = p.items.filter(item); }
-      if (turn !== mine) return; list.textContent = `Release ${r.version}. Its list is signed by the project and the signature is right.`; draw();
+      if (turn !== mine) return; loaded(); draw();
     }).catch(e => { if (turn !== mine) return; list.className = "bad"; list.replaceChildren(String(e), " ", el("button", { type: "button", textContent: "Try again", onclick: load })); });
   };
   load();

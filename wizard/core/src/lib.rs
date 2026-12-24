@@ -9,6 +9,7 @@ pub mod helper;
 pub mod make;
 pub mod pmtiles;
 pub mod release;
+pub mod seen;
 pub mod target;
 pub mod update;
 

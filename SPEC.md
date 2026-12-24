@@ -320,6 +320,8 @@ Built into the wizard (`ddayos-stick update` and `check`).
 - **Live system:** verify the new image on the PC, then replace the one on partition 2, as the last step. If that is cut off, the stick starts no PC until the update is run again; the files on it stay usable. No automatic rollback at 32 GB.
 - Only files in the stick's own list are replaced, and only if they are unchanged. `my-files/`, other files and the saved data are never touched. An update that stopped goes on where it was.
 - The release list is signed with a key kept off the stick. No automatic updates and no phoning home.
+- **No way back:** each release has a number. The wizard refuses one that is lower than its own, than the highest one used on this PC, or than the one on the stick. An older one on purpose: `--allow-older` on the command line, but never to update a stick.
+- **Changing the key:** a second key, the backup key, signs only a notice that names a new release key. The wizard then drops the old key for good. What to do is in [RELEASING.md](RELEASING.md).
 - Rhythm: security rebuild every 3 months if the stick is used online, docs every 6 to 12 months.
 
 ## 13. Test plan
