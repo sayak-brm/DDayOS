@@ -178,6 +178,8 @@ fn the_power_fails() {
         let l = lab("grub"); let p = l.plan(WANT); let i = &l.rel.items[0]; let root = folder::root(&l.stick).unwrap(); folder::begin_stage(&root, &|_| true).unwrap(); let mut b = data(3, 9 << 20)[..5 << 20].to_vec(); if !good { b[4_000_000..].fill(0) } fs::write(folder::staged(&root, &i.dest, &i.sha256), b).unwrap();
         let old = folder::staged(&root, "docs/zim/other.zim", &"a".repeat(64)); fs::write(&old, "left").unwrap(); l.go(&p, 0).0.unwrap(); l.finished("0.2.0"); assert!(!old.exists());
     }
+    // the last step was cut: everything is done, but only the first copy of the lists is whole
+    let l = lab("grub"); l.go(&l.plan(WANT), 0).0.unwrap(); let root = folder::root(&l.stick).unwrap(); folder::begin_stage(&root, &|_| true).unwrap(); Lists::read(&root).unwrap().save(&root).unwrap(); fs::write(l.stick.join("manifest.json"), "{").unwrap(); l.go(&l.plan(WANT_NEW), 0).0.unwrap(); l.finished("0.2.0");
     // the lists name the new file already, the old one is still there
     let l = lab("grub"); let p = l.plan(WANT); let root = folder::root(&l.stick).unwrap(); folder::begin_stage(&root, &|_| true).unwrap(); let mut s = Lists::read(&root).unwrap(); s.put_item(&l.rel.items[0]); s.save(&root).unwrap(); l.go(&p, 0).0.unwrap(); l.finished("0.2.0");
 }

@@ -201,7 +201,7 @@ pub fn run_on(job: &Job, plan: &UpdatePlan, folder: &Path, open: &dyn Fn() -> Re
     let one_by_one = if programs.kind == "keep" { found.free < r.pack.raw_size + MARGIN } else { programs.delete_first };
     let ids = now.changes.iter().filter(|c| c.kind != "remove").map(|c| c.id.clone()).collect();
     now.changes.retain(|c| ["add", "replace", "remove"].contains(&c.kind.as_str()));
-    if now.changes.is_empty() && !do_programs && !do_boot { if folder::begun(&root) { folder::end_stage(&root)?; } (j.tell)(Progress { phase: "done", done: 0, total: 0, what: String::new() }); return Ok(()) }
+    if now.changes.is_empty() && !do_programs && !do_boot { if folder::begun(&root) { let mut l = Lists::read(&root)?; if let Some(m) = l.manifest.as_object_mut() { m.shift_remove("update"); } l.save(&root)?; folder::end_stage(&root)?; } (j.tell)(Progress { phase: "done", done: 0, total: 0, what: String::new() }); return Ok(()) }
     let mut w = Run { j, lists: Lists::read(&root)?, root, ids, done: Cell::new(0), total: Cell::new(0) };
 
     // ---- on the PC only
