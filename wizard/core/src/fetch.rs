@@ -158,7 +158,7 @@ fn ours(p: &Path) -> Res<std::fs::File> {
 pub fn private(d: &Path) -> Res<()> {
     let e = |e: std::io::Error| format!("{}: {e}", d.display());
     if let Some(p) = d.parent() { std::fs::create_dir_all(p).map_err(e)?; }
-    let mut b = std::fs::DirBuilder::new();
+    #[cfg_attr(not(unix), allow(unused_mut))] let mut b = std::fs::DirBuilder::new();
     #[cfg(unix)] std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
     if let Err(x) = b.create(d) && x.kind() != std::io::ErrorKind::AlreadyExists { return Err(e(x)) }
     let m = std::fs::metadata(d).map_err(e)?; if !m.is_dir() { return Err(format!("{} is not a folder.", d.display())) }

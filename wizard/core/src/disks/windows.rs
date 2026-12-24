@@ -1,6 +1,6 @@
 use super::{Found, Stick};
 use crate::Res;
-use crate::target::{Target, Window, check};
+use crate::target::{First, Target, Window, check};
 use std::io;
 use std::ptr::{null, null_mut};
 use std::sync::Mutex;
@@ -105,12 +105,12 @@ pub fn open(s: &Stick) -> Res<Box<dyn Target>> {
         if disks.len() != 1 { return Err("A volume spans several drives. Nothing was written.".into()) }
         held.push(hold(&v)?);
     }
-    let raw = writable(s, held, 0)?;
-    let h = raw.disk.lock().unwrap();
-    let _ = control(&h, DELETE_LAYOUT, &[], 0); // a stick without partitions has nothing to delete
-    let _ = control(&h, UPDATE, &[], 0);
-    drop(h);
-    Ok(Box::new(raw))
+    // the partition table goes only when really something is written: before that a download may fail, and the old stick is still good
+    Ok(Box::new(First::new(writable(s, held, 0)?, |r: &Raw| {
+        let h = r.disk.lock().unwrap();
+        let _ = control(&h, DELETE_LAYOUT, &[], 0); // a stick without partitions has nothing to delete
+        let _ = control(&h, UPDATE, &[], 0);
+    })))
 }
 /// Lock and release one volume, so that no other program uses it while the handle lives.
 fn hold(volume: &str) -> Res<Handle> {
