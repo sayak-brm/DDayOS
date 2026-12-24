@@ -277,7 +277,7 @@ Private use is simple. Publishing the base pack, or giving sticks to others, add
 | Maps | Name OpenStreetMap (ODbL) and ESA WorldCover (CC BY 4.0) |
 | iFixit | [CC BY-NC-SA 3.0](https://www.ifixit.com/Info/Licensing): no commercial use |
 | DevDocs | Code is MPL-2.0. Each documentation set keeps its own licence. The man pages may not be handed out |
-| `zimgit`, CD3WD, military medicine, NHS sets | **Leave out of shared sticks.** Each holds something that may not be passed on. The zimgit disaster set even holds a commercial book copied from a download site |
+| `zimgit`, CD3WD, military medicine, NHS sets | **Leave out of shared sticks.** Each holds something that may not be passed on. The zimgit disaster set even holds a commercial book which, by its title, was copied from a download site |
 | Inkling 2 Mini, LFM2.5 | Hand over the use policy or licence with the model. LFM: not for companies above 10 million dollars of revenue |
 | Debian name | "Based on Debian" is fine. Not as our name, no logo, and say that we are not affiliated |
 

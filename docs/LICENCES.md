@@ -34,7 +34,7 @@ Three cases differ:
 | Military medicine (irp.fas.org) | yes | not in it | **no** | Two books hold parts with all rights reserved |
 | CD3WD | see below | not in it | **no** | Books of many publishers, no licence stated |
 | zimgit: water, medicine, food, knots | see below | not in it | **no** | Some documents say all rights reserved, others say nothing |
-| zimgit: disaster | **ask yourself**, see below | not in it | **no** | Holds a commercial book copied from a download site |
+| zimgit: disaster | **ask yourself**, see below | not in it | **no** | Holds a commercial book which, by its title, was copied from a download site |
 
 If you hand out a stick, take the **no** parts out first. `python tools/licence_bundle.py FOLDER --audience share` lists them.
 
@@ -123,7 +123,7 @@ openZIM, which makes these files, names the author as "Various" or "Zimgit" and 
 | Knots, 2024-08 | 11 | Verrill 1917 is a Project Gutenberg book, FM 5-125 a US government work. Gibson: "Copyright 1961, 1963 ... All rights reserved". Adamides and scout leaflets: no licence found |
 | Water, 2024-08 | 7 | EPA and USGS papers are US government works. Safe Water School may be "cited, copied, translated" with its source named. Michigan State University, Washington State, and two texts without a clear author: no permission found |
 
-**Our reading:** none of the five may be handed out. For your own stick you fetch a public file from Kiwix. Whether you may keep a copy of a commercial book from it depends on your country's law. **We advise taking the disaster set out of the presets:** the wizard should not point people to it, and most of its free parts are elsewhere on the stick.
+**Our reading:** none of the five may be handed out as a whole. For your own stick you fetch a public file from Kiwix. Whether you may keep a copy of a commercial book from it depends on your country's law. **We advise taking the disaster set out of the presets:** the wizard should not point people to it, and most of its free parts are elsewhere on the stick.
 
 ### CD3WD
 
