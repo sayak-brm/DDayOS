@@ -184,7 +184,7 @@ impl App {
         };
         let base = match &service { Some(s) => s.base.clone(), None => self.local_base()? };
         let state = self.engine.state();
-        let mut talk = Talk { app: self, out, base, thinker: service.is_none() && state.model.to_lowercase().contains("inkling"), slow: service.is_none() && state.tokens_per_second < 20.0, service, restarted: false };
+        let mut talk = Talk { app: self, out, base, thinker: service.is_none() && state.model.to_lowercase().contains("inkling"), slow: service.is_none() && state.tokens_per_second < 20.0, service, restarted: false, temperature: 0.3 };
         let mut past: Vec<(&str, String)> = v["messages"].as_array().ok_or("No messages.")?.iter().filter_map(|m| {
             let role = m["role"].as_str().filter(|r| ["user", "assistant"].contains(r))?;
             Some((role, m["content"].as_str().map(|t| if role == "user" { t.to_string() } else { clip(t, OLD_ANSWER) })?))
@@ -212,6 +212,7 @@ impl App {
         // The page asks for a repair when a new widget reports an error. That needs no history and no decision.
         if let Some(e) = v["fix"].as_str() {
             let title = widgets::title(v["widget"]["title"].as_str().unwrap_or(""));
+            talk.temperature = 0.7; // at the usual one, a small model writes the same mistake again
             list = vec![list.remove(0), list.pop().unwrap(), json!({"role": "assistant", "content": format!("WIDGET {title}")})];
             return self.make_widget(&mut talk, list, title, old, Some(&clip(e, 300)))
         }
@@ -311,7 +312,7 @@ impl App {
 }
 
 /// One exchange with a model, local or remote.
-struct Talk<'a> { app: &'a App, out: &'a mut std::net::TcpStream, base: String, service: Option<Service>, thinker: bool, slow: bool, restarted: bool }
+struct Talk<'a> { app: &'a App, out: &'a mut std::net::TcpStream, base: String, service: Option<Service>, thinker: bool, slow: bool, restarted: bool, temperature: f64 }
 
 impl Talk<'_> {
     /// Send an event to the page. False when the page went away.
@@ -322,7 +323,7 @@ impl Talk<'_> {
     fn ask(&mut self, list: &[Value], most: u32, each: &mut dyn FnMut(&mut Self, &str) -> bool) -> Result<bool, String> {
         loop {
             let mut body = json!({"model": self.service.as_ref().map_or("local", |s| s.model.as_str()), "messages": list});
-            if self.service.is_none() { body["max_tokens"] = json!(if self.thinker { most + 3000 } else { most }); body["temperature"] = json!(0.3); }
+            if self.service.is_none() { body["max_tokens"] = json!(if self.thinker { most + 3000 } else { most }); body["temperature"] = json!(self.temperature); }
             let (base, service) = (self.base.clone(), self.service.clone());
             let (mut any, mut whole) = (false, true);
             let r = llm::chat(&base, service.as_ref(), body, &mut |p| {

@@ -7,7 +7,12 @@ FIELDS = "input:visible:not([type=checkbox]):not([type=radio]):not([type=button]
 TEXT = "() => [document.body.innerText, ...[...document.querySelectorAll('input,textarea,select,output')].map(e => String(e.value ?? ''))].join('\\n')"
 def mount(g, code, title="Test"):
     g.evaluate("([c, t]) => { document.getElementById('empty')?.remove(); for (const w of [...live]) w.stop(); document.getElementById('log').replaceChildren(); globalThis.broken = []; widget(document.getElementById('log'), { title: t, code: c }, e => broken.push(e)); }", [code, title])
-    g.wait_for_timeout(700); return next((f for f in g.frames if f.parent_frame), None)
+    for _ in range(40):   # a busy PC may need seconds to open the frame
+        g.wait_for_timeout(200); f = next((f for f in reversed(g.frames) if f.parent_frame and not f.is_detached()), None)
+        try:
+            if f and f.evaluate("document.body && document.body.childElementCount > 1"): break
+        except Exception: pass
+    g.wait_for_timeout(300); return f
 def work(g, code, steps):
     """Returns '' when it works, otherwise what went wrong."""
     f = mount(g, code)
@@ -38,7 +43,7 @@ def work(g, code, steps):
             elif kind == "drawn":
                 ok = f.evaluate("""() => { const c = document.querySelector('canvas'); if (c && c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some(x => x)) return true;
                     if (document.querySelectorAll('svg rect, svg path, svg circle, svg line').length > 2 || document.querySelectorAll('progress,meter').length > 2) return true;
-                    const s = [...document.querySelectorAll('div,span,td,li')].filter(e => { const k = getComputedStyle(e), r = e.getBoundingClientRect(); return k.backgroundColor !== 'rgba(0, 0, 0, 0)' && r.width > 4 && r.height > 4; }); return new Set(s.map(e => Math.round(e.getBoundingClientRect().height) + 'x' + Math.round(e.getBoundingClientRect().width))).size > 2; }""")
+                    const s = [...document.querySelectorAll('div,span,td,li,i')].filter(e => { const k = getComputedStyle(e), r = e.getBoundingClientRect(); return k.backgroundColor !== 'rgba(0, 0, 0, 0)' && r.width > 4 && r.height > 4; }); return new Set(s.map(e => Math.round(e.getBoundingClientRect().height) + 'x' + Math.round(e.getBoundingClientRect().width))).size > 2; }""")
                 if not ok: return "no bars or lines drawn"
     except Exception as e: return "step failed: " + str(e).split("\n")[0][:120]
     err = g.evaluate("broken")

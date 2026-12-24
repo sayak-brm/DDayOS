@@ -1,4 +1,4 @@
 Write it now as one ```html block, nothing else: plain HTML with a short <script> at the end. No CSS, classes or libraries: it is styled already. Every action needs a visible button or field. Show a result at once and after every change.
 ---
-chart|graph|plot|bars|diagram: chart("id", {Mon: 12, Tue: 9}) already exists: it draws labelled bars into that element.
-timer|alarm|sound|beep|ring|rhythm|metronom|remind: beep() already exists: it plays a short sound.
+chart|graph|plot|bars|diagram: Draw the chart with chart("id", {Mon: 12, Tue: 9}). It exists already and fills that element with labelled bars.
+timer|alarm|sound|beep|ring|rhythm|metronom|remind: For a sound call beep(). It exists already.

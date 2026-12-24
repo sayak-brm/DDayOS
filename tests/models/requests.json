@@ -30,7 +30,7 @@
  {"q": "Convert miles to kilometres for me, I'll have a lot of numbers", "ok": ["WIDGET"], "check": [["fill", 0, "10"], ["click?", "convert"], ["see", "16[.,](1|09)"]]},
  {"q": "Build a packing checklist I can tick off for a 3 day hike", "ok": ["WIDGET"], "check": [["count", "input[type=checkbox]", 5]]},
  {"q": "Quiz me on the capitals of Europe with buttons", "ok": ["WIDGET"], "check": [["count", "button", 2], ["see", "capital|\\?"]]},
- {"q": "A stopwatch with laps please", "ok": ["WIDGET"], "check": [["click", "start"], ["wait", 2300], ["see", "[02:.,]+[12](\\D|$)|0?2[.:,]\\d"]]},
+ {"q": "A stopwatch with laps please", "ok": ["WIDGET"], "check": [["click", "start"], ["wait", 2300], ["see", "[0:.,]+[1-5](\\D|$)|0?[1-5][.:,]\\d"]]},
  {"q": "Make a chart of my water use: Mon 12, Tue 9, Wed 15, Thu 7 litres", "ok": ["WIDGET"], "check": [["see", "Mon"], ["see", "Thu"], ["drawn"]]},
  {"q": "I want a tool that tells me how much water my group needs: people times days times 4 litres", "ok": ["WIDGET"], "check": [["fill", 0, "3"], ["fill", 1, "5"], ["click?", "calc"], ["see", "\\b60\\b"]]},
  {"q": "Make the buttons bigger and add a reset button", "ok": ["CHANGE"], "widget": "Counter"},

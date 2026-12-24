@@ -237,6 +237,7 @@ For `CHANGE` the current code goes along. Later messages carry only the line `WI
 - **One process for all.** A browser without site isolation (Safari, old or very small ones) freezes together with an endless loop in a widget. Close the tab then; the chat text of that tab is lost.
 - **Chromium without `Connection-Allowlist`** is protected against WebRTC, prerender and early look-ups only by our script in the frame. We know no way around it, but a script is a weaker wall than the browser.
 - **Up to three typed letters** can go to a hostile widget before it is removed, in browsers that let a frame take the focus (Chromium 131, Firefox). This is never the case for a passphrase or key.
+- **Words.** A document can still mislead the model into a wrong answer, and that answer stays in the conversation. It cannot start anything.
 - **Copying.** What you mark and copy inside a widget can be something else than you see. Look before you paste it into a terminal.
 - **Faults in the browser itself**, and side channels of the processor.
 

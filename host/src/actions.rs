@@ -53,7 +53,8 @@ impl Reader {
             if !on(w, self.has) { continue }
             match rest.chars().next() { None if !over => return Step::Wait, Some(c) if c.is_alphanumeric() => continue, _ => {} }
             if !over && !rest.contains('\n') && rest.len() < 200 { return Step::Wait }
-            let arg: String = rest.lines().next().unwrap_or("").chars().filter(|c| !c.is_control()).take(120).collect();
+            // Small models like to repeat the explanation from the list after the dash.
+            let arg: String = rest.lines().next().unwrap_or("").trim_start_matches([' ', '-', ':']).split(" - ").next().unwrap_or("").chars().filter(|c| !c.is_control()).take(120).collect();
             return Step::Do(w, arg.trim_matches(|c: char| c.is_whitespace() || "`*:\"'-–<>[]".contains(c)).to_string())
         }
         self.answer = true;
@@ -98,6 +99,7 @@ mod tests {
     fn first_line_decides() {
         assert_eq!(read(ALL, &["WID", "GET Tip calc", "ulator\nmore"]), (String::new(), Some(("WIDGET", "Tip calculator".into()))));
         assert_eq!(read(ALL, &["**MAP** \"Delhi\""]), (String::new(), Some(("MAP", "Delhi".into()))));
+        assert_eq!(read(ALL, &["SEARCH miles-to-km - look up facts\n"]), (String::new(), Some(("SEARCH", "miles-to-km".into()))));
         assert_eq!(read(ALL, &["CARD"]), (String::new(), Some(("CARD", String::new()))));
         assert_eq!(read(ALL, &["S", "ure. ", "MAP Delhi\n"]), ("Sure. MAP Delhi\n".into(), None));
         assert_eq!(read(ALL, &["Boil it.\n", "WIDGET x\n"]), ("Boil it.\nWIDGET x\n".into(), None)); // only the first line counts

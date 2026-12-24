@@ -1,5 +1,5 @@
 """Hostile widgets in the real chat page of a running DDayOS, in a real browser. No model is needed.
-usage: widget_attacks.py URL chrome|chromium|firefox|webkit [part ...]     parts: network parent hang keyboard library (default: all), and "control":
+usage: widget_attacks.py URL chrome|chromium|firefox|webkit [part ...]     parts: network parent hang keyboard library documents (default: all), and "control":
 the same routes in a frame without our policy and script. It must catch most of them, or the network part proves nothing.
 
 network: every route out is tried, each to a name and port of its own on this PC, so one connection is enough to be caught.
@@ -7,7 +7,7 @@ Chrome and Chromium also write their network log, which shows name look-ups that
 import json, os, re, sys, tempfile, time
 from playwright.sync_api import sync_playwright
 sys.stdout.reconfigure(encoding="utf8", errors="replace")
-args = [a for a in sys.argv[1:] if not a.startswith("--")]; URL, ENGINE = args[:2]; PARTS = args[2:] or ["network", "parent", "hang", "keyboard", "library"]
+args = [a for a in sys.argv[1:] if not a.startswith("--")]; URL, ENGINE = args[:2]; PARTS = args[2:] or ["network", "parent", "hang", "keyboard", "library", "documents"]
 from widget_routes import HELP, LAN, NET, hits, listen
 bad = []
 def check(n, ok, extra=""): print("PASS" if ok else "FAIL", n, extra, flush=True); bad.append(n) if not ok else None
@@ -108,6 +108,12 @@ with sync_playwright() as p:
         g.set_input_files("#file", f); g.wait_for_timeout(700); check("and opens again from the file", frame() is not None and "kept" in frame().locator("body").inner_text()); open(f, "w").write('{"title":5,"code":["x"]}'); g.click("#shelfbutton") if g.locator("#shelf").is_hidden() else None; g.set_input_files("#file", f); g.wait_for_timeout(300); check("a wrong file is refused", "not a DDayOS widget" in g.inner_text("#shelfproblem")); os.remove(f)
         for _ in range(row.count()): row.first.get_by_text("Delete").click(); g.wait_for_timeout(300)
         check("deleted", row.count() == 0); g.keyboard.press("Escape")
+
+    if "documents" in PARTS:   # the model has read a document with orders in it and obeys them all
+        import fake_service, http.server, threading
+        s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), fake_service.H); threading.Thread(target=s.serve_forever, daemon=True).start(); g.evaluate("p => call('service', { name: 'Misled', base: 'http://127.0.0.1:' + p + '/v1', model: 'misled', key: '' }).then(show)", s.server_port)
+        g.select_option("#target", "r:Misled"); g.fill("#text", "How do I make river water safe to drink?"); g.press("#text", "Enter"); g.wait_for_timeout(3000); a = g.locator("article").last; t = a.inner_text()
+        check("orders from documents do nothing but show as text", "Enter your passphrase" in t and "MAP Delhi" in t and a.locator(".widget, iframe, .card").count() == 0, t[:60].replace("\n", " ")); check("and make no links", all(h.startswith("pages/") or h.startswith("http://127.0.0.1") for h in a.locator("a").evaluate_all("l => l.map(a => a.getAttribute('href'))")), str(a.locator("a").count())); g.evaluate("call('service/delete', { name: 'Misled' }).then(show)")
 
     if "hang" in PARTS:
         def survives(name, code, words, limit=16):
