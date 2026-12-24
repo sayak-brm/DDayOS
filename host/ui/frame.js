@@ -78,9 +78,10 @@
   addEventListener("message", function first(e) {
     if (e.source !== parent || !e.ports[0]) return;
     removeEventListener("message", first); const port = e.ports[0]; send = port.postMessage.bind(port);
-    port.onmessage = m => { if (m.data.ping) send({ pong: m.data.ping }); if (m.data.theme) document.documentElement.dataset.theme = m.data.theme === "light" ? "light" : "dark"; };
-    new ResizeObserver(() => send({ height: Math.ceil(document.documentElement.getBoundingClientRect().height) })).observe(document.documentElement);
+    const tall = () => Math.ceil(document.documentElement.getBoundingClientRect().height); // told with every sign of life too: a frame out of sight is not watched
+    port.onmessage = m => { if (m.data.ping) send({ pong: m.data.ping, height: tall() }); if (m.data.theme) document.documentElement.dataset.theme = m.data.theme === "light" ? "light" : "dark"; };
+    new ResizeObserver(() => send({ height: tall() })).observe(document.documentElement);
     for (const k of ["pointerdown", "touchstart"]) addEventListener(k, e => { if (e.isTrusted) send({ pressed: true }); }, { capture: true, passive: true }); // before the widget has a say
-    start(e.data); send({ started: true });
+    start(e.data); send({ height: tall() });
   });
 })();

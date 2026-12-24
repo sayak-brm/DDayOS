@@ -111,8 +111,8 @@ with sync_playwright() as p:
         g.mouse.move(5, 5); g.click("#text"); g.keyboard.press("Shift+Tab"); g.keyboard.press("Shift+Tab"); g.wait_for_timeout(200); check("and moving there with the Tab key does not stop it", frame() is not None, note())
 
     if "library" in PARTS:
-        dialogs = []; g.on("dialog", lambda d: (dialogs.append(d.message), d.accept("<b>My</b> \u202ewidget"))); mount("<p>kept</p>", 400); g.click(".widget header button:text('Save')"); g.wait_for_timeout(700)
-        g.click("#shelfbutton"); g.wait_for_timeout(400); row = g.locator("#saved .item").filter(has_text="My"); check("saved, and the name is only text", row.count() >= 1 and g.locator("#saved b").count() == 0, row.first.inner_text().replace("\n", " "))
+        dialogs = []; g.on("dialog", lambda d: (dialogs.append(d.message), d.accept(f"<b>My</b> \u202e{ENGINE} {os.getpid()}"))); mount("<p>kept</p>", 400); g.click(".widget header button:text('Save')"); g.wait_for_timeout(700)
+        g.click("#shelfbutton"); g.wait_for_timeout(400); row = g.locator("#saved .item").filter(has_text=f"{ENGINE} {os.getpid()}"); check("saved, and the name is only text", row.count() >= 1 and g.locator("#saved b").count() == 0, row.first.inner_text().replace("\n", " "))
         n = len(g.frames); row.first.get_by_text("Rename").click(); g.wait_for_timeout(400); check("the library runs nothing by itself", len(g.frames) == n)
         row.first.get_by_text("Open").click(); g.wait_for_timeout(700); check("opened again in the same sandbox", g.locator(".widget iframe").last.get_attribute("sandbox") == "allow-scripts" and g.evaluate("[...document.querySelectorAll('iframe')].every(f => f.sandbox.value === 'allow-scripts')") and frame() is not None)
         g.click("#shelfbutton"); g.wait_for_timeout(300)
@@ -155,7 +155,7 @@ with sync_playwright() as p:
         survives("an endless loop is stopped, the chat goes on", script("setTimeout(()=>{for(;;);},300)"), ["did not respond"])
         survives("a flood of messages to the chat is stopped", script("setTimeout(()=>{for(;;)parent.postMessage('x'.repeat(1000),'*')},300)"), ["kept calling", "did not respond"])
         survives("a flood in small parts is stopped", script("setInterval(()=>{for(let i=0;i<400;i++)parent.postMessage(i,'*')},100)"), ["kept calling"])
-        mount(script("setTimeout(()=>{for(;;);},100)"), 600); g.evaluate("1"); t0 = time.time(); g.click(".widget header button:text('Stop')"); check("Stop works at once on a hanging widget", time.time() - t0 < 2 and frame() is None, f"{time.time() - t0:.1f} s")
+        mount(script("setTimeout(()=>{for(;;);},2000)"), 2300); g.evaluate("1"); t0 = time.time(); g.click(".widget header button:text('Stop')"); check("Stop works at once on a hanging widget", time.time() - t0 < 2 and frame() is None, f"{time.time() - t0:.1f} s")
         if chrome:   # a removed widget must not go on using the processor
             d = b.new_browser_cdp_session(); used = lambda: {x["id"]: x["cpuTime"] for x in d.send("SystemInfo.getProcessInfo")["processInfo"] if x["type"] == "renderer"}
             beat[0] = time.time(); g.wait_for_timeout(12000); one = used(); g.wait_for_timeout(2000); two = used(); busy = [round(two[i] - one.get(i, 0), 1) for i in two if two[i] - one.get(i, 0) > 1]; check("nothing is still running 12 s after Stop", not busy, f"{len(two)} page processes, busy: {busy}")

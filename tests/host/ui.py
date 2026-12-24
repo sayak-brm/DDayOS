@@ -15,7 +15,7 @@ with sync_playwright() as p:
     check("answer is marked local", t.startswith("Local")); pg.screenshot(path=f"{out}/ui-docs.png")
     with b.contexts[0].expect_page() as np: a.locator(".sources a").first.click()
     np.value.wait_for_load_state(); check("source page opens", "/content/" in np.value.url or "/pages/" in np.value.url, np.value.title()); check("secret address not passed on", np.value.evaluate("document.referrer") == ""); np.value.close()
-    a = ask("Write a C program that prints hello. Code only."); check("code block shown", a.locator("pre").count() >= 1)
+    a = ask("Write a C program that prints hello."); check("code block shown", a.locator("pre").count() >= 1)
     a = ask("What did I ask you to write just now? One sentence."); check("remembers the chat", "hello" in a.inner_text().lower() or "program" in a.inner_text().lower())
     a = ask("Show me Jaipur on the map"); k = a.locator(".card a"); check("a place on the map", "India" in a.inner_text() and "map.html?at=26.9" in (k.get_attribute("href") or ""), a.inner_text()[:80].replace("\n", " "))
     with b.contexts[0].expect_page() as np: k.click()
