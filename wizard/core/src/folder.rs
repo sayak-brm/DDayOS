@@ -70,8 +70,10 @@ pub fn remove(root: &Path, name: &str) -> Res<()> {
 }
 pub fn busy(name: &str, e: &std::io::Error) -> String { format!("{name} could not be replaced ({e}). If DDayOS is running from this stick, close it, then start the update again: it goes on from here.") }
 /// What a rename did is on the stick, not only in memory.
-pub fn settle(dir: &Path) { #[cfg(unix)] let _ = File::open(dir).and_then(|d| d.sync_all()); #[cfg(not(unix))] let _ = dir; }
+pub fn settle(dir: &Path) { #[cfg(unix)] let _ = File::open(dir).and_then(|d| sync(&d)); #[cfg(not(unix))] let _ = dir; }
 
+/// Everything written to this file is really on the stick. Left out in unit tests, which would take many minutes on a slow disk.
+pub fn sync(f: &File) -> std::io::Result<()> { if cfg!(test) { Ok(()) } else { f.sync_all() } }
 /// Checksum of a file as the stick gives it now, not as the system remembers it.
 pub fn sha_cold(p: &Path, stop: &AtomicBool, seen: &mut dyn FnMut(u64)) -> Res<String> {
     let odd = text::<std::io::Error>("Reading from the stick failed");
@@ -164,7 +166,7 @@ impl Lists {
         let mut lines: Vec<&(String, String)> = self.sums.values().collect(); lines.sort();
         let s: String = lines.iter().map(|(n, h)| format!("{h}  {n}\n")).collect();
         let d = root.join(STAGE);
-        let put = |to: &Path, b: &[u8]| -> std::io::Result<()> { let new = d.join("list.new"); let mut f = File::create(&new)?; f.write_all(b)?; f.sync_all()?; drop(f); fs::rename(&new, to)?; settle(&d); settle(root); Ok(()) };
+        let put = |to: &Path, b: &[u8]| -> std::io::Result<()> { let new = d.join("list.new"); let mut f = File::create(&new)?; f.write_all(b)?; sync(&f)?; drop(f); fs::rename(&new, to)?; settle(&d); settle(root); Ok(()) };
         let e = text("The lists on the stick could not be written");
         put(&d.join(NEWEST), json!({"sums": s, "manifest": self.manifest}).to_string().as_bytes()).map_err(&e)?;
         put(&root.join("manifest.json"), &m).map_err(&e)?; put(&root.join("SHA256SUMS"), s.as_bytes()).map_err(&e)

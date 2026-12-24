@@ -33,7 +33,7 @@ impl Target for FileTarget {
     fn size(&self) -> u64 { self.size }
     fn read(&self, at: u64, buf: &mut [u8]) -> io::Result<()> { check(at, buf.len(), self.size)?; let mut f = self.file.lock().unwrap(); f.seek(SeekFrom::Start(at))?; f.read_exact(buf) }
     fn write(&self, at: u64, data: &[u8]) -> io::Result<()> { check(at, data.len(), self.size)?; let mut f = self.file.lock().unwrap(); f.seek(SeekFrom::Start(at))?; f.write_all(data) }
-    fn flush(&self) -> io::Result<()> { self.file.lock().unwrap().sync_data() }
+    fn flush(&self) -> io::Result<()> { crate::folder::sync(&self.file.lock().unwrap()) }
     fn finish(&self) -> io::Result<()> { self.file.lock().unwrap().sync_all() }
 }
 

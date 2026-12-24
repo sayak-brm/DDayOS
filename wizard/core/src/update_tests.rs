@@ -154,7 +154,8 @@ fn a_whole_update() {
 }
 #[test]
 fn stopping_anywhere_and_going_on() {
-    let want = { let l = lab("limine"); l.go(&l.plan(WANT), 0).0.unwrap(); l.tree() };
+    let files = |l: &Lab| { let mut t = l.tree(); for n in ["manifest.json", "SHA256SUMS"] { t.remove(n).unwrap(); } t }; // these hold the address of the test server
+    let want = { let l = lab("limine"); l.go(&l.plan(WANT), 0).0.unwrap(); files(&l) };
     let (mut k, mut boots) = (1, 0);
     loop {
         let l = lab("limine"); let p = l.plan(WANT); let (r, seen) = l.go(&p, k); l.untouched();
@@ -163,7 +164,7 @@ fn stopping_anywhere_and_going_on() {
         let c = l.check(); assert_eq!((c.missing, c.damaged), (vec![], vec![]), "{k}"); if notes(&seen).iter().any(|n| n.contains("not finished")) { boots += 1; assert!(l.boot_state().starts_with("damaged: ") && c.boot.starts_with("damaged: ")); let mut b = vec![0; 4096]; l.part().read(0, &mut b).unwrap(); assert!(b == [0; 4096]); }
         // once with the same plan, once with a new one from what the stick remembers
         let p = if k % 2 == 0 || begun(&l.stick).is_empty() { p } else { plan(&look(&l.stick).unwrap(), &l.rel, &begun(&l.stick)).unwrap() };
-        l.go(&p, 0).0.unwrap_or_else(|e| panic!("{k}: {e}")); l.finished("0.2.0"); assert!(l.tree() == want, "{k}"); k += 1;
+        l.go(&p, 0).0.unwrap_or_else(|e| panic!("{k}: {e}")); l.finished("0.2.0"); assert!(files(&l) == want, "{k}"); k += 1;
     }
     assert!(k > 12 && boots > 0, "{k} {boots}");
 }
@@ -239,7 +240,10 @@ fn an_old_plan_may_not_do_more() {
     let mut q = p.clone(); q.changes.iter_mut().find(|c| c.id == "model").unwrap().to = "3".into(); assert!(l.go(&q, 0).0.is_err()); assert!(l.go(&UpdatePlan { problem: "No.".into(), ..p.clone() }, 0).0.is_err()); assert!(l.tree() == before);
 }
 #[test]
-fn an_optional_document_may_be_refused() { let mut l = lab("grub"); l.rel.items[4].optional = true; l.files.lock().unwrap().insert("far-1".into(), Answer::Gone); let (r, seen) = l.go(&l.plan(WANT), 0); r.unwrap(); assert!(notes(&seen)[0].contains("left out")); l.finished("0.2.0"); }
+fn an_optional_document_may_be_refused() {
+    let mut l = lab("grub"); for i in [3, 4] { l.rel.items[i].optional = true; } for n in ["far-1", "two-1"] { l.files.lock().unwrap().insert(n.into(), Answer::Gone); }
+    let (r, seen) = l.go(&l.plan(&["wiki_2026-06", "model", "one", "two", "far"]), 0); r.unwrap(); assert_eq!(notes(&seen).iter().filter(|n| n.contains("left out")).count(), 2); l.finished("0.2.0"); assert!(!String::from_utf8(l.read("START-HERE.html").unwrap()).unwrap().contains("two.pdf"));
+}
 
 // ---- the boot partition
 /// Fails, or lies, from the n-th write on.

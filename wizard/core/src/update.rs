@@ -222,10 +222,17 @@ pub fn run_on(job: &Job, plan: &UpdatePlan, folder: &Path, open: &dyn Fn() -> Re
     };
     if w.stopped() { return Err(STOPPED.into()) }
 
+    // some publishers refuse programs now and then: this is found out before anything links to the document
+    let mut refused = vec![];
+    for c in &now.changes { if c.kind != "remove" && let Some(i) = r.items.iter().find(|i| i.id == c.id && i.optional) && j.net.refused(&i.url, j.stop) {
+        w.halt()?; w.note(&format!("“{}” could not be had from its publisher now. It was left out.", i.title)); refused.push((c.id.clone(), c.kind == "add")); } }
+    now.changes.retain(|c| !refused.iter().any(|r| r.0 == c.id));
+    if w.stopped() { return Err(STOPPED.into()) }
+
     // ---- the partition with the files
     let mut texts: Vec<(String, Cow<[u8]>)> = vec![];
     if do_programs {
-        let ids: Vec<&str> = plan.changes.iter().filter(|c| c.kind != "remove").map(|c| c.id.as_str()).collect();
+        let ids: Vec<&str> = plan.changes.iter().filter(|c| c.kind != "remove" && !refused.iter().any(|r| r.1 && r.0 == c.id)).map(|c| c.id.as_str()).collect();
         let out: Vec<&str> = r.items.iter().filter(|i| linked(i) && !ids.contains(&i.id.as_str())).filter_map(|i| i.dest.rsplit('/').next()).collect();
         for (n, at, size) in &list {
             if !folder::good_name(n) || folder::fold(n).ends_with(".zim") { return Err(format!("The base pack has an odd file: {n}. Nothing was changed.")) }
@@ -342,7 +349,7 @@ impl Run<'_> {
             let place_of = |k: usize| folder::staged(&self.root, &texts[k].0, &sums[k]);
             for k in part { self.halt()?; if one_by_one { folder::remove(&self.root, &texts[*k].0)?; }
                 let (p, b) = (place_of(*k), &texts[*k].1);
-                if !(fs::metadata(&p).is_ok_and(|m| m.len() == b.len() as u64) && sha_file(&p, self.j.stop)? == sums[*k]) { File::create(&p).and_then(|mut f| { f.write_all(b)?; f.sync_all() }).map_err(text("Writing to the stick failed"))?; }
+                if !(fs::metadata(&p).is_ok_and(|m| m.len() == b.len() as u64) && sha_file(&p, self.j.stop)? == sums[*k]) { File::create(&p).and_then(|mut f| { f.write_all(b)?; folder::sync(&f) }).map_err(text("Writing to the stick failed"))?; }
                 self.step(b.len() as u64, WHAT); }
             for k in part { if folder::sha_cold(&place_of(*k), self.j.stop, &mut |_| {})? != sums[*k] { let _ = fs::remove_file(place_of(*k)); return Err(BAD.into()) } }
             // All are there and right. Now they change places quickly, without stopping in between: old and new programs are not to be mixed for long.
@@ -366,11 +373,10 @@ impl Run<'_> {
             Do::Keep => {}
             Do::Write => {
                 let staged = folder::staged(&self.root, &i.dest, &i.sha256);
-                if delete_first || i.optional {
+                if delete_first {
                     // is the new one really to be had? Only then is the old one deleted
                     if fs::metadata(&staged).map_or(0, |m| m.len()) < i.size && let Err(e) = self.j.net.range(&i.url, 0, 1, None, self.j.stop) {
                         if self.stopped() { return Err(STOPPED.into()) }
-                        if i.optional { self.note(&format!("“{}” could not be had from its publisher now. It was left out.", i.title)); self.step(i.size, &i.title); return Ok(()) }
                         return Err(format!("{e} The old “{}” was not deleted.", i.title))
                     }
                 }
@@ -406,7 +412,7 @@ impl Run<'_> {
                     for b in pmtiles::many(&reads, |a, n| self.j.net.piece(&mirrors, a, n, self.j.stop))? { h.update(&b); f.write_all(&b).map_err(&bad)?; at += b.len() as u64; self.step(b.len() as u64, &i.title); }
                 }
             }
-            f.sync_all().map_err(&bad)?; drop(f);
+            folder::sync(&f).map_err(&bad)?; drop(f);
             if hex(&h.finalize()) != i.sha256 {
                 fs::remove_file(p).map_err(&bad)?;
                 if had > 0 { continue } // the part from the last time may have been cut short by a pulled stick: once more from the start

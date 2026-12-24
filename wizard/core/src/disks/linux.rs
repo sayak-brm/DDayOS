@@ -77,7 +77,11 @@ pub fn open(s: &Stick) -> Res<Box<dyn Target>> {
     Ok(Box::new(Raw { file, size: s.size }))
 }
 /// The whole drive, only for reading. Nothing is unmounted.
-pub fn peek(s: &Stick) -> Res<Box<dyn Target>> { Ok(Box::new(Raw { file: File::open(&s.id).map_err(|e| format!("The stick could not be opened: {e}"))?, size: s.size })) }
+pub fn peek(s: &Stick) -> Res<Box<dyn Target>> {
+    let file = File::open(&s.id).map_err(|e| format!("The stick could not be opened: {e}"))?;
+    unsafe { libc::ioctl(file.as_raw_fd(), BLKFLSBUF as _, 0) }; // the drive and its partitions are remembered apart: forget what was read before an update
+    Ok(Box::new(Raw { file, size: s.size }))
+}
 /// One partition through its own device: the kernel keeps everything else out of reach, and the other partitions stay mounted.
 pub fn open_part(s: &Stick, start: u64, len: u64) -> Res<Box<dyn Target>> {
     let disk = s.id.strip_prefix("/dev/").filter(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric())).ok_or("Odd drive name.")?;
