@@ -88,7 +88,7 @@ Use Windows PowerShell.
 
    One document, FEMA's disaster guide, may refuse to download. The script then tells you how to save it with a browser, and goes on without it.
 
-   `test` boots the image in a virtual machine and must end without a FAIL line.
+   `test` looks into the image, boots it in a virtual machine and must end without a FAIL line. `python build.py check` does only the first part, in a few minutes.
 2. Plug in the stick and note its **number** and **serial number**:
    ```powershell
    Get-Disk | Where-Object BusType -eq USB | Format-Table Number, FriendlyName, SerialNumber, Size

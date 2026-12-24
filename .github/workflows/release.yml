@@ -31,6 +31,7 @@ jobs:
       - run: python3 build.py live
       - run: python3 build.py folder --preset none
       - run: python3 build.py image --stick lite --preset none --menu limine --name release
+      - run: python3 build.py check --name release
       - run: sudo apt-get install -y zstd && sudo chown -R "$USER" work && python3 tools/make_release.py work/image/release.img work/folder out "${GITHUB_REF_NAME#v}" work/live/esp/live/filesystem.packages
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: base, path: out/*, compression-level: 0, if-no-files-found: error }

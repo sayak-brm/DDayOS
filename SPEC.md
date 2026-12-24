@@ -320,7 +320,7 @@ The build never touches a real drive. Writing a stick is a **separate command** 
 |---|---|
 | Budget | Fits a 28.64 GiB image file with at least 2 GiB free |
 | Plugged in | Windows 11, macOS on Apple silicon, Ubuntu, each on an account without admin rights: plain docs, ZIM search, chat, one sandboxed program. No network. Windows must not offer to format partition 3 |
-| Boot | Virtual machine with Secure Boot, then at least 3 real PCs that between them cover 8 GB, 16 GB, NVIDIA, and a 2024 or newer model |
+| Boot | `build.py check`: day of Debian, normal package sources, both menus, both start files with their signatures. Virtual machine with Secure Boot, then at least 3 real PCs that between them cover 8 GB, 16 GB, NVIDIA, and a 2024 or newer model |
 | Models | 30 fixed C11 tasks plus 20 questions from the docs. Record pass rate, tokens per second and peak memory for each tier |
 | Memory | 30 minutes of chat plus docs on 8 GB and 16 GB without running out |
 | GPU | AMD, Intel, NVIDIA. A forced driver crash must fall back to CPU |

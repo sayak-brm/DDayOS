@@ -20,6 +20,9 @@ normal)
   ok "boot part is read-only" 'findmnt -no OPTIONS /run/live/medium | grep -q "^ro"'
   ok "secret address hidden from other users" '! ps -eo args | grep -v grep | grep -qE "127.0.0.1:8789/[0-9a-f]{32}/"'
   ok "sandbox has the second wall" 'runuser -u dday -- bwrap --unshare-all --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib64 /lib64 /usr/bin/true'
+  ok "the day of Debian is known: $(sed 's/.*=//' /usr/share/ddayos/debian-snapshot)" 'grep -qE "^debian-snapshot=[0-9]{8}T[0-9]{6}Z$" /usr/share/ddayos/debian-snapshot && cmp -s /usr/share/ddayos/debian-snapshot /run/live/medium/live/debian-snapshot'
+  ok "apt uses the normal Debian addresses" '[ "$(grep -hc "^deb http://\(deb\|security\).debian.org/" /etc/apt/sources.list)" = 3 ] && ! grep -rqiE "snapshot|Check-Valid-Until" /etc/apt'
+  ok "memory test and second start file on the stick" 'cd /run/live/medium && [ -s live/memtest.efi ] && [ -s live/memtest.bin ] && [ -s EFI/old-pc/bootx64.efi ] && cmp -s EFI/boot/grubx64.efi EFI/old-pc/grubx64.efi'
   ok "short passphrase refused" '! echo short | ddayos-saved --stdin'; echo "tulip-anchor-velvet-canyon" | ddayos-saved --stdin; ok "saved area made" '[ $? = 0 ]'
   ok "will not overwrite it" '! echo "tulip-anchor-velvet-canyon" | ddayos-saved --stdin';;
 tools) for i in $(seq 90); do [ -e /media/ddayos/manifest.json ] && break; sleep 2; done; Z=/media/ddayos/docs/zim; W=$(mktemp -d); chmod 777 $W; cd $W
