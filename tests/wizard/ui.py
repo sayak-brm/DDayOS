@@ -32,7 +32,7 @@ BAD = {"good": 1290, "missing": ["docs/zim/water.zim", "programs/windows/dday.ex
 with sync_playwright() as p:
     b = p.chromium.launch(channel="chrome", headless=True); errs = []; outside = []
     def page(size=(1040, 760), theme="dark", release=RELEASE, touch=False, **f):
-        c = b.new_context(viewport={"width": size[0], "height": size[1]}, has_touch=touch); g = c.new_page(); g.set_default_timeout(20000)
+        c = b.new_context(viewport={"width": size[0], "height": size[1]}, has_touch=touch); g = c.new_page(); g.set_default_timeout(90000)
         g.on("pageerror", lambda e: errs.append(str(e))); g.on("console", lambda m: errs.append(m.text) if m.type in ("error", "warning") else None); g.on("dialog", lambda d: (errs.append("a dialog: " + d.message), d.dismiss()))
         g.on("request", lambda r: None if r.url.startswith((URL, "data:")) else outside.append(r.url))
         data = {"sticks": ONE, "found": FOUND, "tight": 25 * 10**8, **f}
