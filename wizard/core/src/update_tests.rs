@@ -573,3 +573,12 @@ fn a_download_that_is_taken_back_leaves_nothing() {
     let root = folder::root(&l.stick).unwrap(); folder::begin_stage(&root, &|_| true).unwrap(); fs::write(folder::staged(&root, "docs/zim/big.zim", &"a".repeat(64)), b"left").unwrap(); assert!(begun(&l.stick).is_empty() && look(&l.stick).unwrap().unfinished); l.go_with(&l.plan(WANT_NEW), 0, &no_boot).0.unwrap(); l.finished("0.2.0");
     folder::begin_stage(&root, &|_| true).unwrap(); Lists::read(&root).unwrap().save(&root).unwrap(); assert!(begun(&l.stick).is_empty() && look(&l.stick).unwrap().unfinished); l.go_with(&l.plan(WANT_NEW), 0, &no_boot).0.unwrap(); l.finished("0.2.0");
 }
+/// A part on the stick that is longer than the document. On Windows this blocked every further try.
+#[test]
+fn a_part_that_is_too_long_is_begun_anew() {
+    let l = lab("grub"); let root = folder::root(&l.stick).unwrap(); folder::begin_stage(&root, &|_| true).unwrap(); let i = &l.rel.items[0]; fs::write(folder::staged(&root, &i.dest, &i.sha256), vec![0; i.size as usize + 1]).unwrap();
+    l.go(&l.plan(WANT), 0).0.unwrap(); l.finished("0.2.0");
+}
+/// `folder::sync` does nothing in tests, so here is once what it relies on: a file opened only for adding can be flushed, on Windows too.
+#[test]
+fn a_file_opened_for_adding_can_be_flushed() { let p = std::env::temp_dir().join(format!("ddwiz-{}", hex(&crate::random::<4>()))); let mut f = File::options().read(true).append(true).create(true).open(&p).unwrap(); f.write_all(b"abc").unwrap(); let r = f.sync_all(); drop(f); let _ = fs::remove_file(&p); r.unwrap(); }

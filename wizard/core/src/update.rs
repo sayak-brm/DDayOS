@@ -568,7 +568,7 @@ impl Run<'_> {
             self.done.set(base); self.halt()?;
             if fs::symlink_metadata(p).is_ok_and(|m| !m.is_file()) { fs::remove_file(p).map_err(&bad)?; } // a link: never write through it
             let mut f = File::options().read(true).append(true).create(true).open(p).map_err(&bad)?;
-            let had = f.metadata().map_err(&bad)?.len(); let had = if had > i.size { f.set_len(0).map_err(&bad)?; 0 } else { had };
+            let had = f.metadata().map_err(&bad)?.len(); if had > i.size { drop(f); self.throw(p)?; continue } // Windows does not let a file that is only added to be shortened
             let mut h = Sha256::new(); let mut b = vec![0u8; 1 << 20]; let mut at = 0;
             while at < had { self.halt()?; let n = f.read(&mut b).map_err(text("Reading from the stick failed"))?; if n == 0 { break } h.update(&b[..n]); at += n as u64; self.step(n as u64, &i.title); }
             if at < i.size {

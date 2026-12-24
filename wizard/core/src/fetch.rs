@@ -127,7 +127,7 @@ impl Net {
         std::fs::create_dir_all(cache).map_err(|e| e.to_string())?;
         let mut f = ours(&half)?;
         let mut at = f.metadata().map_err(|e| e.to_string())?.len();
-        if at > p.size { f.set_len(0).map_err(|e| e.to_string())?; at = 0; }
+        if at > p.size { drop(f); std::fs::remove_file(&half).map_err(|e| format!("{}: {e}", half.display()))?; f = ours(&half)?; at = 0; } // made anew: Windows does not let a file that is only added to be shortened
         more(at);
         while at < p.size {
             let b = self.range(&format!("{}/{}", u.trim_end_matches('/'), p.name), at, PIECE.min(p.size - at), None, stop)?;
@@ -248,6 +248,12 @@ mod tests {
         // a part begun earlier goes on
         std::fs::write(d.join(&good[..16]).with_extension("half"), data(0, 1999)).unwrap();
         assert!(Net::new().part(&base, &p(good), &d, &no, &mut |_| {}).is_ok()); let _ = std::fs::remove_dir_all(d);
+    }
+    /// After a power cut, or when two windows loaded it at once. On Windows this blocked every further try.
+    #[test]
+    fn a_part_that_is_too_long_is_begun_anew() {
+        let d = std::env::temp_dir().join(format!("ddwiz-{}", crate::hex(&crate::random::<4>()))); std::fs::create_dir(&d).unwrap(); let (u, _) = server(|_, a, z| part(a, z, "1")); let base = Base::Url(u.trim_end_matches("/f").into()); let sha = crate::hex(&Sha256::digest(data(0, 4999)));
+        std::fs::write(d.join(&sha[..16]).with_extension("half"), vec![0; 6000]).unwrap(); let p = Net::new().part(&base, &crate::release::Part { name: "f".into(), size: 5000, sha256: sha }, &d, &AtomicBool::new(false), &mut |_| {}).unwrap(); assert_eq!(std::fs::read(p).unwrap(), data(0, 4999)); let _ = std::fs::remove_dir_all(d);
     }
     /// Another user of the PC made the cache folder first and put links in it.
     #[cfg(unix)]
