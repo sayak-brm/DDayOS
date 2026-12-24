@@ -21,7 +21,7 @@ jobs:
   base:
     needs: key
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 340   # with 6 GB of source code to fetch
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
@@ -32,7 +32,14 @@ jobs:
       - run: python3 build.py folder --preset none
       - run: python3 build.py image --stick lite --preset none --menu limine --name release
       - run: python3 build.py check --name release
-      - run: sudo apt-get install -y zstd && sudo chown -R "$USER" work && python3 tools/make_release.py work/image/release.img work/folder out "${GITHUB_REF_NAME#v}" work/live/esp/live/filesystem.packages
+      - run: sudo apt-get install -y zstd && sudo chown -R "$USER" work && python3 tools/make_release.py work/image/release.img work/folder out "${GITHUB_REF_NAME#v}" work/live "$SOURCES_IN"
+        env: { SOURCES_IN: "Copies of all these source files are in ddayos-sources.tar.00, .01 and so on of the same release. To join them: cat ddayos-sources.tar.* > ddayos-sources.tar" }
+      - name: Source code of the free programs, beside the programs (docs/LICENCES.md says why). About 6 GB
+        run: |
+          set -o pipefail; rm -rf work/image
+          python3 tools/licence_bundle.py work/folder --live work/live --fetch-sources work/sources --download > sources.log || { tail -20 sources.log; exit 1; }
+          tail -3 sources.log
+          tar -C work -cf - sources | split -b 1900M -d - out/ddayos-sources.tar.; ls -l out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: base, path: out/*, compression-level: 0, if-no-files-found: error }
   draft:

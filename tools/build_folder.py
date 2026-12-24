@@ -3,7 +3,7 @@ usage: build_folder.py CACHE_DIR OUT_DIR [--download] [--host HOST_DIR] [--prese
 Every input is checked against its sha256 before use. Any mismatch stops the build."""
 import hashlib, io, json, os, re, shutil, sys, tarfile, time, urllib.error, urllib.request, zipfile
 from concurrent.futures import ThreadPoolExecutor
-import make_guides
+import licence_bundle, make_guides
 REPO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 KEEP = {  # program files taken from each archive; everything else in it is left out
     "kiwix": lambda n: n in ("kiwix-serve", "kiwix-serve.exe") or n.endswith(".dll"),
@@ -133,6 +133,7 @@ def main():
     print("maps:", ", ".join(x["title"] for x in maps) or "none (run: python build.py maps)")
     json.dump({"built_from": "manifest.lock", "items": [{k: i[k] for k in ("id", "version", "dest", "url", "size", "sha256", "sha256_source", "licence")} for i, _ in got], "maps": maps, "built_here": own},
               open(os.path.join(out, "manifest.json"), "w", encoding="utf8", newline="\n"), indent=1)
+    done = licence_bundle.bundle(out); print(f"licences: {len(done[0])} parts in licenses/index.html" + "".join("\n  NOTE: " + n for n in done[3]))
     with open(os.path.join(out, "SHA256SUMS"), "w", encoding="utf8", newline="\n") as f:  # lets the stick copy be checked
         known = {i["dest"]: i["sha256"] for i, _ in got if i["kind"] not in KEEP and i["kind"] != "parts"}; known.update({"docs/maps/" + x["file"]: x["sha256"] for x in maps})
         for r, _, fs in os.walk(out):

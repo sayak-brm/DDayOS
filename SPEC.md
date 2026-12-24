@@ -246,16 +246,16 @@ Installed in the booted system. Portable copies for a plugged-in stick are marke
 
 | Job | Tool | Licence |
 |---|---|---|
-| Lost partitions and files | TestDisk/PhotoRec **P** | GPL-2.0+ [U] |
+| Lost partitions and files | TestDisk/PhotoRec **P** | GPL-2.0 only |
 | Copy a failing disk | GNU ddrescue | GPL-2.0+ |
 | Disk health | smartmontools | GPL-2.0+ |
 | Clone partitions | partclone, Clonezilla | GPL-2.0+ |
 | Edit partitions | GParted | GPL-2.0+ |
-| Windows, exFAT and encrypted disks | ntfs-3g, exfatprogs, cryptsetup | GPL-2.0+ (exfatprogs [U]) |
+| Windows, exFAT and encrypted disks | ntfs-3g, exfatprogs, cryptsetup | GPL-2.0+ |
 | Forensic look | Sleuth Kit | Mixed open licences |
 | Backup and sync | restic, rsync | BSD-2-Clause, GPL-3.0+ |
 | Repair data for archives | par2 | GPL-2.0+ |
-| Pack, encrypt, decode | 7-Zip **P**, age **P**, CyberChef **P** | LGPL and others [U], BSD-3-Clause, Apache-2.0 |
+| Pack, encrypt, decode | 7-Zip **P**, age **P**, CyberChef **P** | LGPL-2.1+ (Debian's version, without RAR), BSD-3-Clause, Apache-2.0 |
 | Memory test | Memtest86+ | GPL-2.0 |
 
 Licences come from Debian's copyright files where not marked.
@@ -267,19 +267,23 @@ Licences come from Debian's copyright files where not marked.
 
 ## 10. Licences if sticks are shared
 
-Private use is simple. Giving sticks or images to others adds duties:
+The evidence, with addresses, quotes and a table "may I use it, publish it, hand it out": [docs/LICENCES.md](docs/LICENCES.md). Not legal advice.
+
+Private use is simple. Publishing the base pack, or giving sticks to others, adds duties:
 
 | Part | Duty |
 |---|---|
-| GPL programs (kernel, kiwix, recovery tools) | Provide licence text and matching source. Keep the exact Debian source packages for each release |
-| Firmware from Debian `non-free-firmware` | Keep each package's licence file |
-| Wikipedia, Stack Exchange | Attribution and share-alike. Exact Stack Exchange version by date [U] |
+| GPL programs (kernel, GRUB, kiwix, recovery tools) | Licence text, and the exact source beside the download for as long as it is offered. A link to snapshot.debian.org is not enough by itself for programs under GPL 2 only: publish a copy of the sources (about 6.3 GB) |
+| Firmware from Debian `non-free-firmware` | Keep each package's licence file. Five packages for old hardware may not be passed on and are left out of the image |
+| Wikipedia, Stack Exchange | Attribution and share-alike. Stack Exchange by date: CC BY-SA 2.5 before 8 Apr 2011, 3.0 before 2 May 2018, then 4.0 |
+| Maps | Name OpenStreetMap (ODbL) and ESA WorldCover (CC BY 4.0) |
 | iFixit | [CC BY-NC-SA 3.0](https://www.ifixit.com/Info/Licensing): no commercial use |
-| DevDocs | Code is MPL-2.0. Each documentation set keeps its own licence |
-| `zimgit`, CD3WD, military medicine, NHS sets | [U]. **Leave out of shared sticks until checked** |
-| Debian name | Do not call it Debian or use its logo as ours. Check the trademark policy [U] |
+| DevDocs | Code is MPL-2.0. Each documentation set keeps its own licence. The man pages may not be handed out |
+| `zimgit`, CD3WD, military medicine, NHS sets | **Leave out of shared sticks.** Each holds something that may not be passed on. The zimgit disaster set even holds a commercial book which, by its title, was copied from a download site |
+| Inkling 2 Mini, LFM2.5 | Hand over the use policy or licence with the model. LFM: not for companies above 10 million dollars of revenue |
+| Debian name | "Based on Debian" is fine. Not as our name, no logo, and say that we are not affiliated |
 
-`licenses/` and `manifest.json` list every item with source, version and licence from the first build.
+`tools/licence_bundle.py` writes `licenses/index.html`, `index.json` and `SOURCES.md` in every build. It stops a release or a shared stick when a part may not go there, or lacks its licence text. What it knows is in `tools/licences.json`; a new part needs a rule there.
 
 ## 11. Speed and flash wear
 
@@ -342,7 +346,7 @@ Built into the wizard (`ddayos-stick update` and `check`).
 | 2 | *Built and tested on Windows.* Host program: one interface, model choice by RAM and GPU, docs search in chat, remote services, key vault | Keys and GPU tests pass |
 | 3 | *Built and tested on Windows; no Mac.* Sandbox: C11 programs written, compiled and run | Sandbox tests pass on all three systems |
 | 4 | *Image file built and booted in a VM.* Bootable stick: layout, Secure Boot, saved data | Boot and power loss tests pass |
-| 5 | *Recovery tools tested; update command built and tested on image files, not on a real stick.* Recovery tools, update command, licence bundle | Recovery and update tests pass |
+| 5 | *Recovery tools tested; update command built and tested on image files, not on a real stick. Licence bundle built.* Recovery tools, update command, licence bundle | Recovery and update tests pass |
 
 Milestone 0 can run alongside 1. Each milestone is usable without the next.
 

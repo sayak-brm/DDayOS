@@ -39,6 +39,8 @@ mkdir -p config/hooks/normal; cat > config/hooks/normal/9000-ddayos.hook.chroot 
 #!/bin/sh
 set -e
 rm -f /etc/dpkg/dpkg.cfg.d/ddayos-build
+# firmware for old or rare hardware that we may not pass on: docs/LICENCES.md, "Firmware"
+for p in firmware-zd1211 dahdi-firmware-nonfree bluez-firmware firmware-ipw2x00 firmware-ivtv; do if dpkg -s $p >/dev/null 2>&1; then dpkg --purge $p; fi; done
 [ "$(ls /boot/vmlinuz-* | wc -l)" = 1 ] && ls /boot/vmlinuz-*+deb13-amd64 || { echo "exactly one normal kernel is expected"; ls /boot; exit 1; }
 T=$(sed 's/.*=//' /usr/share/ddayos/debian-snapshot)
 ! grep -rhE '^(deb|URIs)' /etc/apt/sources.list /etc/apt/sources.list.d | grep -v "https://snapshot.debian.org/archive/debian[a-z-]*/$T/" || { echo "a package source is not the snapshot of $T"; exit 1; }
@@ -72,4 +74,7 @@ mkdir -p $E/old-pc; cp $OLD/shimx64.efi.signed.MS-2011 $E/old-pc/bootx64.efi; cp
 for x in efi bin; do cp "chroot/boot/memtest86+x64.$x" /out/esp/live/memtest.$x; done   # the memory test, for PCs with UEFI and without
 echo "debian-snapshot=$T" > /out/esp/live/debian-snapshot   # tools/make_release.py reads it from the image for the list of sources
 chroot chroot sh -c 'lsinitramfs /boot/initrd.img-*' 2>/dev/null | grep -c cryptsetup || true
-cp binary/live/*.packages /out/ 2>/dev/null || cp chroot.packages.live /out/packages.txt; ls -lR /out/esp | head -40; du -sm /out/esp
+cp binary/live/*.packages /out/ 2>/dev/null || cp chroot.packages.live /out/packages.txt
+# for tools/licence_bundle.py: which source each package was built from, and whether it brings its licence
+cp chroot/var/lib/dpkg/status /out/packages.status; (cd chroot/usr/share/doc; ls -d */copyright) > /out/copyright.list
+ls -lR /out/esp | head -40; du -sm /out/esp

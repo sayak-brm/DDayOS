@@ -24,8 +24,15 @@ For the project owner. GitHub builds everything; only you can sign it.
    ```
 5. Upload `release.json.minisig` to the draft.
 6. Try the wizard from the draft on a real stick: put all files of the draft into one folder and start it with `--base FOLDER`.
-7. Publish the draft. The wizard always uses the newest published release.
+7. Check that `SOURCES.md` and `ddayos-sources.tar.00`, `.01` and so on are in the draft: the source code of the free programs inside. **Never delete them while the release is there** ([why](docs/LICENCES.md)).
+8. Publish the draft. The wizard always uses the newest published release.
 
 **Before 23 March 2027:** GitHub's `ubuntu-22.04`, which builds the wizard for Linux, goes away. The plan is written in `.github/workflows/wizard.yml`.
 
 GitHub takes less than 2 GiB for one file. The boot system is about 1.6 GB now; `tools/make_release.py` cuts anything above 1.9 GB into parts, and the wizard joins them.
+
+The step stops with a list when a part may not be published: a new part without a rule in `tools/licences.json`, a missing licence text, or a firmware package that may not be passed on. To see the same list at home:
+```
+python tools/licence_bundle.py work/folder --live work/live --audience base-pack
+python tools/licence_bundle.py work/folder --live work/live --fetch-sources work/sources     (sizes only; add --download to fetch)
+```
