@@ -185,3 +185,66 @@ Nothing here has been done. No key was made.
 1. RELEASING.md, step 1: add `-E`, the `RW` check and the second key. **Do this before the owner makes a key.**
 2. The `key` job in `release.yml`: also stop if the key does not start with `RW`.
 3. Designs A and B in the wizard. The fields must be in the format of the **first** release, because older wizards cannot be taught later.
+
+## 3. Where to host the base pack and the map
+
+### Answer
+
+- **Base pack (about 2 GB): GitHub releases. Free, also for 10,000 downloads.** The plan as built is right.
+- **Map: one copy per release in Cloudflare R2, about $1 to $3 a month,** nearly the same for 100 or 10,000 users, because R2 does not charge for downloads. It needs a payment card and a domain name at Cloudflare.
+- **Until then nothing has to be paid.** Two of our assumptions about the map were wrong, in our favour:
+  1. Protomaps **does** keep some old builds for years, so a map build can be pinned today.
+  2. The whole world to zoom 14 is **about 70 GB, not over 100**.
+- Internet Archive and torrents are good as an extra copy, not as the main source.
+
+### The base pack
+
+**Source:** [GitHub](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases): "Each file included in a release must be under 2 GiB. There is no limit on the total size of a release, nor bandwidth usage", and up to 1,000 files for one release.
+The [rules](https://docs.github.com/en/site-policy/acceptable-use-policies/github-acceptable-use-policies) (part 9) still allow GitHub to slow down or suspend an account with "significantly excessive" use, without a number.
+
+**We conclude:** 20 TB for 10,000 downloads is much for one project, but it is what releases are for. Have a second address ready, for example the same R2 bucket: its free 10 GB hold four to five base packs.
+
+### The map
+
+Read from the build of 20 December 2026 on Protomaps' server (only its directory, a few hundred kilobytes):
+
+| World to zoom | 8 | 12 | 13 | **14** | 15 (whole file) |
+|---|---|---|---|---|---|
+| GB | 0.57 | 18 | 36 | **70** | 140.5 |
+
+**Source:** [Protomaps](https://docs.protomaps.com/basemaps/downloads) keeps "all builds for the past week" **and "the latest build for each patch version"**. Their [list](https://build-metadata.protomaps.dev/builds.json) had 62 builds, the oldest from September 2023. It also has a BLAKE3 checksum for each new build.
+They add that "hotlinking to these downloads are discouraged. Instead, you should copy the tileset to your own Cloud Storage."
+
+**We conclude:** `20260811` (version 4.15.1) is the newest build that should stay. A build of version 4.15.2 becomes permanent only when 4.15.3 appears. Pinning such a build gives every user of a release the same map. But the wizard does exactly what Protomaps asks people not to do, so it should be a stopgap.
+
+### Costs per month
+
+Assumed: every user takes the base pack (2 GB) **or** one country at zoom 14 (about 2 GB, like India), so 100, 1,000 and 10,000 downloads are 0.2, 2 and 20 TB. The store holds the full 140.5 GB map. Prices without tax.
+
+| Service | Storage | 100 | 1,000 | 10,000 | Remarks |
+|---|---|---|---|---|---|
+| **GitHub releases** | 0 | **0** | **0** | **0** | Under 2 GiB for one file, so not for the map |
+| **Cloudflare R2** | [$0.0185 per GB from 1 January 2027](https://developers.cloudflare.com/r2/pricing/) ($0.015 before), 10 GB free | **$2.42** | **$2.42** | **$2.42 to 15** | Downloads free. 10 million reads a month free, then $0.36 per million. Zoom 14 only: about **$1.11** |
+| Backblaze B2 | [$6.95 per TB](https://www.backblaze.com/cloud-storage/pricing), 10 GB free | $0.91 | $17 | $197 | Downloads free up to 3 times what is stored, then $0.01 per GB |
+| Hetzner Object Storage | [6.49 euros, 1 TB of each included](https://www.hetzner.com/storage/object-storage/) | 6.49 | 7.49 | 25.49 euros | 1 euro for each further TB. Servers in Europe |
+| bunny.net | [$0.01 per GB](https://bunny.net/pricing/storage/) | $2.40 | $11 | $101 | [Volume network](https://bunny.net/pricing/) at $0.005 per GB. Their Asian standard network costs $0.03 per GB |
+| Internet Archive | 0 | 0 | 0 | 0 | See below |
+| Hugging Face dataset | 0, "best-effort" | 0 | 0 | 0 | [Files under 200 GB](https://huggingface.co/docs/hub/storage-limits). [3,000 file requests in 5 minutes](https://huggingface.co/docs/hub/rate-limits) for one address. Meant for AI data |
+
+- The upper R2 figure for 10,000 assumes 5,000 reads for each map. With 1,000 reads the free amount is enough. The real number has not been counted; the wizard joins reads up to 8 MiB.
+- R2 needs [our own domain at Cloudflare](https://developers.cloudflare.com/r2/buckets/public-buckets/). Its free `r2.dev` address is "not intended for production". The price of a domain comes on top and was not looked up.
+- Cloudflare's [terms](https://www.cloudflare.com/service-specific-terms-application-services/) forbid large files on the plain CDN, but name the developer platform, to which R2 belongs, as the right place.
+- Keeping the old map while a new one is uploaded doubles the storage price for that time.
+
+### Internet Archive and torrents
+
+- **Internet Archive:** free, [at most 1 TB for one item, 500 GB recommended](https://help.archive.org/help/uploading-tips/). But "do not upload encrypted or executable files as these may be removed", and the base pack is full of programs. The map would be welcome in size. Speed was not measured.
+- **Torrents:** no hosting cost, and a torrent can name normal web addresses as [a source that is always there](https://www.bittorrent.org/beps/bep_0019.html). But the wizard would need a torrent program inside, many networks block torrents, and cutting one country out of a 140 GB file does not suit them. Useful later for people who want the whole world map.
+
+### What to change in the project
+
+1. **Now, free:** let the signed list name a fixed map date. Pick a build that Protomaps keeps. Today the wizard looks for the newest day by itself, so two users of one release get different maps.
+2. **Before many people use it:** copy the build to R2 and change the `maps` address in `tools/make_release.py`. The address is in the signed list, so handed-out wizards follow.
+3. **Checksums for the map:** with a fixed build, the project can publish the checksum of every 4 MiB block. For 140 GB that is a list of about 1 MB. The wizard then reads whole blocks and proves every byte, instead of only checking samples. This needs one full read of the file for each release.
+4. Correct in WIZARD-PLAN.md, section 6: "Maps cannot be pinned" and "over 100 GB".
+5. Put a second base address into the wizard for the pack, tried when GitHub fails.
