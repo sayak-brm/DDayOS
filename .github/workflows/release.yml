@@ -14,6 +14,7 @@ jobs:
       - run: |
           if grep -q 'TEST KEY' wizard/release-key.pub; then echo "::error::wizard/release-key.pub still holds the test key. See RELEASING.md."; exit 1; fi
           [ "v$(grep -m1 '^version' wizard/app/Cargo.toml | cut -d'"' -f2)" = "$GITHUB_REF_NAME" ] || { echo "::error::The tag and the version in wizard/app/Cargo.toml differ."; exit 1; }
+          python3 tools/snapshot_date.py --max-age 30 || { echo "::error::image/snapshot-date is too old. See RELEASING.md."; exit 1; }
   wizard:
     needs: key
     uses: ./.github/workflows/wizard.yml

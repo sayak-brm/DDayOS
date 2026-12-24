@@ -179,7 +179,7 @@ Pick the USB stick in the PC's boot menu, often F12, F11, F9 or Esc right after 
 | `guides/` | Emergency cards, radio, checklists, supplies, psychological first aid, phrasebook and quick references |
 | `stick/` | Start scripts and licence texts that go on the stick |
 | `brand/` | The DDayOS mark and wordmark, and the script that draws them |
-| `image/` | The bootable Debian system, the image builder and its boot tests |
+| `image/` | The bootable Debian system, the image builder and its boot tests. `snapshot-date` is the day of Debian it is built from; `tools/snapshot_date.py newest` moves it |
 | `tools/` | Folder and map builders, stick writers, integrity tools |
 | `tests/` | Sandbox probes, interface, driver fault, model and recovery tests |
 

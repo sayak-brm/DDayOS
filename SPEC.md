@@ -298,7 +298,7 @@ Private use is simple. Giving sticks or images to others adds duties:
 
 1. `manifest.lock` lists every download: address, version, size, sha256, licence. Kiwix and Hugging Face publish sha256 values. Without a published one, record our own and mark it.
 2. Download to a cache and verify. Stop on any mismatch.
-3. Build the live image with Debian `live-build`, using a dated Debian snapshot. Stop if it exceeds 2.2 GiB.
+3. Build the live image with Debian `live-build`, using a dated Debian snapshot: `image/snapshot-date` holds one moment for packages and security updates, and `tools/snapshot_date.py` moves it. Two builds then hold the same packages, though not the same bytes. The finished system has the normal Debian addresses. Stop if it exceeds 2.2 GiB.
 4. Build the host program for four targets.
 5. Check the size budget. Stop if the margin is under 2 GiB.
 6. Produce a disk image **file**. Test it in a virtual machine.

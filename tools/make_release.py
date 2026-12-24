@@ -4,7 +4,7 @@ usage: make_release.py IMAGE FOLDER OUT_DIR VERSION [PACKAGE_LIST]
   PACKAGE_LIST  live/filesystem.packages of the live system, for the list of sources
   FOLDER  the folder that went into it (--preset none: programs and pages, without documents, models and maps)
 Afterwards sign the list on the computer that holds the key:  minisign -Sm OUT_DIR/release.json"""
-import datetime, hashlib, io, json, os, shutil, struct, subprocess, sys, tarfile
+import hashlib, io, json, os, re, shutil, struct, subprocess, sys, tarfile
 REPO = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."); MIB = 1 << 20
 MOST = 1_900_000_000   # GitHub takes less than 2 GiB for one file
 def zstd(src, dst, level):
@@ -40,16 +40,19 @@ def main():
         if not any(mbr): sys.exit("The image was not made with --menu limine.")
         a, z = part["ddayos-bios"]; f.seek(a); stage2 = f.read(z - a).rstrip(b"\0"); stage2 += b"\0" * (-len(stage2) % 512)
         # the boot partition up to its last used MiB; the rest is empty and need not be written
-        a, z = part["ddayos-boot"]; f.seek(a); raw = os.path.join(out, "ddayos-boot.img"); last = n = 0; menu = None
+        a, z = part["ddayos-boot"]; f.seek(a); raw = os.path.join(out, "ddayos-boot.img"); last = n = 0; menu = None; days = set()
         with open(raw, "wb") as o:
             for k in range((z - a) // MIB):
                 b = f.read(MIB)
                 if any(b): last = k + 1
+                if b"debian-snapshot=" in b: days |= {m[1].decode() for s in range(0, MIB, 512) if (m := re.match(rb"debian-snapshot=(\d{8}T\d{6}Z)\n", b[s:s + 40]))}   # live/debian-snapshot, from build-live.sh
                 for s in range(0, MIB, 512) if b"set menu=limine #" in b else ():
                     if b[s:s + 17] == b"set menu=limine #": menu = k * MIB + s if menu is None else sys.exit("The menu choice is there twice."); b = b[:s] + f"{'set menu=grub #':<511}\n".encode() + b[s + 512:]
                 o.write(b)
             o.truncate(last * MIB)
         if menu is None: sys.exit("The menu choice was not found.")
+        if len(days) != 1: sys.exit("The image does not say from which day of Debian it was built. Make it again: build.py live, then build.py image.")
+        day = days.pop()   # from the image itself, so that the source offer always fits what is in it
         boot_mib = (z - a) // MIB
     boot = blob(raw, "ddayos-boot.img", out, 3)
     raw = os.path.join(out, "ddayos-programs.tar")
@@ -70,10 +73,12 @@ def main():
         lic = i["licence"]; items.append({**pre["titles"][i["id"]], **{k: i[k] for k in ("id", "size", "sha256", "url", "dest", "licence", "version")}, "private": lic.startswith("UNKNOWN") or "not reviewed for sharing" in lic, "optional": bool(i.get("optional"))})
     json.dump({"format": 1, "version": version, "boot": boot, "boot_mib": boot_mib, "bootmenu_at": menu, "limine": {"mbr": mbr.hex(), "stage2": "limine-stage2.bin", "stage2_at": part["ddayos-bios"][0]}, "pack": pack, "groups": pre["groups"], "items": items, "presets": pre["presets"],
         "regions": json.load(open(os.path.join(REPO, "tools", "regions.json"), encoding="utf8")), "maps": "https://build.protomaps.com/{date}.pmtiles", "world_mb": 567}, open(os.path.join(out, "release.json"), "w", encoding="utf8", newline="\n"), ensure_ascii=False, separators=(",", ":"))
-    day = datetime.datetime.now(datetime.timezone.utc); parts = [i for i in lock if i["kind"] in ("llama", "kiwix", "gomp", "clang", "parts")]
+    parts = [i for i in lock if i["kind"] in ("llama", "kiwix", "gomp", "clang", "parts")]
     with open(os.path.join(out, "SOURCES.md"), "w", encoding="utf8", newline="\n") as f:
         f.write(f"# Source code for DDayOS {version}\n\nThis release contains programs under the GPL and other free licences. Their source code:\n\n"
-            f"- **Debian packages** of the live system, listed below with their versions: https://snapshot.debian.org/archive/debian/{day:%Y%m%dT000000Z}/ (choose `source` on a package's page). The GRUB and shim files come from the same place.\n"
+            f"- **Debian packages** of the live system, listed below with their versions. The live system was built from Debian 13 as it was at {day}. Debian keeps that exact state, with all sources, at "
+            f"https://snapshot.debian.org/archive/debian/{day}/ and, for security updates, https://snapshot.debian.org/archive/debian-security/{day}/. "
+            "One package: https://snapshot.debian.org/package/NAME/ (put in its source name). The GRUB, shim and memory test files come from the same place.\n"
             "- **kiwix-tools 4.0.0** and its libraries (GPL-3.0): https://download.kiwix.org/release/kiwix-tools/ and https://github.com/kiwix\n- **Limine 12.12.0** (BSD-2-Clause): https://github.com/limine-bootloader/limine/releases/tag/v12.12.0\n"
             "- **DDayOS itself** (MIT): https://github.com/sayak-brm/DDayOS\n\n## Other programs in the base pack\n\n" + "".join(f"- {i['id']} {i['version']}: {i['url']} ({i['licence']})\n" for i in parts))
         if packages: f.write("\n## Debian packages\n\n```\n" + open(packages, encoding="utf8").read().strip() + "\n```\n")
