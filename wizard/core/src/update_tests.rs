@@ -339,6 +339,7 @@ fn all_keep(p: &UpdatePlan) -> bool { p.changes.iter().all(|c| c.kind == "keep")
 fn another_drive_in_the_same_place_is_not_written() {
     // before the first write, while a document is loaded, and while the boot partition is written
     for (phase, what) in [("base", ""), ("update", "The wiki"), ("boot", "")] { for twin in [false, true] {
+        if cfg!(windows) && phase == "update" { continue } // Windows does not rename a folder while a file in it is open
         let l = lab("grub"); let mut p = l.plan(WANT); if phase != "boot" { p.changes.iter_mut().find(|c| c.id == "boot").unwrap().kind = "keep".into(); }
         let (done, other) = (AtomicBool::new(false), Mutex::new(BTreeMap::new()));
         let (r, _) = l.go_while(&p, &|| l.open(), &|p| if p.phase == phase && p.what.contains(what) && !done.swap(true, SeqCst) {
