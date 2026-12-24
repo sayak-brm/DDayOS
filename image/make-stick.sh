@@ -29,7 +29,7 @@ touch /mnt/b/live/ddayos-boot; cp -r /src/theme /mnt/b/live/theme; mkdir -p /mnt
 sed "s/@K@/$(b2sum /mnt/b/live/vmlinuz | cut -d" " -f1)/; s/@I@/$(b2sum /mnt/b/live/initrd.img | cut -d" " -f1)/" /src/limine/limine.conf | grep -v "^# @K@" > /mnt/b/boot/limine/limine.conf
 # exactly one sector, so that the wizard can change the choice in place
 printf "%-511s\n" "set menu=$menu #" > /mnt/b/live/bootmenu.cfg
-for d in EFI/debian EFI/boot boot/grub; do mkdir -p /mnt/b/$d; cp /src/grub.cfg /mnt/b/$d/grub.cfg; done
+for d in EFI/debian EFI/boot EFI/old-pc boot/grub; do mkdir -p /mnt/b/$d; cp /src/grub.cfg /mnt/b/$d/grub.cfg; done
 (cd /mnt/b && find . -type f ! -name SHA256SUMS ! -name bootmenu.cfg -exec sha256sum {} + > SHA256SUMS); df -h /mnt/b | tail -1; umount /mnt/b; losetup -d "$b"
 if [ "$menu" = limine ]; then $L/limine bios-install "$out" 4; fi
 d=$(part 1); mkfs.exfat -q -L DDAYOS "$d"; mount "$d" /mnt/d;  cp -r /data/. /mnt/d/; free=$(df -B1 --output=avail /mnt/d | tail -1); df -h /mnt/d | tail -1; umount /mnt/d; losetup -d "$d"

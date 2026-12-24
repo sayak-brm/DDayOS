@@ -147,10 +147,26 @@ It is optional because nobody has run it on a Mac yet. If you do, please open an
 Pick the USB stick in the PC's boot menu, often F12, F11, F9 or Esc right after switching on.
 
 - See [above](#boot-menu-grub-or-limine) for GRUB and Limine.
-- If the PC refuses it, turn on **"Allow Microsoft 3rd-party UEFI CA"** in the firmware settings. Secure Boot can stay on.
+- If a newer PC refuses it, turn on **"Allow Microsoft 3rd-party UEFI CA"** in the firmware settings. Secure Boot can stay on.
+- If an older PC says **"Invalid signature detected"**, see [below](#an-older-pc-says-invalid-signature-detected).
 - The **memory test** in the menu starts only with Secure Boot off: the test program has no signature that PCs accept. With Secure Boot on, its entry says so.
 - PCs without UEFI (roughly before 2012) need the Limine menu. Apple silicon Macs cannot boot it.
 - Internal disks are never mounted by themselves. Nothing is saved unless you set up the encrypted saved area and pick it in the boot menu.
+
+### An older PC says "Invalid signature detected"
+
+Some PCs from about 2013 to 2018 cannot read a start file that carries two signatures. The stick holds a second one with a single signature, also made by Debian. Secure Boot stays on. This has not been tried on such a PC yet.
+
+1. Look in the PC's boot menu or firmware settings for **Boot from file** or **Add boot option**. Choose the small partition of the stick (`DDAYBOOT`), then `EFI`, `old-pc`, `bootx64.efi`.
+2. If there is no such choice, make it the normal start file. On any Linux PC with the stick plugged in:
+   ```sh
+   sudo mount /dev/disk/by-partlabel/ddayos-boot /mnt
+   sudo cp /mnt/EFI/boot/bootx64.efi /mnt/EFI/boot/two-signatures.efi
+   sudo cp /mnt/EFI/old-pc/bootx64.efi /mnt/EFI/boot/bootx64.efi
+   sudo umount /mnt
+   ```
+   The stick then still starts on most PCs, but not on new ones that only trust Microsoft's certificate of 2023. To go back, copy `two-signatures.efi` over `bootx64.efi`.
+   A check of the stick will report that this file was changed.
 
 ## If something is blocked on Windows
 
