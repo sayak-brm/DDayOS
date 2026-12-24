@@ -20,7 +20,7 @@ use crate::gpt::MIB;
 use crate::make::{self, BAD, Job, Progress};
 use crate::release::{self, Item, Release, Signed};
 use crate::target::Target;
-use crate::{Res, disks, fetch, gpt, helper, hex, pmtiles, text};
+use crate::{Res, check, disks, fetch, gpt, helper, hex, pmtiles, text};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -53,9 +53,14 @@ pub struct Found {
     #[serde(default)] pub signed: Signed,
     /// Programs and pages that are not on the stick although they should be. The plan brings them back.
     #[serde(default)] pub lost: Vec<String>,
-    /// Not filled by `look`, as it takes reading everything: put `Report.damaged` of a check in here, as it is. The plan then says that these
-    /// files are replaced, and a yes to the plan is a yes to that.
+    /// Not filled by `look`, as it takes reading everything: `look_on` does it, from the report of a check. The plan then says that these files are
+    /// replaced, and a yes to the plan is a yes to that.
     #[serde(default)] pub damaged: Vec<String>,
+    /// Files that a check called damaged and that somebody touched since. They are not in `damaged`: nobody knows what is in them now.
+    #[serde(default)] pub changed: Vec<String>,
+    /// Which stick this is and what is on it (`folder::mark`), its volume alone, and serial number and size of the drive. The plan keeps the first and
+    /// the last, and is carried out only where they still fit.
+    #[serde(default)] pub mark: String, #[serde(default)] pub volume: String, #[serde(default)] pub drive: String,
 }
 /// A document or a model. Size 0: it is listed, but the file is not there.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -85,6 +90,27 @@ pub struct UpdatePlan {
     pub room_after: i64,
     /// Why this cannot be done. Empty when it can.
     pub problem: String,
+    /// `Found.mark` and `Found.drive` of the stick it was made for.
+    #[serde(default)] pub mark: String, #[serde(default)] pub drive: String,
+}
+const OTHER: &str = "The stick is not the one this plan was made for, or something on it changed since then. Look at the stick again and make a new plan. Nothing was changed.";
+
+/// `look`, for a drive that the person has chosen. `stick`: that drive, or one with an empty id in tests. `checked`: the report of a check of it. A file
+/// that it calls damaged counts as damaged only if it is still that very file.
+pub fn look_on(folder: &Path, stick: &disks::Stick, checked: Option<&check::Report>) -> Res<Found> {
+    let mut f = look(folder)?; f.drive = drive(stick); same_drive(stick, folder)?; // after looking: what was looked at is on this drive
+    if let Some(r) = checked { let root = folder::root(folder)?;
+        let (same, other): (Vec<&String>, Vec<&String>) = r.damaged.iter().partition(|d| { let n = check::name(d); r.volume == f.volume && r.stamps.get(n).is_some_and(|s| *s == folder::touched(&root, n)) });
+        f.damaged = same.into_iter().cloned().collect(); f.changed = other.into_iter().map(|d| check::name(d).to_string()).collect(); }
+    Ok(f)
+}
+fn drive(s: &disks::Stick) -> String { if s.serial.is_empty() { String::new() } else { format!("{} {}", s.serial, s.size) } }
+/// Is exactly this drive still there, with this folder on it? One with an empty id is not looked for.
+pub fn same_drive(stick: &disks::Stick, folder: &Path) -> Res<disks::Stick> {
+    if stick.id.is_empty() { return Ok(stick.clone()) }
+    let now = disks::list()?.into_iter().find(|s| s.id == stick.id && s.serial == stick.serial && s.size == stick.size).ok_or("The stick is not in its place any more. Plug it in, then choose it again. Nothing was changed.")?;
+    if now.folder.is_empty() || !disks::same_folder(now.folder.as_ref(), folder) { return Err("The files are not on that stick, or it has another drive letter or folder now. Choose the stick again. Nothing was changed.".into()) }
+    Ok(now)
 }
 
 pub fn look(folder: &Path) -> Res<Found> {
@@ -100,7 +126,7 @@ pub fn look(folder: &Path) -> Res<Found> {
     Ok(Found { version: if p.is_empty() || b.is_empty() { String::new() } else if order(&p, &b) == Some(Ordering::Less) { p } else { b }, made,
         items, lost, damaged: vec![],
         maps: l.maps().into_iter().map(|(title, date, file)| HaveMap { title, date, size: size(&file) }).collect(),
-        free: folder::free(&root)? + folder::waiting(&root), menu: l.menu(), folder: folder.display().to_string(), signed: l.signed() })
+        free: folder::free(&root)? + folder::waiting(&root), menu: l.menu(), folder: folder.display().to_string(), signed: l.signed(), changed: vec![], mark: folder::mark(&root, &l), volume: folder::volume(&root), drive: String::new() })
 }
 /// What an update that did not finish was to put on this stick. Empty when there is none.
 pub fn begun(folder: &Path) -> Vec<String> {
@@ -153,7 +179,7 @@ pub fn plan(found: &Found, release: &Release, wanted: &[String]) -> Res<UpdatePl
     let twice = want.iter().enumerate().find_map(|(k, a)| want[k + 1..].iter().find(|b| same(&a.dest, &b.dest)).map(|b| (a, b)));
     if let Some((a, b)) = twice { return Ok(UpdatePlan { problem: format!("This release has “{}” and “{}” for one place on the stick. Take one of them off the list.", a.title, b.title), room_after: found.free as i64, ..Default::default() }) }
     // what a check has found: its names may have a reason behind them
-    let bad: Vec<&str> = found.damaged.iter().map(|d| d.strip_suffix(" (cannot be read)").or(d.strip_suffix(" (not a plain file)")).unwrap_or(d)).collect();
+    let bad: Vec<&str> = found.damaged.iter().map(|d| check::name(d)).collect();
     let is_bad = |h: &Have| bad.iter().any(|b| same(b, &h.dest));
     let its = |h: &Have| if is_bad(h) { vec![h.dest.clone()] } else { vec![] };
     // a document cannot stay where another one is to be
@@ -200,7 +226,7 @@ pub fn plan(found: &Found, release: &Release, wanted: &[String]) -> Res<UpdatePl
     out.push(line(if new { "boot" } else { "keep" }, "boot", "The system that starts from the stick", from, &r.version, if new { r.boot.size() } else { 0 }));
     let grows = !swap.is_empty() || !add.is_empty();
     let problem = if grows && after < MARGIN as i128 { format!("There is not enough room on the stick: {} too little. Take something off the list, or move some of your own files away from the stick.", gb((MARGIN as i128 - after) as u64)) } else { String::new() };
-    Ok(UpdatePlan { download: out.iter().map(|c| c.download).sum(), changes: out, room_after: after as i64, problem })
+    Ok(UpdatePlan { download: out.iter().map(|c| c.download).sum(), changes: out, room_after: after as i64, problem, mark: found.mark.clone(), drive: found.drive.clone() })
 }
 
 /// Do what the plan says. `stick`: the drive the folder is on, or one with an empty id to leave the boot partition alone.
@@ -209,12 +235,13 @@ pub fn plan(found: &Found, release: &Release, wanted: &[String]) -> Res<UpdatePl
 pub fn run(job: &Job, plan: &UpdatePlan, folder: &Path, stick: &disks::Stick) -> Res<()> {
     let open = || -> Res<Option<Boot>> {
         if stick.id.is_empty() { return Ok(None) }
-        let now = disks::list()?.into_iter().find(|s| s.id == stick.id && s.serial == stick.serial && s.size == stick.size).ok_or("The stick is no longer there. Nothing was changed.")?;
-        if !now.problem.is_empty() { return Err(format!("{} Nothing was changed.", now.problem)) }
-        if now.folder.is_empty() || !disks::same_folder(now.folder.as_ref(), folder) { return Err("The folder is not on that stick. Nothing was changed.".into()) }
+        let now = same_drive(stick, folder)?; if !now.problem.is_empty() { return Err(format!("{} Nothing was changed.", now.problem)) }
         (job.tell)(Progress { phase: "ask", done: 0, total: 0, what: "Waiting for your permission to write to the boot partition of the stick".into() });
         helper::open_boot(&now, true).map(|(t, limine)| Some(Boot { t: Box::new(t), limine }))
     };
+    // whatever the plan holds: it may not touch the files of another drive either
+    if !plan.drive.is_empty() && plan.drive != drive(stick) { return Err(OTHER.into()) }
+    same_drive(stick, folder)?;
     run_on(job, plan, folder, &open)
 }
 /// The boot partition, place 0 at its start, and `gpt::limine_mark` of the stick.
@@ -234,9 +261,10 @@ pub fn run_on(job: &Job, plan: &UpdatePlan, folder: &Path, open: &dyn Fn() -> Re
 }
 fn work(job: &Job, plan: &UpdatePlan, root: PathBuf, stick: &folder::Volume, open: &dyn Fn() -> Res<Option<Boot>>) -> Res<()> {
     let (j, r) = (job, job.release);
-    // The plan may be old, or come from a stick that was swapped since. It is made again, and may only do less than was agreed.
+    // A yes was given to this plan, for this stick as it was then. Anything else needs a new plan. It is made again even so, and may only do less.
     let damaged: Vec<String> = plan.changes.iter().flat_map(|c| c.damaged.clone()).collect();
     let found = Found { damaged: damaged.clone(), ..look(&root)? };
+    if plan.mark.is_empty() || plan.mark != found.mark { return Err(OTHER.into()) }
     let kind = |id: &str| plan.changes.iter().find(|c| c.id == id).map_or("", |c| c.kind.as_str());
     let wanted: Vec<String> = plan.changes.iter().filter(|c| ["add", "replace", "keep"].contains(&c.kind.as_str()) && c.id != "programs" && c.id != "boot").map(|c| c.id.clone()).collect();
     let mut now = self::plan(&found, r, &wanted)?;
@@ -245,7 +273,7 @@ fn work(job: &Job, plan: &UpdatePlan, root: PathBuf, stick: &folder::Volume, ope
     for c in now.changes.iter().filter(|c| c.id != "programs" && c.id != "boot") {
         let same = plan.changes.iter().find(|p| p.id == c.id);
         let agreed = match c.kind.as_str() { "remove" => same.is_some_and(|p| p.kind == "remove") || plan.changes.iter().any(|p| p.kind == "replace" && family(&p.id) == family(&c.id)), "replace" | "add" => same.is_some_and(|p| p.to == c.to), _ => true };
-        if !agreed { return Err("The stick or the release is not the one this plan was made for. Look at the stick again. Nothing was changed.".into()) }
+        if !agreed { return Err("The stick or the release is not the one this plan was made for. Look at the stick again and make a new plan. Nothing was changed.".into()) }
         if c.delete_first && same.is_none_or(|p| !p.delete_first) { return Err(less.into()) }
     }
     let programs = now.changes.iter().find(|c| c.id == "programs").cloned().unwrap_or_default();

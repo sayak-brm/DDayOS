@@ -6,13 +6,16 @@ const gb = b => b >= 1e8 || b === 0 ? `${(b / 1e9).toFixed(1)} GB` : `${Math.max
 const KEEP = 2e9; // room for the user's own files in every preset
 const WORLD = 567e6, DETAIL = { 12: .26, 13: .54, 14: 1 }, SAVED = [1, 2, 4, 8, 16];
 
-let about = {}, rel = null, sticks = [], stick = null, preset = null, pick = null, room = 0, at = 0, turn = 0, result = null, last = null, timer = 0, notes = [];
+let about = {}, rel = null, sticks = [], stick = null, preset = null, pick = null, room = 0, at = 0, turn = 0, result = null, last = null, timer = 0, notes = [], owner = "";
 let job = "make"; // or "update" or "check"
 const STEPS = {
   make: [["Welcome", welcome], ["Stick", chooseStick], ["Preset", choosePreset], ["Contents", contents], ["Check", review], ["Make", progress], ["Done", done]],
   update: [["Welcome", welcome], ["Stick", chooseStick], ["On it now", present], ["Contents", contents], ["Changes", changes], ["Update", progress], ["Done", done]],
   check: [["Welcome", welcome], ["Stick", chooseStick], ["Check", progress], ["Report", done]],
 };
+const drive = x => x ? JSON.stringify([x.serial, x.size]) : "";
+/** The only way to a stick. What was chosen for another one, or found on it, does not count for this one. `drop`: not even if it is the same. */
+function take(x, drop) { stick = x; if (drop || x && drive(x) !== owner) { owner = drive(x); preset = pick = shown = repair = null; notes = []; } }
 const here = f => STEPS[job][at][1] === f, go = f => show(STEPS[job].findIndex(s => s[1] === f));
 
 // ---- sizes
@@ -71,7 +74,7 @@ function welcome(s) {
     const [, , needs, warn] = JOBS[job]; need.replaceChildren(el("h2", { textContent: "You need" }), el("ul", {}, needs.map(t => el("li", { textContent: t }))), ...(warn ? [el("p", { className: "warn", textContent: warn })] : []));
     $("next").disabled = !rel && job !== "check";
   };
-  const box = el("fieldset", { className: "pick" }, Object.entries(JOBS).map(([k, [title, text]]) => el("label", {}, el("input", { type: "radio", name: "job", value: k, checked: job === k, onchange: () => { job = k; stick = preset = pick = repair = null; notes = []; show(0); $("screen").querySelector(`[value=${k}]`).focus(); } }), el("div", {}, el("b", { textContent: title }), el("span", { textContent: text })))));
+  const box = el("fieldset", { className: "pick" }, Object.entries(JOBS).map(([k, [title, text]]) => el("label", {}, el("input", { type: "radio", name: "job", value: k, checked: job === k, onchange: () => { job = k; take(null, true); show(0); $("screen").querySelector(`[value=${k}]`).focus(); } }), el("div", {}, el("b", { textContent: title }), el("span", { textContent: text })))));
   box.setAttribute("aria-label", "What do you want to do?");
   s.append(el("h1", { textContent: "DDayOS on a stick" }), el("p", { className: "lead", textContent: "An offline library, maps, emergency pages, a chat and rescue tools on one USB stick. It runs on Windows and Linux PCs, and can start a PC by itself." }), list, said, box, need); draw();
   const loaded = () => { // the notes are warnings about this release: old, or signed with a new key
@@ -97,11 +100,11 @@ function chooseStick(s) {
   const draw = async () => {
     const mine = turn; let l; try { l = await invoke("sticks"); } catch (e) { if (turn === mine) { seen = ""; box.replaceChildren(el("p", { className: "bad", textContent: String(e) })); } return; }
     if (turn !== mine || JSON.stringify(l) === seen) return;
-    seen = JSON.stringify(l); sticks = l; stick = stick && l.find(x => x.id === stick.id && x.serial === stick.serial && !why(x)) || null;
-    if (!stick) { const ok = l.filter(x => !why(x)); if (ok.length === 1) stick = ok[0]; }
+    seen = JSON.stringify(l); sticks = l; take(stick && l.find(x => x.id === stick.id && drive(x) === drive(stick) && !why(x)) || null);
+    if (!stick) { const ok = l.filter(x => !why(x)); if (ok.length === 1) take(ok[0]); }
     const focus = box.contains(document.activeElement);
     box.replaceChildren(...(l.length ? l.map(x => {
-      const no = why(x), r = el("input", { type: "radio", name: "stick", disabled: !!no, checked: stick?.id === x.id, onchange: () => { stick = x; preset = pick = repair = null; $("next").disabled = false; } });
+      const no = why(x), r = el("input", { type: "radio", name: "stick", disabled: !!no, checked: stick?.id === x.id, onchange: () => { take(x); $("next").disabled = false; } });
       return el("label", {}, r, el("div", {}, el("b", { textContent: x.name || "USB stick" }), el("span", { textContent: `Serial number ${x.serial || "none"}. ${x.holds ? "On it now: " + x.holds : "It looks empty"}` }), no && el("p", { className: "no", textContent: no })), el("span", { className: "right", textContent: gb(x.size) }));
     }) : [el("p", { textContent: "No USB stick found yet." })]));
     if (focus) (box.querySelector(":checked") || $("screen")).focus();
@@ -249,7 +252,7 @@ function done(s) {
     $("back").hidden = false; $("back").textContent = job === "make" ? "Change something" : "Back to the start"; $("next").textContent = "Try again"; onBack = job === "make" ? () => go(contents) : restart; onNext = { make: () => go(review), update: () => go(present), check: () => begin("start_check", { stick }) }[job]; s.append(...remarks());
   }
 }
-function restart() { stick = preset = pick = repair = null; notes = []; job = "make"; show(0); }
+function restart() { take(null, true); job = "make"; show(0); }
 
 (async () => {
   about = await invoke("about");

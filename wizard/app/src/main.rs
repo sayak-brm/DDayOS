@@ -72,12 +72,13 @@ fn start(window: AppHandle, app: State<'_, Arc<App>>, selection: make::Selection
     })
 }
 
-/// What is on a finished stick, and in "begun" what an update that did not finish was to put there.
+/// What is on a finished stick, and in "begun" what an update that did not finish was to put there. `checked`: the report of a check of this
+/// stick, if there was one. The damaged files it names are repaired, as far as they are still the same.
 #[tauri::command]
-async fn look(stick: disks::Stick) -> Res<Value> {
+async fn look(stick: disks::Stick, checked: Option<check::Report>) -> Res<Value> {
     tauri::async_runtime::spawn_blocking(move || {
         let f = folder_of(&stick)?;
-        let mut v = serde_json::to_value(update::look(f)?).map_err(|e| e.to_string())?;
+        let mut v = serde_json::to_value(update::look_on(f, &stick, checked.as_ref())?).map_err(|e| e.to_string())?;
         v["begun"] = json!(update::begun(f));
         Ok(v)
     }).await.map_err(|e| e.to_string())?
@@ -105,7 +106,7 @@ fn start_check(window: AppHandle, app: State<'_, Arc<App>>, stick: disks::Stick,
     folder_of(&stick)?;
     let rel = app.release.lock().unwrap().clone(); // a check works without it
     work(window, &app, move |a, _, tell| {
-        let f = folder_of(&stick)?;
+        let f = folder_of(&stick)?; update::same_drive(&stick, f)?;
         let r = if only_boot == Some(true) {
             let now = still(&stick)?;
             tell(make::Progress { phase: "ask", done: 0, total: 0, what: "Waiting for your permission to read the boot partition of the stick".into() });

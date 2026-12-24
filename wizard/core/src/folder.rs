@@ -59,6 +59,27 @@ impl Volume {
     if unsafe { GetFileInformationByHandle(d.as_raw_handle() as _, &mut i) } == 0 { return Err(std::io::Error::last_os_error()) }
     Ok((i.dwVolumeSerialNumber.into(), if root.file_name().is_some() { u64::from(i.nFileIndexHigh) << 32 | u64::from(i.nFileIndexLow) } else { 0 }))
 }
+/// What tells this volume from others, as far as the system says it without special rights: it is made anew whenever a stick is written, so two
+/// sticks with the same files have different ones, and a stick keeps it when it is plugged in again.
+pub fn volume(root: &Path) -> String {
+    #[cfg(windows)] return open_dir(root).and_then(|d| numbers(root, &d)).map_or(String::new(), |n| format!("{:x}-{:x}", n.0, n.1));
+    #[cfg(unix)] { use std::os::unix::fs::MetadataExt; let Ok(m) = fs::metadata(root) else { return String::new() }; // the number of the drive is given out anew each time, so it is only used to find the name
+        let name = fs::read_dir("/dev/disk/by-uuid").into_iter().flatten().flatten().find(|e| fs::metadata(e.path()).is_ok_and(|d| d.rdev() == m.dev())).map_or(String::new(), |e| e.file_name().to_string_lossy().into_owned());
+        format!("{name}-{:x}", m.ino()) }
+}
+/// Size and times of what is in a place, as text: enough to see later whether somebody touched it. Without the number of the file, as Linux makes
+/// that up anew for a stick that was plugged in again.
+pub fn touched(root: &Path, name: &str) -> String {
+    let t = |t: std::io::Result<std::time::SystemTime>| t.ok().map_or("-".into(), |t| match t.duration_since(std::time::UNIX_EPOCH) { Ok(d) => d.as_nanos().to_string(), Err(e) => format!("-{}", e.duration().as_nanos()) });
+    match fs::symlink_metadata(name.split('/').fold(root.to_path_buf(), |p, x| p.join(x))) { Ok(m) if m.is_file() => format!("{} {} {}", m.len(), t(m.modified()), t(m.created())), Ok(_) => "no file".into(), Err(e) if e.kind() == ErrorKind::NotFound => "nothing".into(), Err(_) => "not readable".into() }
+}
+/// One checksum for which stick this is and what is on it, as far as it is ours: the volume, the lists, and size and times of every file they name.
+/// A plan is made for exactly this. Files of the person do not count.
+pub fn mark(root: &Path, l: &Lists) -> String {
+    let mut h = Sha256::new(); h.update(json!([volume(root), l.sums, l.next, l.manifest]).to_string());
+    for n in l.sums.values().map(|s| &s.0).chain(l.next.values().map(|n| &n.0)).chain(l.left().iter().map(|i| &i.dest)) { h.update(format!("\n{n}\n{}", touched(root, n))); }
+    hex(&h.finalize())
+}
 /// Where a file of ours is, and what is there now. Call it again right before every change.
 pub fn place(root: &Path, name: &str) -> Res<(PathBuf, Here)> {
     if !good_name(name) { return Err(format!("“{}” is not a name DDayOS uses. Nothing was done with it.", plain(name))) }

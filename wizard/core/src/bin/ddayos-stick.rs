@@ -84,14 +84,16 @@ fn check(one: One) -> Result<(), String> {
 }
 fn update(one: One, all: &dyn Fn(&str) -> Vec<String>, has: &dyn Fn(&str) -> bool) -> Result<(), String> {
     let (f, net, stop, tell) = (folder(one)?, Net::new(), AtomicBool::new(false), teller());
-    let mut found = update::look(&f)?; show(&found);
+    // which drive it is, is settled first: everything after counts for this one
+    let img = one("--image"); let (stick, no_drive) = if img.is_some() { (None, None) } else { match drive(one, &f) { Ok(s) => (s, None), Err(e) if one("--stick").is_none() && one("--serial").is_none() => (None, Some(e)), Err(e) => return Err(e) } };
+    let chosen = stick.clone().unwrap_or_default(); let mut found = update::look_on(&f, &chosen, None)?; show(&found);
     let (base, rel) = newest(one, &net)?;
     let begun: Vec<String> = update::begun(&f).into_iter().filter(|i| rel.items.iter().any(|r| r.id == *i) || found.items.iter().any(|h| h.id == *i)).collect();
     if !begun.is_empty() { println!("An update of this stick did not finish. Going on with it."); }
     let mut wanted = if begun.is_empty() { found.items.iter().map(|i| i.id.clone()).collect() } else { begun };
     for x in all("--add") { if !rel.items.iter().any(|i| i.id == x) { return Err(format!("This release has no {x}. It has:\n{}", rel.items.iter().map(|i| format!("  {}  {}  {}\n", i.id, i.title, gb(i.size))).collect::<String>())) } wanted.push(x); }
     for x in all("--remove") { if !wanted.contains(&x) { return Err(format!("{x} is not on the stick.")) } wanted.retain(|w| *w != x); }
-    if has("--repair") { println!("Reading every file on the stick, to find what is damaged."); found.damaged = check::run(&f, &stop, &tell)?.damaged; }
+    if has("--repair") { println!("Reading every file on the stick, to find what is damaged."); found = update::look_on(&f, &chosen, Some(&check::run(&f, &stop, &tell)?))?; for n in &found.changed { println!("NOTE: {n} changed after it was read. It is left alone. Start once more to repair it."); } }
     let mut plan = update::plan(&found, &rel, &wanted)?;
     for c in &mut plan.changes { if (c.id == "boot" || c.id == "programs") && has("--repair") { c.kind = c.id.clone(); } if c.id == "boot" && has("--no-boot") { c.kind = "keep".into(); } }
     println!("\nTo DDayOS {}:", rel.version);
@@ -100,13 +102,13 @@ fn update(one: One, all: &dyn Fn(&str) -> Vec<String>, has: &dyn Fn(&str) -> boo
     if !plan.problem.is_empty() { return Err(plan.problem) }
     if plan.changes.iter().all(|c| c.kind == "keep") && update::begun(&f).is_empty() { println!("Everything is up to date."); return Ok(()) }
     if has("--dry-run") { println!("Only a look: nothing was changed."); return Ok(()) }
-    let img = one("--image"); let stick = if img.is_some() || !plan.changes.iter().any(|c| c.kind == "boot") { None } else { drive(one, &f)? };
-    if let Some(s) = &stick { println!("The boot partition of this drive is written last: {} {} serial {} {}. Do not pull it out then.", s.id, s.name, s.serial, gb(s.size)); }
+    let boot = plan.changes.iter().any(|c| c.kind == "boot"); if boot && let Some(e) = no_drive { return Err(e) }
+    if let Some(s) = stick.as_ref().filter(|_| boot) { println!("The boot partition of this drive is written last: {} {} serial {} {}. Do not pull it out then.", s.id, s.name, s.serial, gb(s.size)); }
     println!("Your own files stay as they are. Type  yes  to go on:");
     let mut l = String::new(); std::io::stdin().read_line(&mut l).map_err(|e| e.to_string())?;
     if l.trim() != "yes" { return Err("Nothing was changed.".into()) }
     let cache = cache(one)?; let j = make::Job { net: &net, base: &base, release: &rel, cache: cache.clone(), journal: cache.join("progress.json"), stop: &stop, tell: &tell };
-    let go = || if img.is_some() { update::run_on(&j, &plan, &f, &|| Ok(image(one)?.map(|(t, limine)| update::Boot { t, limine }))) } else { update::run(&j, &plan, &f, &stick.clone().unwrap_or_default()) };
+    let go = || if img.is_some() { update::run_on(&j, &plan, &f, &|| Ok(image(one)?.map(|(t, limine)| update::Boot { t, limine }))) } else { update::run(&j, &plan, &f, &chosen) };
     if let Some(s) = one("--stop-after").and_then(|s| s.parse::<u64>().ok()) { let s = std::time::Duration::from_millis(s * 1000); std::thread::scope(|x| { x.spawn(|| { std::thread::sleep(s); stop.store(true, SeqCst); }); go() })?; } else { go()?; }
     println!("Done. New files were read back and are right."); Ok(())
 }

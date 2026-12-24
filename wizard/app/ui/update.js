@@ -2,7 +2,8 @@
 // Updating and checking a stick that already has DDayOS on it.
 let found = null, plan = null;
 let had = { items: new Map(), maps: 0 }; // what is on the stick: documents under their names in the loaded release, and the bytes of all maps
-let repair = null; // after a check with a bad result: which parts to write again even though their version is right, and the damaged files by name
+let repair = null; // after a check with a bad result: its report, and whether the part that starts a PC is to be written again although its version is right
+let shown = null; // the volume that `pick` was made for, and the documents that were on it: only what a person saw can they have taken the tick away from
 const MONTHS = "January February March April May June July August September October November December".split(" ");
 const day = d => { const m = /^(\d{4})-?(\d{2})-?(\d{2})/.exec(String(d ?? "")); return m && MONTHS[m[2] - 1] ? `${+m[3]} ${MONTHS[m[2] - 1]} ${m[1]}` : d ? tidy(String(d)) : "an unknown date"; };
 const facts = (...r) => el("dl", {}, r.filter(Boolean).flatMap(([a, b]) => [el("dt", { textContent: a }), el("dd", { textContent: b })]));
@@ -21,12 +22,16 @@ function compare(f) {
 async function present(s) {
   const mine = turn, wait = el("p", { textContent: "Looking at the stick…" }); wait.setAttribute("role", "status");
   s.append(el("h1", { textContent: "What is on this stick" }), wait); $("next").disabled = true;
-  try { found = await invoke("look", { stick }); } catch (e) {
+  try { found = await invoke("look", { stick, checked: repair?.report || null }); } catch (e) {
     if (turn !== mine) return; wait.className = "bad"; wait.textContent = String(e); $("next").disabled = false; $("next").textContent = "Try again"; onNext = () => go(present); return;
   }
   if (turn !== mine) return;
-  if (repair) found.damaged = repair.damaged; // reading everything is the job of a check, so `look` does not know them
-  const start = compare(found); pick ||= start; if (found.begun?.length) s.append(el("p", { className: "warn", textContent: "The last update of this stick did not finish. Its choices are ticked in the next step, so you can go on with it." }));
+  const warn = textContent => s.append(el("p", { className: "warn", textContent }));
+  if (shown && shown.volume !== found.volume || repair && repair.report.volume !== found.volume) { pick = shown = repair = null; found.damaged = []; found.changed = []; warn("This is not the stick that was here before. Your choices for that one do not count for this one."); }
+  if (found.changed?.length && !repair?.tried) warn(`Since the check, ${count(found.changed.length, "file was", "files were")} changed or replaced: ${some(found.changed)}. What the check said about ${found.changed.length === 1 ? "it" : "them"} does not count any more. Check the stick again to be sure.`);
+  const start = compare(found), now = [...had.items.keys()];
+  if (!pick) pick = start; else pick.items = [...new Set([...pick.items, ...now.filter(i => !shown?.items.has(i))])].filter(i => item(i) || had.items.has(i)); // looked at again: what came meanwhile stays, what nobody has any more cannot
+  shown = { volume: found.volume, items: new Set([...now, ...(shown?.items || [])]) }; if (found.begun?.length) s.append(el("p", { className: "warn", textContent: "The last update of this stick did not finish. Its choices are ticked in the next step, so you can go on with it." }));
   const newer = [...had.items.values()].filter(i => item(i.wanted) && i.size && (i.id !== i.wanted || i.version !== item(i.wanted).version)).length, same = found.version === rel.version;
   wait.replaceWith(facts(["Stick", `${stick.name}, ${gb(stick.size)}, serial number ${stick.serial}`], ["DDayOS", `${found.version || "version not known"}${found.made ? `, made ${day(found.made)}` : ""}`], ["Newest release", same ? "The same as on the stick" : rel.version], ["Newer editions", newer ? `for ${count(newer, "part", "parts")}` : "none"], ["Boot menu", { grub: "GRUB", limine: "Limine" }[found.menu] || "not known"], ["Free", gb(found.free)]));
   const row = (title, small, size) => el("div", { className: "row" }, el("div", {}, title, small && el("small", { textContent: small })), el("span", { textContent: gb(size) }));
@@ -46,7 +51,7 @@ async function changes(s) {
     if (turn !== mine) return; wait.className = "bad"; wait.textContent = String(e); $("next").disabled = false; $("next").textContent = "Try again"; onNext = () => go(changes); return;
   }
   if (turn !== mine) return;
-  for (const c of plan.changes) if (c.kind === "keep" && repair?.[c.id]) { c.kind = c.id; c.download = (c.id === "boot" ? rel.boot : rel.pack).parts.reduce((a, p) => a + p.size, 0); plan.download += c.download; }
+  for (const c of plan.changes) if (c.kind === "keep" && c.id === "boot" && repair?.boot) { c.kind = c.id; c.download = rel.boot.parts.reduce((a, p) => a + p.size, 0); plan.download += c.download; }
   const work = plan.changes.filter(c => c.kind !== "keep"), keep = plan.changes.filter(c => c.kind === "keep"), first = work.filter(c => c.delete_first && c.kind !== "remove");
   if (!work.length && !plan.problem) {
     wait.textContent = "Nothing. This stick already has all of it, in the newest editions."; $("next").textContent = "Check the stick";
@@ -61,7 +66,7 @@ async function changes(s) {
   }
   s.append(el("h2", { textContent: "What stays" }), el("ul", {}, el("li", { textContent: "Your own files: the folder my-files, and everything else you put on the stick." }), el("li", { textContent: "The encrypted area with your saved settings and files, all maps, and the choice of the boot menu." }), keep.length && el("li", { textContent: `${count(keep.length, "part", "parts")} that did not change.` })));
   if (keep.length) s.append(el("details", {}, el("summary", {}, "Parts that did not change", el("span", { textContent: String(keep.length) })), el("div", { className: "in" }, keep.map(c => el("div", { className: "row" }, el("div", {}, c.title))))));
-  $("next").disabled = !!plan.problem; onNext = () => begin("start_update", { plan, stick });
+  $("next").disabled = !!plan.problem; onNext = () => { if (repair) repair.tried = true; begin("start_update", { plan, stick }); };
 }
 const remarks = () => said.length ? [el("h2", { textContent: "Please note" }), el("ul", { className: "remarks" }, said.map(t => el("li", { textContent: t })))] : [];
 function updated(s) {
@@ -71,7 +76,7 @@ function updated(s) {
 }
 
 // ---- the report of a check
-const isMap = f => f.startsWith("docs/maps/"), isProgram = f => !isMap(f) && !/\.(zim|gguf)\b/.test(f) && !rel?.items.some(i => i.dest === f);
+const isMap = f => f.startsWith("docs/maps/");
 let read = null; // the report on the files, while the part that starts a PC is read on its own
 function report(s, r) {
   if (read) { r = { ...read, boot: r.boot }; read = null; }
@@ -88,6 +93,6 @@ function report(s, r) {
   files("Missing", r.missing, `They were deleted, or never fully written. “Update this stick” downloads them again${r.missing.some(isMap) ? ", except the maps" : ""}.`);
   if (all.some(isMap)) s.append(el("p", { className: "warn", textContent: "An update cannot bring back maps. To get them again, make the stick new. Copy your own files to another place first, as that erases the stick." }));
   files("Not from DDayOS", r.unlisted, "Files that DDayOS did not put there. If they are yours, all is well. Do not open programs that you do not know.");
-  if (!fine) { $("next").textContent = "Update this stick"; onNext = () => { job = "update"; pick = null; repair = { programs: all.some(isProgram), boot: state === "damaged", damaged: r.damaged }; if (rel) go(present); else show(0); }; $("back").hidden = false; $("back").textContent = "Back to the start"; onBack = restart; }
+  if (!fine) { $("next").textContent = "Update this stick"; onNext = () => { job = "update"; pick = shown = null; repair = { report: r, boot: state === "damaged" }; if (rel) go(present); else show(0); }; $("back").hidden = false; $("back").textContent = "Back to the start"; onBack = restart; }
   else { $("next").textContent = "Back to the start"; onNext = restart; }
 }

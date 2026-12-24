@@ -6,7 +6,7 @@ use crate::target::Target;
 use crate::{Res, disks, hex, update};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
@@ -20,18 +20,29 @@ pub struct Report {
     pub unlisted: Vec<String>,
     /// "good", or begins with "damaged: " or with "not checked: ".
     pub boot: String,
+    /// Which volume was read, and for each damaged file, by its name alone, its size and times when it was read (`folder::touched`). Give the report
+    /// to `update::look_on` as it is: a yes to replacing a damaged file is a yes for that very file.
+    #[serde(default)] pub volume: String, #[serde(default)] pub stamps: BTreeMap<String, String>,
 }
+/// The name of a file in `Report.damaged`, without the reason that may stand behind it.
+pub fn name(damaged: &str) -> &str { damaged.strip_suffix(" (cannot be read)").or(damaged.strip_suffix(" (not a plain file)")).unwrap_or(damaged) }
 type Tell<'a> = &'a (dyn Fn(Progress) + Sync);
 
 pub fn run(folder: &Path, stop: &AtomicBool, tell: Tell) -> Res<Report> {
     let root = folder::root(folder)?;
-    let l = Lists::read(&root)?;
+    let stick = folder::Volume::of(&root)?;
+    let r = whole(&root, stop, tell);
+    // without its stick every file "cannot be read", and with another one in its place the report would be about neither
+    if stick.still() || r.as_ref().is_err_and(|e| e == STOPPED) { r } else { Err("The stick was pulled out, or another drive is in its place now. The check is not finished. Plug the stick in again and check it once more.".into()) }
+}
+fn whole(root: &Path, stop: &AtomicBool, tell: Tell) -> Res<Report> {
+    let l = Lists::read(root)?;
     // while an update is under way, the lists in its folder count, and manifest.json may be one step behind them
-    let mut r = files(&root, l.sums.values().map(|s| (s.0.as_str(), s.1.as_str())), &|n, h| l.allows(n, h) || n == "manifest.json" && folder::begun(&root), stop, tell)?;
-    strays(&root, "", &l, &mut r.unlisted, 0)?;
-    r.boot = match &unfinished(&l) { Some(w) => w.clone(), None => match if cfg!(test) { None } else { disks::boot_folder(&root) } { Some(b) => mounted(&b, stop, tell)?, None => "not checked: The system does not show the boot partition. It can be compared with the permission of an administrator.".into() } };
+    let mut r = files(root, l.sums.values().map(|s| (s.0.as_str(), s.1.as_str())), &|n, h| l.allows(n, h) || n == "manifest.json" && folder::begun(root), stop, tell)?;
+    strays(root, "", &l, &mut r.unlisted, 0)?;
+    r.boot = match &unfinished(&l) { Some(w) => w.clone(), None => match if cfg!(test) { None } else { disks::boot_folder(root) } { Some(b) => mounted(&b, stop, tell)?, None => "not checked: The system does not show the boot partition. It can be compared with the permission of an administrator.".into() } };
     if stop.load(SeqCst) { return Err(STOPPED.into()) }
-    Ok(r)
+    r.volume = folder::volume(root); Ok(r)
 }
 /// The boot partition itself, compared with the release it came from. `t`: the partition, place 0 at its start.
 /// `release`: used if the stick does not say what it should be, as sticks from older wizards do not.
@@ -50,15 +61,16 @@ pub fn boot(folder: &Path, t: &dyn Target, release: Option<&crate::release::Rele
 }
 fn unfinished(l: &Lists) -> Option<String> { (l.manifest["boot"]["writing"] != Value::Null).then(|| "damaged: An update stopped while it wrote the boot partition. No PC can start from this stick until the update has run to its end. The files on it are fine.".into()) }
 
+impl Report { fn bad(&mut self, root: &Path, name: &str, why: &str) { self.stamps.insert(name.into(), folder::touched(root, name)); self.damaged.push(format!("{name}{why}")); } }
 /// Compare files with their checksums. `also`: is this other content right too?
 fn files<'a>(root: &Path, list: impl Iterator<Item = (&'a str, &'a str)>, also: &dyn Fn(&str, &str) -> bool, stop: &AtomicBool, tell: Tell) -> Res<Report> {
     let mut r = Report::default(); let mut todo = vec![];
-    for (n, sha) in list { let name = n.to_string(); match place(root, n) { Ok((p, Here::File(s))) => todo.push((p, s, sha, name)), Ok((_, Here::Nothing)) => r.missing.push(name), Ok((_, Here::Other)) => r.damaged.push(format!("{name} (not a plain file)")), Err(_) => r.damaged.push(format!("{name} (cannot be read)")) } }
+    for (n, sha) in list { let name = n.to_string(); match place(root, n) { Ok((p, Here::File(s))) => todo.push((p, s, sha, name)), Ok((_, Here::Nothing)) => r.missing.push(name), Ok((_, Here::Other)) => r.bad(root, &name, " (not a plain file)"), Err(_) => r.bad(root, &name, " (cannot be read)") } }
     let total = todo.iter().map(|t| t.1).sum(); let mut done = 0;
     for (p, size, sha, name) in todo {
-        let start = done;
+        let start = done; let was = folder::touched(root, &name);
         let got = folder::sha_cold(&p, stop, &mut |n| { done += n; tell(Progress { phase: "verify", done: done.min(total), total, what: name.clone() }) });
-        match got { Ok(h) if h == sha || also(&name, &h) => r.good += 1, Ok(_) => r.damaged.push(name), Err(e) if e == STOPPED => return Err(e), Err(_) => r.damaged.push(format!("{name} (cannot be read)")) }
+        match got { Ok(h) if h == sha || also(&name, &h) => r.good += 1, Ok(_) => { r.stamps.insert(name.clone(), was); r.damaged.push(name) } Err(e) if e == STOPPED => return Err(e), Err(_) => { r.damaged.push(format!("{name} (cannot be read)")); r.stamps.insert(name, was); } }
         done = start + size;
     }
     Ok(r)

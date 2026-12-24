@@ -122,6 +122,10 @@ impl Lab {
         let r = run_on(&Job { net: &self.net, base: &base, release: &self.rel, cache: self.dir.clone(), journal: self.dir.join("j"), stop: &stop, tell: &tell }, p, &self.stick, open); (r, seen.into_inner().unwrap())
     }
     fn plan(&self, wanted: &[&str]) -> UpdatePlan { plan(&look(&self.stick).unwrap(), &self.rel, &ids(wanted)).unwrap() }
+    /// A new plan, going on with an update that was begun.
+    fn go_on(&self, wanted: &[&str]) -> UpdatePlan { let b = begun(&self.stick); plan(&look(&self.stick).unwrap(), &self.rel, &if b.is_empty() { ids(wanted) } else { b }).unwrap() }
+    /// A plan that repairs what a check has found.
+    fn repair(&self, r: &check::Report, wanted: &[&str]) -> UpdatePlan { plan(&look_on(&self.stick, &Default::default(), Some(r)).unwrap(), &self.rel, &ids(wanted)).unwrap() }
     fn check(&self) -> check::Report { check::run(&self.stick, &AtomicBool::new(false), &|_| {}).unwrap() }
     fn boot_state(&self) -> String { check::boot(&self.stick, &self.part(), Some(&self.rel), &AtomicBool::new(false), &|_| {}).unwrap() }
     /// The person's files, and everything outside the boot partition.
@@ -173,8 +177,8 @@ fn stopping_anywhere_and_going_on() {
         if r.is_ok() { assert!(seen.len() <= k + 1); last.fetch_max(k, SeqCst); break } assert_eq!(r.unwrap_err(), STOPPED, "{k}");
         // whatever happened, the stick can be read, and only the boot partition may be unfinished
         let c = l.check(); assert_eq!((c.missing, c.damaged), (vec![], vec![]), "{k}"); if notes(&seen).iter().any(|n| n.contains("not finished")) { boots.fetch_add(1, SeqCst); assert!(l.boot_state().starts_with("damaged: ") && c.boot.starts_with("damaged: ")); let mut b = vec![0; 4096]; l.part().read(0, &mut b).unwrap(); assert!(b == [0; 4096]); }
-        // once with the same plan, once with a new one from what the stick remembers
-        let p = if k % 2 == 0 || begun(&l.stick).is_empty() { p } else { plan(&look(&l.stick).unwrap(), &l.rel, &begun(&l.stick)).unwrap() };
+        // with the same plan if nothing was changed yet, otherwise with a new one from what the stick remembers
+        let p = if begun(&l.stick).is_empty() { p } else { assert!(l.go(&p, 0).0.unwrap_err().contains("changed since then")); l.go_on(WANT) };
         l.go(&p, 0).0.unwrap_or_else(|e| panic!("{k}: {e}")); l.finished("0.2.0"); assert!(files(&l) == want, "{k}");
     }); });
     assert!(last.load(SeqCst) > 12 && boots.load(SeqCst) > 0);
@@ -182,8 +186,8 @@ fn stopping_anywhere_and_going_on() {
 #[test]
 fn the_power_fails() {
     // the new file is in its place, but the lists do not know it yet
-    let l = lab("grub"); let p = l.plan(WANT); fs::write(l.stick.join("models/model.gguf"), data(4, 250_000)).unwrap(); fs::write(l.stick.join("docs/zim/wiki_2026-12.zim"), data(3, 9 << 20)).unwrap(); fs::write(l.stick.join("apps/win-x64/ddayos.exe"), b"the new program").unwrap();
-    let (r, seen) = l.go(&p, 0); r.unwrap(); assert!(notes(&seen).iter().all(|n| n.contains("wiki_2026-12.zim. From now on")), "{:?}", notes(&seen)); l.finished("0.2.0"); assert!(!l.asked.lock().unwrap().iter().any(|a| a.contains("2026-12") || a.contains("model")));
+    let l = lab("grub"); fs::write(l.stick.join("models/model.gguf"), data(4, 250_000)).unwrap(); fs::write(l.stick.join("docs/zim/wiki_2026-12.zim"), data(3, 9 << 20)).unwrap(); fs::write(l.stick.join("apps/win-x64/ddayos.exe"), b"the new program").unwrap();
+    let (r, seen) = l.go(&l.plan(WANT), 0); r.unwrap(); assert!(notes(&seen).iter().all(|n| n.contains("wiki_2026-12.zim. From now on")), "{:?}", notes(&seen)); l.finished("0.2.0"); assert!(!l.asked.lock().unwrap().iter().any(|a| a.contains("2026-12") || a.contains("model")));
     // a part that was begun: a good one is used, one with garbage at its end is thrown away
     for good in [true, false] {
         let l = lab("grub"); let p = l.plan(WANT); let i = &l.rel.items[0]; let root = folder::root(&l.stick).unwrap(); folder::begin_stage(&root, &|_| true).unwrap(); let mut b = data(3, 9 << 20)[..5 << 20].to_vec(); if !good { b[4_000_000..].fill(0) } fs::write(folder::staged(&root, &i.dest, &i.sha256), b).unwrap();
@@ -192,15 +196,15 @@ fn the_power_fails() {
     // the last step was cut: everything is done, but only the first copy of the lists is whole
     let l = lab("grub"); l.go(&l.plan(WANT), 0).0.unwrap(); let root = folder::root(&l.stick).unwrap(); folder::begin_stage(&root, &|_| true).unwrap(); Lists::read(&root).unwrap().save(&root).unwrap(); fs::write(l.stick.join("manifest.json"), "{").unwrap(); l.go(&l.plan(WANT_NEW), 0).0.unwrap(); l.finished("0.2.0");
     // the lists name the new file already, the old one is still there
-    let l = lab("grub"); let p = l.plan(WANT); let root = folder::root(&l.stick).unwrap(); folder::begin_stage(&root, &|_| true).unwrap(); let mut s = Lists::read(&root).unwrap(); s.put_item(&l.rel.items[0]); s.save(&root).unwrap(); l.go(&p, 0).0.unwrap(); l.finished("0.2.0");
+    let l = lab("grub"); let root = folder::root(&l.stick).unwrap(); folder::begin_stage(&root, &|_| true).unwrap(); let mut s = Lists::read(&root).unwrap(); s.put_item(&l.rel.items[0]); s.save(&root).unwrap(); l.go(&l.plan(WANT), 0).0.unwrap(); l.finished("0.2.0");
 }
 #[test]
 fn downloads_that_go_wrong() {
     let l = lab("grub"); let p = l.plan(WANT); let before = l.tree(); let set = |a| { l.files.lock().unwrap().insert("wiki_2026-12-2026-12".into(), a); };
     let mut wrong = data(3, 9 << 20); wrong[8_000_000] ^= 1; set(Answer::Good(wrong)); let e = l.go(&p, 0).0.unwrap_err(); assert!(e.contains("checksum is wrong"), "{e}");
     let c = l.check(); assert_eq!((c.missing.len(), c.damaged.len()), (0, 0)); assert_eq!(l.tree()["docs/zim/wiki_2026-06.zim"], before["docs/zim/wiki_2026-06.zim"]); assert!(l.boot_state().starts_with("good") || l.boot_state().starts_with("not checked")); // the old one is there, the boot partition was not begun
-    set(Answer::Gone); assert!(l.go(&p, 0).0.unwrap_err().contains("404")); l.untouched();
-    set(Answer::Shaky(data(3, 9 << 20), AtomicUsize::new(0))); l.go(&p, 0).0.unwrap(); l.finished("0.2.0");
+    set(Answer::Gone); assert!(l.go(&l.go_on(WANT), 0).0.unwrap_err().contains("404")); l.untouched();
+    set(Answer::Shaky(data(3, 9 << 20), AtomicUsize::new(0))); l.go(&l.go_on(WANT), 0).0.unwrap(); l.finished("0.2.0");
 }
 #[test]
 fn a_full_stick() {
@@ -211,7 +215,7 @@ fn a_full_stick() {
     // the old one is deleted only if the new one can be had
     l.files.lock().unwrap().insert("wiki_2026-12-2026-12".into(), Answer::Gone); let e = l.go(&p, 0).0.unwrap_err(); assert!(e.contains("was not deleted"), "{e}"); assert!(l.stick.join("docs/zim/wiki_2026-06.zim").exists());
     // stopped after deleting: it is missed and remembered
-    l.files.lock().unwrap().insert("wiki_2026-12-2026-12".into(), Answer::Good(data(3, 9 << 20))); let mut k = 1; loop { let _ = l.go(&p, k); if !l.stick.join("docs/zim/wiki_2026-06.zim").exists() { break } k += 1; }
+    l.files.lock().unwrap().insert("wiki_2026-12-2026-12".into(), Answer::Good(data(3, 9 << 20))); let mut k = 1; loop { let _ = l.go(&l.go_on(&["model", "one", "wiki_2026-06"]), k); if !l.stick.join("docs/zim/wiki_2026-06.zim").exists() { break } k += 1; }
     if !l.stick.join("docs/zim/wiki_2026-12.zim").exists() { assert_eq!(l.check().missing, ["docs/zim/wiki_2026-06.zim"]); let f = look(&l.stick).unwrap(); assert!(f.items.iter().any(|h| h.id == "wiki_2026-06" && h.size == 0)); assert!(begun(&l.stick).contains(&"wiki_2026-12".to_string())); }
     let p = plan(&look(&l.stick).unwrap(), &l.rel, &begun(&l.stick)).unwrap(); assert!(p.problem.is_empty(), "{}", p.problem); l.go(&p, 0).0.unwrap(); l.finished("0.2.0");
     // less room than agreed: the person did not say yes to deleting first
@@ -235,7 +239,7 @@ fn links_on_the_stick_lead_nowhere() {
     let l = lab("grub"); let out = l.dir.join("outside"); fs::create_dir(&out).unwrap(); let p = l.plan(WANT);
     for n in ["wiki_2026-06.zim", "bye.zim"] { fs::copy(l.stick.join("docs/zim").join(n), out.join(n)).unwrap(); } fs::copy(l.stick.join("docs/zim/mine.zim"), out.join("mine.zim")).unwrap(); fs::remove_dir_all(l.stick.join("docs/zim")).unwrap(); std::os::unix::fs::symlink(&out, l.stick.join("docs/zim")).unwrap();
     fs::remove_file(l.stick.join("models/model.gguf")).unwrap(); fs::write(l.dir.join("secret"), "secret").unwrap(); std::os::unix::fs::symlink(l.dir.join("secret"), l.stick.join("models/model.gguf")).unwrap();
-    let (r, seen) = l.go(&p, 0); r.unwrap(); assert!(notes(&seen).len() >= 3); assert_eq!(fs::read_dir(&out).unwrap().count(), 3); assert_eq!(fs::read(l.dir.join("secret")).unwrap(), b"secret"); l.untouched();
+    assert!(l.go(&p, 0).0.is_err()); let (r, seen) = l.go(&l.plan(WANT), 0); r.unwrap(); assert!(notes(&seen).len() >= 3); assert_eq!(fs::read_dir(&out).unwrap().count(), 3); assert_eq!(fs::read(l.dir.join("secret")).unwrap(), b"secret"); l.untouched();
 }
 #[test]
 fn a_stick_that_lies() {
@@ -244,7 +248,7 @@ fn a_stick_that_lies() {
     fs::write(l.stick.join("SHA256SUMS"), &s).unwrap(); for bad in ["", "{", "[]", "{\"items\": 1}", &m.replace("docs/zim/bye.zim", "../bye.zim")] { fs::write(l.stick.join("manifest.json"), bad).unwrap(); assert!(look(&l.stick).is_err()); assert!(l.go(&p, 0).0.is_err()); }
     fs::remove_file(l.stick.join("manifest.json")).unwrap(); assert!(look(&l.stick).is_err()); fs::write(l.stick.join("manifest.json"), &m).unwrap(); assert!(l.tree() == before);
     // foreign folder in the place of the staging folder
-    fs::create_dir(l.stick.join(folder::STAGE)).unwrap(); fs::write(l.stick.join(folder::STAGE).join("thesis.doc"), "mine").unwrap(); assert!(l.go(&p, 0).0.unwrap_err().contains("did not make")); assert_eq!(l.read("ddayos-update/thesis.doc").unwrap(), b"mine");
+    fs::create_dir(l.stick.join(folder::STAGE)).unwrap(); fs::write(l.stick.join(folder::STAGE).join("thesis.doc"), "mine").unwrap(); assert!(l.go(&l.plan(WANT), 0).0.unwrap_err().contains("did not make")); assert_eq!(l.read("ddayos-update/thesis.doc").unwrap(), b"mine");
 }
 #[test]
 fn an_old_plan_may_not_do_more() {
@@ -431,8 +435,8 @@ fn the_advice_in_the_notes_works() {
 /// Files that systems put into every folder, and files of the person in the staging folder.
 #[test]
 fn foreign_files_in_the_staging_folder_block_nothing() {
-    let l = lab("grub"); let p = l.plan(WANT); let mut k = 8; while !l.stick.join(folder::STAGE).join("lists.json").exists() { let _ = l.go(&p, k); k += 1; } for n in ["._lists.json", ".DS_Store", "Thumbs.db", "desktop.ini", "thesis.doc"] { put(&l, &format!("{}/{n}", folder::STAGE), b"x"); }
-    l.go(&p, 0).0.unwrap(); assert_eq!(look(&l.stick).unwrap().version, "0.2.0"); assert!(begun(&l.stick).is_empty()); let names: Vec<String> = l.tree().into_keys().filter(|k| k.starts_with(folder::STAGE)).collect(); assert_eq!(names.len(), 5, "{names:?}"); // only our own are gone
+    let l = lab("grub"); let mut k = 8; while !l.stick.join(folder::STAGE).join("lists.json").exists() { let _ = l.go(&l.go_on(WANT), k); k += 1; } for n in ["._lists.json", ".DS_Store", "Thumbs.db", "desktop.ini", "thesis.doc"] { put(&l, &format!("{}/{n}", folder::STAGE), b"x"); }
+    l.go(&l.go_on(WANT), 0).0.unwrap(); assert_eq!(look(&l.stick).unwrap().version, "0.2.0"); assert!(begun(&l.stick).is_empty()); let names: Vec<String> = l.tree().into_keys().filter(|k| k.starts_with(folder::STAGE)).collect(); assert_eq!(names.len(), 5, "{names:?}"); // only our own are gone
     let c = l.check(); assert!(c.unlisted.contains(&"ddayos-update/".to_string()), "{:?}", c.unlisted);
     // now the folder is not in use, and a file of the person in it stops the next update before anything is changed
     let before = l.tree(); let mut q = l.plan(WANT_NEW); q.changes.iter_mut().find(|c| c.id == "programs").unwrap().kind = "programs".into(); let e = l.go(&q, 0).0.unwrap_err(); assert!(e.contains("thesis.doc") && e.contains("Nothing was changed"), "{e}"); assert!(l.tree() == before);
@@ -447,7 +451,7 @@ fn programs_one_by_one_only_if_the_plan_said_so() {
 /// Damage found by a check is repaired when the plan knows of it.
 #[test]
 fn damage_that_a_check_found_is_repaired() {
-    let harm = |l: &Lab, n: &str| { let mut b = l.read(n).unwrap(); let k = b.len() / 2; b[k] ^= 1; put(l, n, &b); }; let checked = |l: &Lab, w: &[&str]| { let f = Found { damaged: l.check().damaged, ..look(&l.stick).unwrap() }; plan(&f, &l.rel, &ids(w)).unwrap() };
+    let harm = |l: &Lab, n: &str| { let mut b = l.read(n).unwrap(); let k = b.len() / 2; b[k] ^= 1; put(l, n, &b); }; let checked = |l: &Lab, w: &[&str]| l.repair(&l.check(), w);
     let l = lab("grub"); l.go(&l.plan(WANT), 0).0.unwrap(); let bad = ["models/model.gguf", "docs/html/one.pdf", "apps/win-x64/ddayos.exe"]; for n in bad { harm(&l, n); } assert_eq!(l.check().damaged.len(), 3);
     assert!(all_keep(&l.plan(WANT_NEW))); // nobody knows of it
     let p = checked(&l, WANT_NEW); assert_eq!(kinds(&p)[..3], [("programs", "programs"), ("replace", "model"), ("replace", "one")]); assert!(p.changes[..3].iter().all(|c| c.title.contains("damaged") && c.damaged.len() == 1), "{p:?}"); assert!(p.changes[3..].iter().all(|c| c.kind == "keep"));
@@ -487,4 +491,57 @@ fn waiting_parts_make_room_for_programs() {
     // really no room: that is said, with what can be done, and the parts stay
     let i = l.item("doc2", "1", "docs/zim/doc2.zim", &doc); l.rel.items.push(i.clone()); let p = l.plan(&["doc", "doc2"]); assert!(!p.problem.is_empty()); folder::DISK.set(None); let p = l.plan(&["doc", "doc2"]); folder::ROOM.set(Some(150 << 20)); let done = AtomicBool::new(false);
     let (r, _) = l.go_while(&p, &|| panic!(), &|p| if p.phase == "update" && !done.swap(true, SeqCst) { folder::ROOM.set(Some(1 << 20)); }); folder::ROOM.set(None); if let Err(e) = r { assert!(e.contains("Take a document or a model off the list"), "{e}") } l.untouched();
+}
+
+// ---- found by the second review, 25 December
+/// Pull the stick out and put another one into its place.
+fn swap_in(l: &Lab, other: &Lab) { fs::rename(&l.stick, l.dir.join("pulled")).unwrap(); fs::rename(&other.stick, &l.stick).unwrap(); }
+/// A stick on which 0.2.0 was put already.
+fn updated() -> Lab { let l = lab("grub"); l.go(&l.plan(WANT), 0).0.unwrap(); l }
+fn harm(l: &Lab, n: &str, at: usize) -> Vec<u8> { let mut b = l.read(n).unwrap(); b[at] ^= 1; put(l, n, &b); b }
+fn no_boot() -> Res<Option<Boot>> { panic!("the drive is asked for") }
+
+/// Before "Update" is pressed, another stick comes into the same place. Nothing for the boot partition is in the plan, so the drive is not opened.
+#[test]
+fn the_plan_of_one_stick_is_not_carried_out_on_another() {
+    let (a, b) = (updated(), updated()); let p = a.plan(&["wiki_2026-12", "model", "one"]); assert_eq!(kinds(&p)[0], ("remove", "far")); swap_in(&a, &b); let before = a.tree();
+    let e = a.go_with(&p, 0, &no_boot).0.unwrap_err(); assert!(e.contains("not the one this plan was made for") && e.contains("Nothing was changed"), "{e}"); assert!(a.tree() == before);
+}
+/// A twin: every file and every time is the same. Only the volume and the serial number of the drive tell them apart.
+#[test]
+fn a_twin_is_another_stick() {
+    let a = updated(); let p = a.plan(&["wiki_2026-12", "model", "one"]); let twin = a.dir.join("twin");
+    fn copy(a: &Path, b: &Path) { fs::create_dir_all(b).unwrap(); for e in fs::read_dir(a).unwrap().flatten() { let to = b.join(e.file_name()); if e.path().is_dir() { copy(&e.path(), &to) } else { fs::copy(e.path(), &to).unwrap(); File::options().write(true).open(&to).unwrap().set_modified(e.metadata().unwrap().modified().unwrap()).unwrap(); } } }
+    copy(&a.stick, &twin); fs::rename(&a.stick, a.dir.join("pulled")).unwrap(); fs::rename(&twin, &a.stick).unwrap(); let before = a.tree(); assert!(a.go_with(&p, 0, &no_boot).0.unwrap_err().contains("not the one")); assert!(a.tree() == before);
+    // and by the drive, whatever is on it
+    let one = disks::Stick { serial: "A1".into(), size: 5, ..Default::default() }; let two = disks::Stick { serial: "B2".into(), ..one.clone() }; let p = plan(&look_on(&a.stick, &one, None).unwrap(), &a.rel, &ids(&["one"])).unwrap(); assert_eq!(p.drive, "A1 5");
+    let (stop, base) = (AtomicBool::new(false), Base::Dir(a.dir.clone())); let j = Job { net: &a.net, base: &base, release: &a.rel, cache: a.dir.clone(), journal: a.dir.join("j"), stop: &stop, tell: &|_| {} };
+    assert!(run(&j, &p, &a.stick, &two).unwrap_err().contains("not the one")); assert!(a.tree() == before); assert!(run(&j, &p, &a.stick, &disks::Stick { id: "no such drive".into(), ..one.clone() }).is_err()); assert!(a.tree() == before); run(&j, &p, &a.stick, &one).unwrap(); assert!(a.read("models/model.gguf").is_none());
+}
+/// The same stick, but something of ours on it changed after the plan was made: a document came or went, a file was changed, other lists.
+#[test]
+fn a_plan_counts_only_for_what_was_there() {
+    let changes: [&dyn Fn(&Lab); 4] = [&|l| { harm(l, "models/model.gguf", 5); }, &|l| fs::remove_file(l.stick.join("docs/html/one.pdf")).unwrap(), &|l| { l.go(&l.plan(&["model", "one", "far", "two", "wiki_2026-12"]), 0).0.unwrap(); }, &|l| { let p = l.stick.join("models/model.gguf"); File::options().write(true).open(p).unwrap().set_modified(std::time::UNIX_EPOCH).unwrap() }];
+    for (k, change) in changes.iter().enumerate() { let l = updated(); let p = l.plan(&["wiki_2026-12", "one", "two"]); change(&l); let before = l.tree(); let e = l.go(&p, 0).0.unwrap_err(); assert!(e.contains("changed since then") && e.contains("Nothing was changed"), "{k}: {e}"); assert!(l.tree() == before, "{k}"); l.go(&l.plan(&["wiki_2026-12", "one", "two"]), 0).0.unwrap(); }
+    // files of the person do not matter, and a plan that does not say what it is for is none
+    let l = updated(); let p = l.plan(&["wiki_2026-12", "one"]); assert!(l.go(&UpdatePlan { mark: String::new(), ..p.clone() }, 0).0.is_err()); put(&l, "my-files/new.txt", b"x"); fs::remove_file(l.stick.join("my-files/new.txt")).unwrap(); put(&l, "docs/zim/mine2.zim", b"mine"); l.go(&p, 0).0.unwrap(); assert_eq!(l.read("docs/zim/mine2.zim").unwrap(), b"mine"); assert!(l.read("models/model.gguf").is_none());
+}
+/// What a check found on one stick says nothing about another one, and nothing about a file that was touched after it was read.
+#[test]
+fn damage_counts_only_for_the_file_that_was_read() {
+    let n = "models/model.gguf"; let (a, b) = (updated(), updated()); harm(&a, n, 5); let report = a.check(); assert_eq!(report.damaged, [n]); let mine = harm(&b, n, 9);
+    let p = a.repair(&report, WANT_NEW); assert_eq!(kinds(&p)[0], ("replace", "model")); swap_in(&a, &b); assert!(a.go_with(&p, 0, &no_boot).0.is_err()); assert!(a.read(n).unwrap() == mine);
+    let f = look_on(&a.stick, &Default::default(), Some(&report)).unwrap(); assert_eq!((f.damaged.len(), f.changed.as_slice()), (0, &[n.to_string()][..])); assert!(all_keep(&a.repair(&report, WANT_NEW)));
+    // the same stick: the person puts another file there after the check
+    let l = updated(); harm(&l, n, 5); harm(&l, "docs/html/one.pdf", 1); let report = l.check(); put(&l, n, b"mine"); let f = look_on(&l.stick, &Default::default(), Some(&report)).unwrap(); assert_eq!((f.damaged.as_slice(), f.changed.as_slice()), (&["docs/html/one.pdf".to_string()][..], &[n.to_string()][..]));
+    let p = l.repair(&report, WANT_NEW); assert_eq!(p.changes.iter().flat_map(|c| c.damaged.clone()).collect::<Vec<_>>(), ["docs/html/one.pdf"]); let (r, seen) = l.go(&p, 0); r.unwrap(); assert_eq!(l.read(n).unwrap(), b"mine"); assert!(notes(&seen).iter().any(|t| t.contains(n))); assert_eq!(l.check().damaged, [n]);
+    // the report survives the way through the window
+    let r: check::Report = serde_json::from_str(&serde_json::to_string(&report).unwrap()).unwrap(); assert_eq!(r, report);
+}
+/// Without its stick nothing can be read. That is no damage.
+#[test]
+fn a_stick_pulled_out_during_a_check_is_not_called_damaged() {
+    let l = updated(); let done = AtomicBool::new(false); let r = check::run(&l.stick, &AtomicBool::new(false), &|_| if !done.swap(true, SeqCst) { let _ = fs::rename(&l.stick, l.dir.join("pulled")); });
+    if cfg!(windows) && l.stick.exists() { return } // a folder with an open file is not renamed there
+    let e = r.unwrap_err(); assert!(e.contains("pulled out") && e.contains("not finished"), "{e}");
 }
