@@ -4,10 +4,10 @@
   const gone = { ...F.found };
   const plan = (found, wanted) => {
     const stem = id => id.replace(/[_-]\d{4}-\d{2}[a-z]?$/, ""), changes = [], add = (kind, id, title, from, to, download, delete_first = false) => changes.push({ kind, id, title, from, to, download, needs: download, delete_first });
-    for (const id of wanted.items) { const i = RELEASE.items.find(x => x.id === id), h = found.items.find(x => stem(x.id) === stem(id)); if (!i) add("keep", id, h.title, h.version, "", 0); else if (!h) add("add", id, i.title, "", i.version, i.size); else if (h.id === id) add("keep", id, i.title, h.version, i.version, 0); else add("replace", id, i.title, h.version, i.version, i.size, i.size > F.tight); }
-    for (const h of found.items) if (!wanted.items.some(id => stem(id) === stem(h.id))) add("remove", h.id, h.title, h.version, "", 0);
-    for (const r of wanted.regions) { const n = r.includes("=") ? r.split("=")[0] : RELEASE.regions[r].name; add(found.maps.some(m => m.title === n) ? "keep" : "add", r, "Map: " + n, "", "", found.maps.some(m => m.title === n) ? 0 : 5e8); }
-    if (found.version !== RELEASE.version) { add("boot", "boot", "The DDayOS system", found.version, RELEASE.version, 9e8); add("programs", "programs", "Programs and pages", found.version, RELEASE.version, 1e8); }
+    for (const id of wanted) { const i = RELEASE.items.find(x => x.id === id), h = found.items.find(x => stem(x.id) === stem(id)); if (!i) add("keep", id, h.title, h.version, "", 0); else if (!h || !h.size) add("add", id, i.title, "", i.version, i.size); else if (h.id === id) add("keep", id, i.title, h.version, i.version, 0); else add("replace", id, i.title, h.version, i.version, i.size, i.size > F.tight); }
+    for (const h of found.items) if (!wanted.some(id => stem(id) === stem(h.id))) add("remove", h.id, h.title, h.version, "", 0);
+    if (found.version !== RELEASE.version) { add("boot", "boot", "The system that starts from the stick", found.version, RELEASE.version, 9e8); add("programs", "programs", "Programs, pages and emergency cards", found.version, RELEASE.version, 1e8); }
+    else { add("keep", "boot", "The system that starts from the stick", found.version, RELEASE.version, 0); add("keep", "programs", "Programs, pages and emergency cards", found.version, RELEASE.version, 0); }
     const download = changes.reduce((a, c) => a + c.download, 0); return { changes, download, room_after: found.free - 1e8, problem: F.problem || "" };
   };
   const answers = {

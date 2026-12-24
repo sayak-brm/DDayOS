@@ -18,10 +18,10 @@ const here = f => STEPS[job][at][1] === f, go = f => show(STEPS[job].findIndex(s
 // ---- sizes
 const item = id => rel.items.find(i => i.id === id);
 const regionMb = r => r.includes("=") ? boxInfo(r.split("=")[1].split(",").map(Number)).mb : rel.regions[r].mb; // an estimate, measured exactly before anything is written
-const regionSize = r => job === "update" && had.maps.get(r)?.size && pick.zoom === had.zoom ? had.maps.get(r).size : regionMb(r) * 1e6 * DETAIL[pick.zoom];
+const regionSize = r => regionMb(r) * 1e6 * DETAIL[pick.zoom];
 const regionName = r => r.includes("=") ? r.split("=")[0] : rel.regions[r].name;
 const itemSize = i => item(i)?.size ?? (job === "update" && had.items.get(i)?.size || 0);
-const mapSize = () => (pick.world ? WORLD : 0) + pick.regions.reduce((a, r) => a + regionSize(r), 0);
+const mapSize = () => job === "update" ? had.maps : (pick.world ? WORLD : 0) + pick.regions.reduce((a, r) => a + regionSize(r), 0);
 const used = p => rel.pack.raw_size + p.items.reduce((a, i) => a + itemSize(i), 0);
 const total = () => used(pick) + mapSize();
 async function measure() { room = await invoke("room", { size: stick.size, bootMib: rel.boot_mib, savedMib: pick.saved_mib }); }
@@ -71,7 +71,7 @@ function welcome(s) {
     const [, , needs, warn] = JOBS[job]; need.replaceChildren(el("h2", { textContent: "You need" }), el("ul", {}, needs.map(t => el("li", { textContent: t }))), ...(warn ? [el("p", { className: "warn", textContent: warn })] : []));
     $("next").disabled = !rel && job !== "check";
   };
-  const box = el("fieldset", { className: "pick" }, Object.entries(JOBS).map(([k, [title, text]]) => el("label", {}, el("input", { type: "radio", name: "job", value: k, checked: job === k, onchange: () => { job = k; stick = preset = pick = null; notes = []; show(0); $("screen").querySelector(`[value=${k}]`).focus(); } }), el("div", {}, el("b", { textContent: title }), el("span", { textContent: text })))));
+  const box = el("fieldset", { className: "pick" }, Object.entries(JOBS).map(([k, [title, text]]) => el("label", {}, el("input", { type: "radio", name: "job", value: k, checked: job === k, onchange: () => { job = k; stick = preset = pick = repair = null; notes = []; show(0); $("screen").querySelector(`[value=${k}]`).focus(); } }), el("div", {}, el("b", { textContent: title }), el("span", { textContent: text })))));
   box.setAttribute("aria-label", "What do you want to do?");
   s.append(el("h1", { textContent: "DDayOS on a stick" }), el("p", { className: "lead", textContent: "An offline library, maps, emergency pages, a chat and rescue tools on one USB stick. It runs on Windows and Linux PCs, and can start a PC by itself." }), list, box, need); draw();
   const load = () => {
@@ -98,7 +98,7 @@ function chooseStick(s) {
     if (!stick) { const ok = l.filter(x => !why(x)); if (ok.length === 1) stick = ok[0]; }
     const focus = box.contains(document.activeElement);
     box.replaceChildren(...(l.length ? l.map(x => {
-      const no = why(x), r = el("input", { type: "radio", name: "stick", disabled: !!no, checked: stick?.id === x.id, onchange: () => { stick = x; preset = pick = null; $("next").disabled = false; } });
+      const no = why(x), r = el("input", { type: "radio", name: "stick", disabled: !!no, checked: stick?.id === x.id, onchange: () => { stick = x; preset = pick = repair = null; $("next").disabled = false; } });
       return el("label", {}, r, el("div", {}, el("b", { textContent: x.name || "USB stick" }), el("span", { textContent: `Serial number ${x.serial || "none"}. ${x.holds ? "On it now: " + x.holds : "It looks empty"}` }), no && el("p", { className: "no", textContent: no })), el("span", { className: "right", textContent: gb(x.size) }));
     }) : [el("p", { textContent: "No USB stick found yet." })]));
     if (focus) (box.querySelector(":checked") || $("screen")).focus();
@@ -109,7 +109,7 @@ function chooseStick(s) {
 }
 /** Start the work, and show its progress. A sentence appears here if it does not start. */
 async function begin(command, args) {
-  const mine = turn; $("next").disabled = true; $("screen").querySelector(".failed")?.remove(); result = null; last = null;
+  const mine = turn; $("next").disabled = true; $("screen").querySelector(".failed")?.remove(); result = null; last = null; said = []; read = null;
   const before = at; go(progress);
   try { await invoke(command, args); } catch (e) { if (result || turn !== mine + 1) return; show(before); const p = el("p", { className: "bad failed", textContent: String(e) }); p.setAttribute("role", "alert"); $("screen").append(p); p.scrollIntoView({ block: "nearest" }); }
 }
@@ -142,7 +142,7 @@ function contents(s) {
   const plain = t => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const draw = () => {
     const q = plain(find.value.trim()), own = pick.regions.filter(r => r.includes("=")), shown = names.filter(([k, r]) => pick.regions.includes(k) || (q ? plain(r.name).includes(q) || plain(r.continent).startsWith(q) : false));
-    const line = (key, name) => el("label", { className: "row" }, el("input", { type: "checkbox", checked: pick.regions.includes(key), onchange: e => { pick.regions = e.target.checked ? [...pick.regions, key] : pick.regions.filter(x => x !== key); again(); if (!e.target.checked) draw(); } }), el("div", {}, name, update && had.maps.has(key) && el("small", { textContent: `On the stick, from ${day(had.maps.get(key).date)}` })), el("span", { textContent: `about ${gb(regionSize(key))}` }));
+    const line = (key, name) => el("label", { className: "row" }, el("input", { type: "checkbox", checked: pick.regions.includes(key), onchange: e => { pick.regions = e.target.checked ? [...pick.regions, key] : pick.regions.filter(x => x !== key); again(); if (!e.target.checked) draw(); } }), el("div", {}, name), el("span", { textContent: `about ${gb(regionSize(key))}` }));
     list.replaceChildren(...own.map(r => line(r, regionName(r) + " (own area)")), ...shown.map(([k, r]) => line(k, r.name)), ...(!shown.length && !own.length ? [el("p", { textContent: q ? "Nothing found." : "Type the name of a country, or a continent, and tick what you need." })] : []));
   };
   find.oninput = draw;
@@ -160,9 +160,9 @@ function contents(s) {
   const mine = el("div", { className: "in" }, own, note, added), draws = el("details", {}, el("summary", { textContent: "An area of your own" }), mine);
   draws.ontoggle = () => { if (draws.open && !drawing) { drawing = areaMap(b => { f.slice(1).forEach((x, i) => { x.value = b ? b[i] : ""; }); note.textContent = added.textContent = ""; }, () => DETAIL[pick.zoom]); mine.prepend(drawing.node); } };
   const world = el("input", { type: "checkbox", checked: pick.world, onchange: e => { pick.world = e.target.checked; again(); } });
-  const maps = group("Maps", () => gb(mapSize()), el("label", { className: "row" }, world, el("div", {}, "The whole world, as an overview", update && had.world && el("small", { textContent: `On the stick, from ${day(had.world.date)}` })), el("span", { textContent: gb(WORLD) })),
+  const maps = group("Maps", () => gb(mapSize()), el("label", { className: "row" }, world, el("div", {}, "The whole world, as an overview"), el("span", { textContent: gb(WORLD) })),
     el("div", { className: "line" }, el("label", {}, "Street maps for", find), el("label", {}, "Detail", zoom)), list, draws);
-  maps.open = true; draw();
+  maps.open = true; draw(); if (update) maps.remove();
   redraw = () => { world.checked = pick.world; for (const [id, x] of ticks) x.checked = pick.items.includes(id); draw(); again(); };
   const tick = id => { const x = el("input", { type: "checkbox", checked: pick.items.includes(id), onchange: e => { pick.items = e.target.checked ? [...pick.items, id] : pick.items.filter(x => x !== id); again(); } }); ticks.set(id, x); return x; };
   for (const g of rel.groups) {
@@ -172,7 +172,7 @@ function contents(s) {
   }
   if (update) {
     const old = [...had.items.values()].filter(i => !item(i.wanted)); if (old.length) group("No longer in this release", () => { const n = old.filter(i => pick.items.includes(i.wanted)); return n.length ? `${n.length} of ${old.length}, ${gb(n.reduce((a, i) => a + i.size, 0))}` : "none"; }, el("p", { textContent: "They still work. Once deleted, they cannot be downloaded again with this release." }), ...old.map(i => el("label", { className: "row" }, tick(i.wanted), el("div", {}, i.title, el("small", { textContent: `Edition ${i.version}` })), el("span", { textContent: gb(i.size) }))));
-    s.append(el("p", { className: "after", textContent: "The boot menu and the size of the encrypted area stay as they are. To change them, make the stick again." })); again(); return;
+    s.append(el("p", { className: "after", textContent: "The maps, the boot menu and the size of the encrypted area stay as they are. To change them, make the stick again." })); again(); return;
   }
   group("Encrypted area for saved files", () => `${pick.saved_mib / 1024} GB`, el("p", { textContent: "Used when you start a PC from the stick and want to keep settings and files. You choose its passphrase there." }), el("div", { className: "line" }, el("label", {}, "Size", el("select", { onchange: async e => { pick.saved_mib = +e.target.value; await measure(); again(); } }, SAVED.map(n => new Option(`${n} GB`, n * 1024, false, n * 1024 === pick.saved_mib))))));
   const radio = (v, title, text) => el("label", {}, el("input", { type: "radio", name: "menu", value: v, checked: pick.menu === v, onchange: () => menu(v) }), el("div", {}, el("b", { textContent: title }), el("span", { textContent: text })));
@@ -213,15 +213,15 @@ const WORKING = {
   update: ["Your own files are not touched. If something breaks off, start the update again.", "What is already changed stays changed, and some parts may be missing until you update again. Your own files are not touched."],
   check: ["Nothing on the stick is changed.", "The check is not finished. Nothing on the stick was changed."],
 };
-let speed = [];
+let speed = [], said = []; // said: sentences about things that were not done
 function progress(s) {
   s.append(el("h1", { id: "phase", textContent: "Starting…" }), el("div", { id: "big", className: "bar wait" }, el("i")), el("p", { id: "what" }), el("p", { id: "left", className: "lead" }), el("p", { textContent: `You can use the PC meanwhile. Do not pull the stick out. ${WORKING[job][0]}` }));
   $("phase").setAttribute("aria-live", "polite"); $("back").hidden = true; $("next").textContent = "Stop"; $("next").className = "";
   onNext = async () => { if (await dialog("Stop now?", [el("p", { textContent: WORKING[job][1] })], [["Go on", false, true], ["Stop", true]])) { $("next").disabled = true; $("next").textContent = "Stopping…"; invoke("stop"); } };
 }
 listen("progress", ({ payload: p }) => {
-  if (!here(progress)) return;
-  if (last?.phase !== p.phase) { speed = []; $("phase").textContent = job === "check" && p.phase === "check" ? "Reading every file on the stick" : PHASES[p.phase] || "Working"; }
+  if (!here(progress)) return; if (p.phase === "note") { if (said.length < 100) said.push(p.what); return; }
+  if (last?.phase !== p.phase) { speed = []; $("phase").textContent = job === "check" && p.phase === "verify" ? "Reading every file on the stick" : PHASES[p.phase] || "Working"; }
   last = p; const known = p.total > 0; $("big").className = known ? "bar" : "bar wait"; $("big").firstChild.style.width = known ? `${p.done / p.total * 100}%` : "";
   $("what").textContent = known ? `${p.what}. ${gb(p.done)} of ${gb(p.total)}` : p.what;
   const now = performance.now(); speed.push([now, p.done]); while (speed.length > 2 && now - speed[0][0] > 30000) speed.shift();
@@ -243,10 +243,10 @@ function done(s) {
     $("next").textContent = "Back to the start"; onNext = restart;
   } else {
     s.append(el("h1", { textContent: result?.stopped ? "Stopped" : "It did not work" }), result?.stopped ? el("p", { className: "lead", textContent: { make: "The stick is not usable yet. Start again with the same choices to go on.", update: "The update is not finished, and parts may be missing. Start it again to go on. Your own files were not touched.", check: "The check was not finished. Nothing on the stick was changed." }[job] }) : el("p", { className: "bad", textContent: result?.message || "" }));
-    $("back").hidden = false; $("back").textContent = job === "make" ? "Change something" : "Back to the start"; $("next").textContent = "Try again"; onBack = job === "make" ? () => go(contents) : restart; onNext = { make: () => go(review), update: () => go(present), check: () => begin("start_check", { stick }) }[job];
+    $("back").hidden = false; $("back").textContent = job === "make" ? "Change something" : "Back to the start"; $("next").textContent = "Try again"; onBack = job === "make" ? () => go(contents) : restart; onNext = { make: () => go(review), update: () => go(present), check: () => begin("start_check", { stick }) }[job]; s.append(...remarks());
   }
 }
-function restart() { stick = preset = pick = null; notes = []; job = "make"; show(0); }
+function restart() { stick = preset = pick = repair = null; notes = []; job = "make"; show(0); }
 
 (async () => {
   about = await invoke("about");

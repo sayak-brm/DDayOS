@@ -6,7 +6,9 @@ Status: **version 1 is built** (`wizard/`), not released. This page is the plan 
 - The helper with administrator rights only reads and writes blocks on one checked stick. Laying out, downloading and checking happen without rights.
 - A macOS program is built as well. It was only compiled, never run.
 - The boot menu can be chosen: GRUB (default) or Limine, with a warning.
-- Not in version 1: updating or checking an existing stick, drawing a map area with the mouse, saving a selection as a file.
+- Added after version 1: updating and checking an existing stick, drawing a map area (mouse, touch or keyboard), saving a selection as a file, and naming what can go when it is too much. **The window of these was only tested with made-up sticks, plans and reports** (`tests/wizard/ui.py`, in Chrome). No real stick was updated or checked through the window, and it was not opened in WebView2 or WebKitGTK.
+- An update leaves maps, the boot menu and the encrypted area as they are. To change those, make the stick again.
+- An area cannot cross the 180 degree line: the window refuses it and says to add two. Splitting it by itself would turn a mistyped west and east into a map of nearly the whole world.
 
 Sizes are measured (24 December 2026) unless marked *estimate*. GB is 10^9 bytes, as on a stick's label.
 
@@ -139,7 +141,7 @@ The same rules as `write-image.ps1` and `write-image.sh`, now in the helper:
 | Downloads | a local server that breaks off, stalls, sends wrong bytes, ignores ranges, answers 403 and 404 |
 | Interruptions | stop at every step, start again, compare hashes |
 | Result | boot each preset in QEMU with Secure Boot, using the existing boot tests |
-| Window | screenshots at several sizes, keyboard only, screen reader names |
+| Window | `tests/wizard/ui.py`: screenshots at three sizes, keyboard only, names for screen readers, wrong selection files. With a made-up Rust side. No real screen reader was used |
 | By hand | one real stick of each size on Windows and on Linux |
 
 ## 9. Build order
@@ -153,7 +155,7 @@ S is small, M is medium, L is large, compared with each other.
 5. **M** The window: seven screens in the DDayOS look.
 6. **M** Tests from section 8, then the three presets booted in QEMU and on real sticks.
 7. **S** Packages: Windows installer and portable program, Linux AppImage.
-8. **M** Later: update a stick in place, which shares the signed list and the download part.
+8. **M** Update a stick in place, which shares the signed list and the download part. *Built; see the top for what is tested*
 
 Steps 1 and 3 do not wait for any decision.
 
