@@ -2,11 +2,11 @@
 // Runs inside the sandboxed frame, before the widget. The walls are the frame's sandbox and the policy sent by widget.rs.
 // This script adds two things: it closes gaps that some browsers leave open, and it makes ordinary small web code work here.
 (() => {
+  document.currentScript.remove(); // the widget finds an empty page
   if (parent === window || parent !== top) return; // only directly inside the chat
   const own = Object.defineProperty, def = (o, k, value) => own(o, k, { value, writable: true, configurable: true });
 
-  // ---- gaps. WebRTC is not covered by any page policy. Chromium without Connection-Allowlist also lets <link rel=prerender> out,
-  // and looks up the address of a page it then refuses to open.
+  // ---- gaps. WebRTC is not covered by any page policy, and Chromium without Connection-Allowlist lets <link rel=prerender> out.
   for (const k of ["RTCPeerConnection", "webkitRTCPeerConnection", "mozRTCPeerConnection", "RTCIceGatherer", "RTCDataChannel", "WebTransport", "XSLTProcessor", "customElements", "CustomElementRegistry", "documentPictureInPicture"]) def(window, k, undefined);
   const BAD = "link,meta,base,iframe,frame,frameset,object,embed,portal,fencedframe", bad = new Set(BAD.split(","));
   const tags = new RegExp(`<(?=(?:[^\\s<>/]*:)?(?:${BAD.replaceAll(",", "|")})(?:[\\s/>]|$))`, "gi"), clean = h => String(h).replace(tags, "<x-");
@@ -24,8 +24,7 @@
   for (const [o, k, at] of [[Element, "insertAdjacentHTML", 1], [Element, "setHTMLUnsafe", 0], [ShadowRoot, "setHTMLUnsafe", 0], [Range, "createContextualFragment", 0]]) {
     const f = o.prototype[k]; if (f) def(o.prototype, k, function (...a) { a[at] = clean(a[at]); return f.apply(this, a); });
   }
-  // No page can be opened from here. The policy refuses it too; this stops it before the browser looks up the address.
-  window.navigation?.addEventListener("navigate", e => { if (e.cancelable) e.preventDefault(); }, true);
+  // Links stay where they are, also with the middle button or the menu. Moving the frame itself is refused by the policy of the chat page.
   for (const k of ["click", "auxclick", "contextmenu", "dragstart"]) addEventListener(k, e => { if (e.composedPath().some(n => n.localName === "a" || n.localName === "area")) e.preventDefault(); }, true);
 
   // ---- the line to the chat page. It believes nothing that arrives there.

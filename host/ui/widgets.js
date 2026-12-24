@@ -34,7 +34,7 @@ function widget(to, w, broken) {
       const own = plain ? (location.hostname === "localhost" ? "127.0.0.1" : "localhost") : "w" + [...crypto.getRandomValues(new Uint8Array(6))].map(x => x.toString(16).padStart(2, "0")).join("") + ".localhost";
       frame.src = `http://${own}:${status.frame}/`;
       timer = setInterval(() => {
-        count = 0; if (!port) { if (++waiting === 5) plain ? self.stop("The widget could not be opened.") : self.start(true); return; } // a browser that does not know such names
+        count = 0; if (!port) { if (++waiting === 12) plain ? self.stop("The widget could not be opened.") : self.start(true); return; } // a browser that does not know such names; a busy PC may need a few seconds
         if (++waiting > 8) return self.stop("It was stopped: it did not respond."); port.postMessage({ ping: 1 });
       }, 1000);
       live.add(self);

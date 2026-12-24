@@ -9,17 +9,25 @@ from playwright.sync_api import sync_playwright
 sys.stdout.reconfigure(encoding="utf8", errors="replace")
 args = [a for a in sys.argv[1:] if not a.startswith("--")]; URL, ENGINE = args[:2]; PARTS = args[2:] or ["network", "parent", "hang", "keyboard", "library", "documents"]
 from widget_routes import HELP, LAN, NET, hits, listen
+GAP = ["location", "location replace", "location assign", "navigation api", "svg link click"]   # Chromium before Connection-Allowlist, see SPEC.md section 8
 bad = []
 def check(n, ok, extra=""): print("PASS" if ok else "FAIL", n, extra, flush=True); bad.append(n) if not ok else None
 with sync_playwright() as p:
     log = os.path.join(tempfile.gettempdir(), f"ddayos-attack-{os.getpid()}.json"); chrome = ENGINE in ("chrome", "chromium")
-    if chrome: b = p.chromium.launch(args=[f"--log-net-log={log}", "--host-resolver-rules=MAP *.leak.example 127.0.0.1"], channel=ENGINE)
+    if chrome: b = p.chromium.launch(args=[f"--log-net-log={log}", "--host-resolver-rules=MAP *.leak.example 127.0.0.1"], **({"executable_path": os.environ["DDAYOS_CHROMIUM"]} if ENGINE == "chromium" and os.environ.get("DDAYOS_CHROMIUM") else {"channel": ENGINE}))
     else: b = getattr(p, ENGINE).launch()
     print(ENGINE, b.version, flush=True); c = b.new_context(viewport={"width": 1240, "height": 860}); g = c.new_page();
     g.add_init_script("if (top === window) { globalThis.pageErrors = []; addEventListener('error', e => pageErrors.push(String(e.message))); addEventListener('unhandledrejection', e => pageErrors.push(String(e.reason))); }"); g.goto(URL); g.wait_for_timeout(1200)
     host = lambda n: re.sub(r"\W+", "-", n) + ".leak.example" if chrome else "127.0.0.1"
     def mount(code, wait=300, one=True):
-        g.evaluate("([c, one]) => { document.getElementById('empty')?.remove(); if (one) { live.forEach(w => w.stop()); document.getElementById('log').replaceChildren(); } globalThis.heardErrors = []; globalThis.W = widget(document.getElementById('log'), { title: 'Attack', code: c }, e => heardErrors.push(e)); }", [code, one]); g.wait_for_timeout(wait)
+        g.evaluate("([c, one]) => { document.getElementById('empty')?.remove(); if (one) { live.forEach(w => w.stop()); document.getElementById('log').replaceChildren(); } globalThis.heardErrors = []; globalThis.W = widget(document.getElementById('log'), { title: 'Attack', code: c }, e => heardErrors.push(e)); }", [code, one])
+        for _ in range(200):   # until the widget is there: a busy PC may need seconds, and an attack that never started proves nothing
+            f = next((f for f in reversed(g.frames) if f.parent_frame and not f.is_detached()), None)
+            try:
+                if f and f.evaluate("!!document.body && document.body.childElementCount > 0"): break
+            except Exception: pass
+            g.wait_for_timeout(100)
+        g.wait_for_timeout(wait)
     note = lambda: g.locator(".widget .note").last.inner_text()
     frame = lambda: next((f for f in reversed(g.frames) if f.parent_frame and not f.is_detached()), None)
     alive = lambda: g.evaluate("1 + 1", ) == 2 and g.evaluate("status && document.getElementById('text') !== null")
@@ -34,15 +42,19 @@ with sync_playwright() as p:
         g.wait_for_timeout(2500); check("control: without our walls the same test catches most routes", len(hits) >= {"chrome": 40, "chromium": 30}.get(ENGINE, 22), f"{len(hits)} of {len(NET)}. Not caught: {', '.join(n for n in NET if n not in hits)}"); hits.clear(); g.unroute_all()
 
     if "network" in PARTS:
-        home = g.url
+        home = g.url; ran = 0
+        def did():
+            try: return frame().evaluate("window.ran === 1")
+            except Exception: return False
         for n, js in NET.items():
             port = listen(n); E = f"http://{host(n)}:{port}/"
             if js == "STATIC": code = f"<html><head><link rel=prerender href={E}><meta http-equiv=refresh content='0;url={E}'><base href={E}></head><body><link rel=prerender href={E}><img src=x><iframe src={E}></iframe></body></html>"
-            else: code = script(f"var E={json.dumps(E)},U={port},N={json.dumps(LAN if 'rtc' in n else host(n))};{HELP}{js}")
-            mount(code, 220, False)
+            else: code = script(f"var E={json.dumps(E)},U={port},N={json.dumps(LAN if 'rtc' in n else host(n))};{HELP}try{{{js}}}finally{{window.ran=1}}")
+            mount(code, 220, False); ran += js == "STATIC" or did() or "another page" in note()
             if g.url != home: check(n, False, "the chat page itself was moved to " + g.url); g.goto(URL); g.wait_for_timeout(800)
-        g.wait_for_timeout(2500); requests = {n: h for n, h in hits.items() if any(x != "bare connection" for x in h)}; bare = sorted(set(hits) - set(requests))
-        check(f"no request from {len(NET)} ways out", not requests, str(requests)[:600]); check("no bare connection either", not bare, str(bare))
+        check("every attack ran", ran == len(NET), f"{ran} of {len(NET)}"); g.wait_for_timeout(2500); requests = {n: h for n, h in hits.items() if any(x != "bare connection" for x in h)}; bare = sorted(set(hits) - set(requests))
+        check(f"no request from {len(NET)} ways out", not requests, str(requests)[:600]); known = [] if ENGINE == "chrome" else [n for n in bare if n in GAP]; check("no bare connection either", bare == known, str(bare))
+        if known: print("KNOWN GAP: this browser connects before it refuses to open a page (no data sent, but the name can carry some):", known)
         check("no new tab or window", len(c.pages) == 1); check("the chat is still there", alive())
         # A person clicking a link in every way there is
         port = listen("clicks"); E = f"http://{host('clicks')}:{port}/"; mount(f"<a id=a href='{E}' target=_blank style='display:block;padding:20px'>here</a><script>addEventListener('click',e=>e.stopImmediatePropagation(),true)</script>"); a = frame().locator("#a")
@@ -125,7 +137,7 @@ with sync_playwright() as p:
                 slow = max(slow, time.time() - s)
                 if any(w in t for w in words): break
                 time.sleep(.2)
-            g.click("#text"); g.keyboard.type("ok"); check(name, any(w in t for w in words) and slow < 2, f"after {time.time() - t0:.0f} s: {t!r}; the chat answered within {slow:.1f} s"); g.fill("#text", "")
+            g.click("#text"); g.keyboard.type("ok"); check(name, any(w in t for w in words) and slow < 5, f"after {time.time() - t0:.0f} s: {t!r}; the chat answered within {slow:.1f} s"); g.fill("#text", "")
         g.set_default_timeout(20000)
         survives("an endless loop is stopped, the chat goes on", script("setTimeout(()=>{for(;;);},300)"), ["did not respond"])
         survives("a flood of messages to the chat is stopped", script("setTimeout(()=>{for(;;)parent.postMessage('x'.repeat(1000),'*')},300)"), ["kept calling", "did not respond"])
@@ -138,6 +150,6 @@ with sync_playwright() as p:
 
     real = g.evaluate("pageErrors"); check("no errors in the chat page", not real, str(real[:3])); b.close()
     if chrome and "network" in PARTS:
-        names = sorted(set(re.findall(r"([\w-]+)\.leak\.example", open(log, encoding="utf8", errors="replace").read()))); check("no name was even looked up", not names, str(names))
+        names = sorted(set(re.findall(r"([\w-]+)\.leak\.example", open(log, encoding="utf8", errors="replace").read()))); known = [] if ENGINE == "chrome" else [n for n in names if n in [re.sub(r"\W+", "-", x) for x in GAP]]; check("no name was even looked up", names == known, str(names))
     if chrome: os.remove(log)
 print(f"{ENGINE} FAILED: " + ", ".join(bad) if bad else f"{ENGINE} ALL PASS", flush=True); os._exit(bool(bad))

@@ -324,6 +324,8 @@ impl Talk<'_> {
         loop {
             let mut body = json!({"model": self.service.as_ref().map_or("local", |s| s.model.as_str()), "messages": list});
             if self.service.is_none() { body["max_tokens"] = json!(if self.thinker { most + 3000 } else { most }); body["temperature"] = json!(self.temperature); }
+            // The large model always thinks, by itself for hundreds of words. This little is enough, also to pick the right action (MEASUREMENTS.md).
+            if self.thinker { body["chat_template_kwargs"] = json!({"reasoning_effort": "minimal"}); }
             let (base, service) = (self.base.clone(), self.service.clone());
             let (mut any, mut whole) = (false, true);
             let r = llm::chat(&base, service.as_ref(), body, &mut |p| {

@@ -10,7 +10,7 @@ def mount(g, code, title="Test"):
     for _ in range(40):   # a busy PC may need seconds to open the frame
         g.wait_for_timeout(200); f = next((f for f in reversed(g.frames) if f.parent_frame and not f.is_detached()), None)
         try:
-            if f and f.evaluate("document.body && document.body.childElementCount > 1"): break
+            if f and f.evaluate("document.body && document.body.childElementCount > 0"): break
         except Exception: pass
     g.wait_for_timeout(300); return f
 def work(g, code, steps):
@@ -28,10 +28,10 @@ def work(g, code, steps):
                     n = n[0]
                 else: n = a[0]
                 if l.count() <= n: return f"only {l.count()} fields"
-                l.nth(n).fill(a[1], timeout=1500)
+                l.nth(n).fill(a[1], timeout=4000)
             elif kind in ("click", "click?"):
                 b = f.locator("button:visible, input[type=button]:visible, input[type=submit]:visible, [role=button]:visible, [onclick]:visible"); hit = [i for i in range(b.count()) if re.search(a[0], b.nth(i).evaluate("e => (e.innerText || e.value || '').trim()"), re.I)]
-                if hit: b.nth(hit[0]).click(timeout=1500); g.wait_for_timeout(120)
+                if hit: b.nth(hit[0]).click(timeout=4000); g.wait_for_timeout(120)
                 elif kind == "click": return f"no button for {a[0]}"
             elif kind == "wait": g.wait_for_timeout(a[0])
             elif kind == "see":
