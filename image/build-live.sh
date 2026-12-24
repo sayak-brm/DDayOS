@@ -58,6 +58,7 @@ F=binary/live/filesystem.squashfs; unsquashfs -cat $F etc/apt/sources.list > /ou
 if unsquashfs -d /tmp/apt -no-xattrs $F etc/apt >/dev/null && grep -rlE 'snapshot|Check-Valid-Until' /tmp/apt; then echo "the snapshot is still set up in the finished system"; exit 1; fi; rm -rf /tmp/apt
 # hand out the pieces for the stick: everything the boot partition holds
 rm -rf /out/esp; mkdir -p /out/esp; xorriso -osirrox on -indev ddayos-amd64.hybrid.iso -extract /EFI /out/esp/EFI -extract /live /out/esp/live 2>/dev/null; chmod -R u+w /out/esp
+for x in efi bin; do cp "chroot/boot/memtest86+x64.$x" /out/esp/live/memtest.$x; done   # the memory test, for PCs with UEFI and without
 echo "debian-snapshot=$T" > /out/esp/live/debian-snapshot   # tools/make_release.py reads it from the image for the list of sources
 chroot chroot sh -c 'lsinitramfs /boot/initrd.img-*' 2>/dev/null | grep -c cryptsetup || true
 cp binary/live/*.packages /out/ 2>/dev/null || cp chroot.packages.live /out/packages.txt; ls -lR /out/esp | head -40; du -sm /out/esp

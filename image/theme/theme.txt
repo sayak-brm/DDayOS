@@ -12,7 +12,7 @@ terminal-border: "0"
 + image { left = 8%-12 top = 12% width = 300 height = 64 file = "logo.png" }
 + label { left = 8% top = 12%+88 width = 84% height = 20 text = "Offline library, maps, chat and rescue tools" color = "#a3b3aa" font = "Unifont Regular 16" }
 + boot_menu {
-  left = 8%-14 top = 12%+124 width = 568 height = 372
+  left = 8%-14 top = 12%+124 width = 568 height = 430
   item_font = "Unifont Regular 16" item_color = "#e8efea"
   selected_item_font = "Unifont Regular 16" selected_item_color = "#0a1610"
   item_height = 34 item_padding = 14 item_spacing = 24

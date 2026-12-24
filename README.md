@@ -148,6 +148,7 @@ Pick the USB stick in the PC's boot menu, often F12, F11, F9 or Esc right after 
 
 - See [above](#boot-menu-grub-or-limine) for GRUB and Limine.
 - If the PC refuses it, turn on **"Allow Microsoft 3rd-party UEFI CA"** in the firmware settings. Secure Boot can stay on.
+- The **memory test** in the menu starts only with Secure Boot off: the test program has no signature that PCs accept. With Secure Boot on, its entry says so.
 - PCs without UEFI (roughly before 2012) need the Limine menu. Apple silicon Macs cannot boot it.
 - Internal disks are never mounted by themselves. Nothing is saved unless you set up the encrypted saved area and pick it in the boot menu.
 
