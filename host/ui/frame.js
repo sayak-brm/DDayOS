@@ -50,9 +50,9 @@
   });
   // <table class="chart">: a bar beside every number. No function to call: small models rewrite any function they are shown.
   const bars = t => {
-    const rows = [...t.rows].map(r => [r.cells[r.cells.length - 1], r.cells.length]).filter(([c, n]) => n > 1 && c.localName === "td" && !c.querySelector("i,input")).map(([c]) => [c, Math.abs(parseFloat(c.textContent.replace(/[^\d.,-]/g, "").replace(/,(?=\d{3})/g, "").replace(",", ".")))]).filter(r => !isNaN(r[1]));
+    const rows = [...t.rows].map(r => [r.cells[r.cells.length - 1], r.cells.length]).filter(([c, n]) => n > 1 && c.localName === "td" && !c.querySelector("input")).map(([c]) => [c, Math.abs(parseFloat(c.textContent.replace(/[^\d.,-]/g, "").replace(/,(?=\d{3})/g, "").replace(",", ".")))]).filter(r => !isNaN(r[1]));
     const most = Math.max(...rows.map(r => r[1])) || 1;
-    for (const [c, v] of rows) { const i = make.call(document, "i"); i.style.width = v / most * 70 + "%"; c.prepend(i); }
+    for (const [c, v] of rows) { const i = c.querySelector("i") ?? make.call(document, "i"), w = (v / most * 70).toFixed(1) + "%"; if (i.style.width !== w) i.style.width = w; if (!i.parentNode) c.prepend(i); }
   };
   const charts = root => { for (const t of [root, ...root.querySelectorAll?.("table.chart") ?? []]) { const c = t.closest?.("table.chart"); if (c) bars(c); } };
 
@@ -70,7 +70,7 @@
     const strip = r => { for (const e of r.querySelectorAll(BAD)) e.remove(); for (const t of r.querySelectorAll("template")) strip(t.content); }; strip(d);
     document.head.append(...d.head.querySelectorAll("style")); for (const a of d.body.attributes) document.body.setAttribute(a.name, a.value);
     document.body.append(...d.body.childNodes);
-    new MutationObserver(l => { for (const m of l) for (const n of m.addedNodes) if (n.nodeType === 1) { hook(n); charts(n); } }).observe(document, { subtree: true, childList: true });
+    new MutationObserver(l => { for (const m of l) if (m.target.closest?.("table.chart")) charts(m.target); for (const m of l) for (const n of m.addedNodes) if (n.nodeType === 1) { hook(n); charts(n); } }).observe(document, { subtree: true, childList: true });
     const later = new Set(["DOMContentLoaded", "load"]); // both are long past
     def(window, "$$scope", f => { scope = f; }); try { (0, eval)(`$$scope(s=>eval(s));\n${js.join("\n;\n")}`); } catch (e) { report(e); }
     hook(document.body); charts(document.body); for (const k of later) (k === "load" ? window : document).dispatchEvent(new Event(k));

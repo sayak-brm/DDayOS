@@ -253,7 +253,7 @@ impl App {
                 self.make_widget(talk, list, title, old.filter(|_| word == "CHANGE"), None)
             }
             _ => {
-                let named = if word == "CARD" { docs::card_named(&self.cards, &about).or(card.clone()) } else { None };
+                let named = if word == "CARD" { card.clone().or_else(|| docs::card_named(&self.cards, &about)) } else { None };
                 let mut found: Vec<docs::Source> = vec![];
                 if let Some(c) = &named {
                     talk.say(json!({"card": {"title": c.title, "url": c.url, "text": c.text}, "keep": line}));

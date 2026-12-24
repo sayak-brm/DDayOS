@@ -8,13 +8,15 @@ function widget(to, w, broken) {
   const box = el("section", "widget"), bar = el("header"), name = el("strong", "", w.title), hold = el("div", "hold"), info = el("p", "note"), code = el("pre");
   const button = (text, f) => { const b = el("button", "", text); b.type = "button"; b.onclick = f; return b; };
   box.setAttribute("aria-label", "Widget: " + w.title); info.setAttribute("role", "status"); code.hidden = true; code.tabIndex = 0;
-  let frame = null, port = null, timer = 0, waiting = 0, count = 0, told = false, note = "", pressed = -Infinity, taken = -Infinity;
+  let frame = null, port = null, timer = 0, waiting = 0, count = 0, told = false, note = "", pressed = -Infinity, taken = -Infinity, waiters = [];
   const say = t => { info.textContent = t; };
   const self = {
     box,
     theme: t => port?.postMessage({ theme: t }),
     owns: source => frame && source === frame.contentWindow,
     flood: () => { if (++count > 300) self.stop("It was stopped: it kept calling the chat."); },
+    /** Wait until the frame has answered, at most 0.6 s: whatever it reported before that, a press for example, has arrived by then. */
+    answered: () => new Promise(done => { waiters.push(done); setTimeout(done, 600); port?.postMessage({ ping: 1 }); }),
     again: () => { const last = taken; taken = performance.now(); return taken - last < 10000; },
     took: () => frame !== null && document.activeElement === frame && performance.now() - pressed > 1000,
     stop: why => {
@@ -44,7 +46,7 @@ function widget(to, w, broken) {
   function heard(e) {
     if (++count > 300) return self.stop("It was stopped: it kept calling the chat.");
     const m = e.data; if (!m || typeof m !== "object" || !frame) return;
-    if (m.pong) waiting = 0;
+    if (m.pong) { waiting = 0; waiters.splice(0).forEach(f => f()); }
     if (m.pressed) pressed = performance.now(); // a real press on the widget, by hand
     if (Number.isFinite(m.height)) frame.style.height = Math.min(Math.max(m.height, 40), 640) + "px";
     if (typeof m.error === "string" && !told) { told = true; const t = m.error.slice(0, 300); say("Error in the widget: " + t); broken?.(t); }
@@ -80,13 +82,14 @@ const typing = e => {
 addEventListener("focusin", typing); addEventListener("keydown", typing, true);
 // The keyboard belongs to the chat while you type there. When the focus is in a widget although nobody pressed on it or used Tab, it took it.
 // (The "inert" attribute would be the obvious way, but Chromium 131 and Firefox 132 let the widget have the keys all the same.)
-const guard = () => {
-  const w = [...live].find(w => w.took()); if (!w || !field || byKey) return;
-  // Once may be a mistake of ours: on a busy PC the word of a real press comes late. Then the chat only takes the keyboard back.
+const guard = async () => {
+  const w = [...live].find(w => w.took()); if (!w || !field || byKey || w.asked) return;
+  w.asked = true; await w.answered(); w.asked = false; if (!w.took() || byKey) return;
+  // Once may be a mistake of ours, on a very busy PC. Then the chat only takes the keyboard back.
   if (w.again()) w.stop("It was stopped: it took the keyboard while you were typing."); else return field.focus();
   for (const t of [0, 50, 200]) setTimeout(() => { if (document.activeElement === document.body) field.focus(); }, t);
 };
-addEventListener("blur", () => { for (const t of [80, 250]) setTimeout(guard, t); }, true); // the word of a real press may take a moment
+addEventListener("blur", () => { for (const t of [80, 250]) setTimeout(guard, t); }, true);
 
 // ---- the library
 /** The newest widget of this chat or the last one opened: what "make it bigger" is about. */

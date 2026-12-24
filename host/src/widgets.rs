@@ -81,7 +81,8 @@ pub struct Library { dir: Option<PathBuf>, here: Mutex<Vec<Widget>> }
 pub fn title(t: &str) -> String {
     let t: String = t.chars().filter(|c| !c.is_control() && !"\u{200b}\u{200e}\u{200f}\u{202a}\u{202b}\u{202c}\u{202d}\u{202e}\u{2066}\u{2067}\u{2068}\u{2069}\u{feff}".contains(*c)).take(MAX_TITLE).collect();
     let t = t.trim_matches(|c: char| c.is_whitespace() || "\"'`*#.:[]".contains(c)).to_string();
-    if t.is_empty() { "Widget".into() } else { t }
+    let mut c = t.chars();
+    c.next().map_or("Widget".into(), |f| f.to_uppercase().collect::<String>() + c.as_str())
 }
 
 fn is_id(s: &str) -> bool { s.len() == 16 && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) }

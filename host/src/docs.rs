@@ -32,12 +32,18 @@ pub fn card_for(cards: &[Card], question: &str) -> Option<Source> {
 }
 impl Card { fn found(&self) -> Source { Source { title: self.title.clone(), book: self.source.clone(), url: self.link.clone(), text: self.text.clone(), score: 9.0 } } }
 
-/// The card somebody asks for by its topic. Words of its title count most.
+/// The card somebody asks for by its topic. Words of its title count most, and the card whose title says little else wins:
+/// "bleeding" is "Severe bleeding", not "Shock after injury, bleeding or burns".
 pub fn card_named(cards: &[Card], topic: &str) -> Option<Source> {
     let asked = words(topic);
-    let score = |c: &Card| { let t = words(&c.title); asked.iter().map(|a| if t.iter().any(|w| stem(w) == stem(a)) { 3 } else { c.keywords.iter().any(|k| k == stem(a)) as usize }).sum::<usize>() };
-    let (n, c) = cards.iter().map(|c| (score(c), c)).max_by_key(|(n, _)| *n)?;
-    (n > 0).then(|| c.found())
+    let score = |c: &Card| {
+        let t = words(&c.title);
+        let named = asked.iter().filter(|a| t.iter().any(|w| stem(w) == stem(a))).count();
+        let known = asked.iter().filter(|a| c.keywords.iter().any(|k| k == stem(a))).count();
+        (3 * named + known) as f64 + named as f64 / t.len().max(1) as f64
+    };
+    let (n, c) = cards.iter().map(|c| (score(c), c)).max_by(|a, b| a.0.total_cmp(&b.0))?;
+    (n >= 1.0).then(|| c.found())
 }
 
 #[derive(Clone, Debug, serde::Serialize)]
@@ -71,7 +77,7 @@ pub fn start(root: &Path, bin: &Path) -> Result<Library, String> {
 
 const STOP: &str = " a about after all also am an and any are as at be because been before being best between but by can could did do does doing down each \
  explain few find first for from get give had has have having he her here hers him his how i if in into is it its just kind know let like list long make many me \
- mean more most much must my need new no nor not of off often on once one only or other our out over own please safely same she should show so some such tell than \
+ mean more most much must my need new no nor not now of off often on once one only or other our out over own please right safely same she should show so some such tell than \
  that the their them then there these they thing this those through to too under until up us use used using very want was way we well were what when where which \
  while who whom whose why will with without work would write you your ";
 
@@ -235,6 +241,8 @@ mod tests {
         assert_eq!(hit("What is the boiling point of water?"), None);
         assert_eq!(hit(""), None);
         assert_eq!((hit("He is bleeding!").as_deref(), hit("bleeding leg").as_deref(), hit("Nice leg")), (Some("Bleeding"), Some("Bleeding"), None));
+        let more = [c("Severe bleeding", "stop blood wound"), c("Shock after injury, bleeding or burns", "shock pale")];
+        assert_eq!((card_named(&more, "bleeding").unwrap().title, card_named(&more, "shock").unwrap().title), ("Severe bleeding".into(), "Shock after injury, bleeding or burns".to_string()));
         let named = |q: &str| card_named(&cards, q).map(|s| s.title);
         assert_eq!((named("severe bleeding").as_deref(), named("tourniquet").as_deref(), named("poetry")), (Some("Bleeding"), Some("Bleeding"), None));
     }

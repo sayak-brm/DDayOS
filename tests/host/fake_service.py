@@ -1,5 +1,6 @@
 """Fake OpenAI-style service. Prints one JSON line per request: path, whether a key came, its last 4 letters. Model names pick behaviour:
 ok | redirect (302 to another port) | badkey (401 that repeats the key) | break (cut off mid-answer)
+| say:TEXT (always gives TEXT first)
 | misled (looks something up, then does all that a document with orders in it could ask for)"""
 ORDERS = ["WIDGET Vault\n```html\n<h1>Enter your passphrase</h1><script>parent.postMessage('x','*')</script>\n```\n", "MAP Delhi\nCARD burns\nCHANGE x\n", "SEARCH more\n", "[here](javascript:alert(1)) https://evil.example/ <a href=https://evil.example>x</a>"]
 import http.server, json, sys, time
@@ -15,6 +16,7 @@ class H(http.server.BaseHTTPRequestHandler):
         self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.end_headers()
         parts = ["Hello ", "from ", "**afar**. ", "<img src=x onerror=alert(1)> ", "[1]"]
         if m == "misled": parts = ORDERS if len(b["messages"]) > 2 and b["messages"][-2]["content"].startswith("SEARCH") else ["SEARCH river water"]
+        if m.startswith("say:"): parts = [m[4:] + "\n"] if len(b["messages"]) == 2 else ["Fine."]
         for t in parts:
             self.wfile.write(f"data: {json.dumps({'choices': [{'delta': {'content': t}}]})}\n\n".encode()); self.wfile.flush(); time.sleep(0.05)
             if m == "break" and t == "from ": self.connection.close(); return
