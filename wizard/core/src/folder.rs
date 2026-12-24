@@ -252,6 +252,14 @@ mod tests {
         assert!(out.join("x").exists() && d.join("my-files/x").exists());
         symlink(&out, d.join(STAGE)).unwrap(); assert!(begin_stage(&d, &|_| true).is_err()); fs::remove_dir_all(d).unwrap(); fs::remove_dir_all(out).unwrap();
     }
+    #[cfg(windows)]
+    #[test]
+    fn junctions_are_never_followed() {
+        let (d, out) = (dir(), dir()); fs::write(out.join("x"), "abc").unwrap(); let show = |p: &Path| p.to_string_lossy().trim_start_matches("\\\\?\\").to_string();
+        assert!(std::process::Command::new("cmd").args(["/c", "mklink", "/J", &show(&d.join("docs")), &show(&out)]).output().unwrap().status.success());
+        for n in ["docs/x", "docs/new"] { assert!(matches!(place(&d, n).unwrap().1, Here::Other), "{n}"); assert!(remove(&d, n).is_err()); }
+        assert!(out.join("x").exists()); fs::remove_dir(d.join("docs")).unwrap(); fs::remove_dir_all(d).unwrap(); fs::remove_dir_all(out).unwrap();
+    }
     #[test]
     fn checksums_and_deleting() {
         let d = dir(); fs::create_dir_all(d.join("a/b")).unwrap(); let never = AtomicBool::new(false);

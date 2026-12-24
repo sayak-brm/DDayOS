@@ -119,7 +119,7 @@ impl Lab {
     fn finished(&self, version: &str) { self.untouched(); let c = self.check(); assert_eq!((c.missing, c.damaged), (vec![], vec![])); assert!(c.unlisted == ["docs/zim/mine.zim", "holiday/"] || c.unlisted == ["docs/zim/", "holiday/"], "{:?}", c.unlisted); assert_eq!(self.boot_state(), "good"); assert!(!self.stick.join(folder::STAGE).exists()); assert_eq!(look(&self.stick).unwrap().version, version); assert!(begun(&self.stick).is_empty()); }
     fn read(&self, n: &str) -> Option<Vec<u8>> { fs::read(self.stick.join(n)).ok() }
     /// All files with their content.
-    fn tree(&self) -> BTreeMap<String, String> { fn go(d: &Path, at: &Path, o: &mut BTreeMap<String, String>) { for e in fs::read_dir(d).unwrap().flatten() { let p = e.path(); if p.is_dir() { go(&p, at, o) } else { o.insert(p.strip_prefix(at).unwrap().display().to_string(), sha(&fs::read(p).unwrap())); } } } let mut o = BTreeMap::new(); go(&self.stick, &self.stick, &mut o); o }
+    fn tree(&self) -> BTreeMap<String, String> { fn go(d: &Path, at: &Path, o: &mut BTreeMap<String, String>) { for e in fs::read_dir(d).unwrap().flatten() { let p = e.path(); if p.is_dir() { go(&p, at, o) } else { o.insert(p.strip_prefix(at).unwrap().display().to_string().replace('\\', "/"), sha(&fs::read(p).unwrap())); } } } let mut o = BTreeMap::new(); go(&self.stick, &self.stick, &mut o); o }
 }
 impl Drop for Lab { fn drop(&mut self) { let _ = fs::remove_dir_all(&self.dir); } }
 fn notes(p: &[Progress]) -> Vec<&str> { p.iter().filter(|p| p.phase == "note").map(|p| p.what.as_str()).collect() }
