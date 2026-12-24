@@ -13,6 +13,7 @@
   <a class="go" id="library" target="_blank" rel="noreferrer noopener" hidden><svg class="icon"><use href="#i-book"/></svg>Library</a>
   <a class="go" id="maps" href="map.html" hidden><svg class="icon"><use href="#i-map"/></svg>Maps</a>
   <a class="go" id="guides" href="pages/survival/index.html" hidden><svg class="icon"><use href="#i-aid"/></svg>Emergency</a>
+  <button class="go" id="shelfbutton" type="button" aria-expanded="false" aria-controls="shelf"><svg class="icon"><use href="#i-widget"/></svg>Widgets</button>
   <div class="foot">
     <button class="go wide" type="button" data-theme-button><svg class="icon"><use href="#i-theme"/></svg><span>Light</span></button>
     <button class="go" id="settings" type="button" aria-expanded="false" aria-controls="panel"><svg class="icon"><use href="#i-gear"/></svg>Settings</button>
@@ -26,18 +27,22 @@
       <div id="box">
         <label class="hide" for="text">Your question</label>
         <textarea id="text" rows="2" placeholder="Ask something" autocomplete="off"></textarea>
-        <label id="inputrow" hidden>Input for the program <textarea id="stdin" rows="2" spellcheck="false"></textarea></label>
         <div class="row">
-          <label class="check"><input id="docs" type="checkbox" checked> Look in the library</label>
-          <label class="check"><input id="program" type="checkbox"> Write and run a C program</label>
           <button id="send" class="main">Ask</button><button id="stop" type="button" hidden>Stop</button>
         </div>
       </div>
       <div id="under"><p id="where"></p><label>Answer with <select id="target"></select></label></div>
     </form>
   </section>
+  <aside id="shelf" hidden aria-label="Widgets">
+    <div class="head"><h2>Widgets</h2><button type="button" data-close>Close</button></div>
+    <p id="lasting"></p>
+    <div id="saved"></div>
+    <p id="shelfproblem" role="alert"></p>
+    <label class="button">Open a widget file <input id="file" class="hide" type="file" accept=".json"></label>
+  </aside>
   <aside id="panel" hidden aria-label="Settings">
-    <div class="head"><h2>Settings</h2><button id="close" type="button">Close</button></div>
+    <div class="head"><h2>Settings</h2><button id="close" type="button" data-close>Close</button></div>
     <button id="look" type="button" data-theme-button><svg class="icon"><use href="#i-theme"/></svg><span>Light</span></button>
     <h3>Local model</h3>
     <p id="hardware"></p>
@@ -65,6 +70,8 @@
   </aside>
 </main>
 </div>
+<script src="places.js"></script>
 <script src="app.js"></script>
+<script src="widgets.js"></script>
 </body>
 </html>

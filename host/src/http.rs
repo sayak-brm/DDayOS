@@ -12,6 +12,10 @@ const MAX_BODY: usize = 4 * 1024 * 1024;
 const MAX_CONNECTIONS: usize = 64;
 const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; font-src 'self'; worker-src 'self' blob:; img-src 'self' data: blob:; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
 
+/// The one address the chat may show in a frame: where widgets run.
+static FRAME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+pub fn allow_frame(port: Option<u16>) { let _ = FRAME.set(port.map(|p| format!("; frame-src http://*.localhost:{p}/ http://localhost:{p}/ http://127.0.0.1:{p}/")).unwrap_or_default()); }
+
 pub struct Request {
     pub method: String,
     /// Path after the secret prefix, for example "/api/status".
@@ -97,7 +101,7 @@ fn head(code: u16, kind: &str) -> String {
         "HTTP/1.1 {code} {text}\r\nContent-Type: {kind}\r\nConnection: close\r\nCache-Control: no-store\r\n\
          Referrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\nCross-Origin-Resource-Policy: same-origin\r\n\
          Cross-Origin-Opener-Policy: same-origin\r\n{}",
-        if kind == "application/pdf" { String::new() } else { format!("Content-Security-Policy: {CSP}\r\n") } // the browser's own PDF viewer needs none
+        if kind == "application/pdf" { String::new() } else { format!("Content-Security-Policy: {CSP}{}\r\n", FRAME.get().map_or("", String::as_str)) } // the browser's own PDF viewer needs none
     )
 }
 
@@ -152,6 +156,9 @@ fn read_request(mut stream: TcpStream, port: u16, secret: &str, ticket: &Mutex<O
     };
     let (host, origin, kind, len) = (get("host"), get("origin"), get("content-type"), get("content-length"));
     let range = get("range");
+    // Browsers say where a request comes from, also when they leave out Origin. A page of another site gets nothing, not even with the right path.
+    let (site, mode, dest) = (get("sec-fetch-site"), get("sec-fetch-mode"), get("sec-fetch-dest"));
+    let site_ok = site.is_none_or(|s| s == "same-origin" || s == "none") || mode.as_deref() == Some("navigate") && dest.as_deref() == Some("document");
     let chunked = get("transfer-encoding").is_some();
     let mut req = Request { method, path: String::new(), body: Vec::new(), range, stream };
     let me = [format!("127.0.0.1:{port}"), format!("localhost:{port}")];
@@ -171,7 +178,7 @@ fn read_request(mut stream: TcpStream, port: u16, secret: &str, ticket: &Mutex<O
         same(first.as_bytes(), secret.as_bytes()).then(|| format!("/{rest}"))
     });
     let Some(path) = rest.filter(|_| host_ok) else { req.reply(404, "text/plain", b"Not found"); return None };
-    if !origin_ok { req.reply(403, "text/plain", b"Not allowed"); return None }
+    if !origin_ok || !site_ok { req.reply(403, "text/plain", b"Not allowed"); return None }
     req.path = path;
     if req.method == "POST" {
         if !kind.is_some_and(|k| k.starts_with("application/json")) || chunked { req.reply(400, "text/plain", b"JSON only"); return None }
@@ -227,6 +234,10 @@ mod tests {
         assert!(talk(p, &format!("GET /abd/x HTTP/1.1\r\n{ok}\r\n")).starts_with("HTTP/1.1 404"));
         assert!(talk(p, "GET /abc/x HTTP/1.1\r\nHost: evil.example\r\n\r\n").starts_with("HTTP/1.1 404"));
         assert!(talk(p, &format!("GET /abc/x HTTP/1.1\r\n{ok}Origin: http://evil.example\r\n\r\n")).starts_with("HTTP/1.1 403"));
+        assert!(talk(p, &format!("GET /abc/x HTTP/1.1\r\n{ok}Origin: null\r\n\r\n")).starts_with("HTTP/1.1 403")); // a sandboxed frame
+        for (site, mode, dest, code) in [("cross-site", "no-cors", "image", 403), ("same-site", "no-cors", "empty", 403), ("cross-site", "navigate", "iframe", 403), ("same-origin", "cors", "empty", 200), ("none", "navigate", "document", 200)] {
+            assert!(talk(p, &format!("GET /abc/x HTTP/1.1\r\n{ok}Sec-Fetch-Site: {site}\r\nSec-Fetch-Mode: {mode}\r\nSec-Fetch-Dest: {dest}\r\n\r\n")).starts_with(&format!("HTTP/1.1 {code}")), "{site} {dest}");
+        }
         assert!(talk(p, &format!("POST /abc/x HTTP/1.1\r\n{ok}Content-Type: text/plain\r\nContent-Length: 2\r\n\r\n{{}}")).starts_with("HTTP/1.1 400"));
         assert!(talk(p, &format!("POST /abc/x HTTP/1.1\r\n{ok}Content-Type: application/json\r\nContent-Length: 2\r\n\r\n{{}}")).ends_with("/x|{}"));
         assert!(talk(p, &format!("POST /abc/x HTTP/1.1\r\n{ok}Content-Type: application/json\r\nContent-Length: 99999999\r\n\r\n")).starts_with("HTTP/1.1 413"));

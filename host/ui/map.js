@@ -66,7 +66,7 @@ function start(maps) {
 
   // A point: its coordinates, and the distance and direction to a second one.
   let from = null, spot = null, pins = [];
-  const text = p => `${Math.abs(p.lat).toFixed(5)}° ${p.lat < 0 ? "S" : "N"}, ${Math.abs(p.lng).toFixed(5)}° ${p.lng < 0 ? "W" : "E"}`;
+  const { load, find, text } = places;
   const drop = p => { pins.forEach(x => x.remove()); pins = [from, spot].filter(Boolean).map(q => new ml.Marker({ color: q === from ? "#ffb95e" : "#35c27a" }).setLngLat(q).addTo(map)); };
   const bearing = (a, b) => { const r = Math.PI / 180, y = Math.sin((b.lng - a.lng) * r) * Math.cos(b.lat * r), x = Math.cos(a.lat * r) * Math.sin(b.lat * r) - Math.sin(a.lat * r) * Math.cos(b.lat * r) * Math.cos((b.lng - a.lng) * r); return (Math.atan2(y, x) / r + 360) % 360; };
   const show = p => {
@@ -80,23 +80,23 @@ function start(maps) {
   $("clear").onclick = () => { from = spot = null; drop(); $("spot").hidden = true; };
 
   // Search: towns above 15,000 people, or coordinates.
-  let towns = null, at = 0; const fold = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  const load = () => towns ||= fetch("lib/places.json").then(r => r.json()).then(j => j.places.map(p => ({ name: p[0], key: fold(p[0]) + "\n" + fold(p[1] || ""), lat: p[2], lng: p[3], land: j.countries[p[4]] })));
-  const coords = t => { const m = t.match(/^\s*(-?\d+(?:\.\d+)?)°?\s*([NS])?\s*[,\s]\s*(-?\d+(?:\.\d+)?)°?\s*([EW])?\s*$/i); if (!m) return null; const lat = m[1] * (/s/i.test(m[2] || "") ? -1 : 1), lng = m[3] * (/w/i.test(m[4] || "") ? -1 : 1); return Math.abs(lat) <= 85 && Math.abs(lng) <= 180 ? { lat, lng, name: text({ lat, lng }), land: "Coordinates" } : null; };
+  let at = 0;
   const go = p => { close(); $("q").value = p.name; const q = new ml.LngLat(p.lng, p.lat); map.jumpTo({ center: q, zoom: inside(q) ? 12 : Math.min(low + 1, 9) }); show(q); };
   const close = () => { $("hits").hidden = true; $("q").setAttribute("aria-expanded", "false"); };
   let hits = [];
   const mark = () => [...$("hits").children].forEach((l, i) => l.setAttribute("aria-selected", String(i === at)));
   $("q").onfocus = load;
   $("q").oninput = async () => {
-    const t = $("q").value.trim(), c = coords(t); if (t.length < 2) return close();
-    const k = fold(t), all = c ? [] : await load(); if ($("q").value.trim() !== t) return;
-    hits = c ? [c] : [...all.filter(p => p.key.startsWith(k) || p.key.includes("\n" + k)).slice(0, 8)]; at = 0;
-    if (!c && hits.length < 8) hits.push(...all.filter(p => p.key.includes(" " + k) && !hits.includes(p)).slice(0, 8 - hits.length));
+    const t = $("q").value.trim(); if (t.length < 2) return close();
+    const found = await find(t); if ($("q").value.trim() !== t) return;
+    hits = found; at = 0;
     $("hits").replaceChildren(...(hits.length ? hits.map(p => { const l = document.createElement("li"), s = document.createElement("small"); l.setAttribute("role", "option"); l.textContent = p.name; s.textContent = p.land; l.append(s); l.onmousedown = e => { e.preventDefault(); go(p); }; return l; }) : [Object.assign(document.createElement("li"), { className: "none", textContent: "No town found. Small places are on the map but not in this search." })]));
     mark(); $("hits").hidden = false; $("q").setAttribute("aria-expanded", "true");
   };
   $("q").onkeydown = e => { if ($("hits").hidden || !hits.length) return; if (e.key === "ArrowDown" || e.key === "ArrowUp") { at = (at + (e.key === "ArrowDown" ? 1 : hits.length - 1)) % hits.length; mark(); e.preventDefault(); } else if (e.key === "Escape") close(); };
   $("search").onsubmit = e => { e.preventDefault(); if (hits[at] && !$("hits").hidden) go(hits[at]); };
   $("q").onblur = close;
+  // A place sent from the chat: map.html?at=28.61,77.21&name=Delhi
+  const sent = new URLSearchParams(location.search), [lat, lng] = (sent.get("at") || "").split(",").map(Number);
+  if (sent.has("at") && Math.abs(lat) <= 85 && Math.abs(lng) <= 180) { history.replaceState(null, "", "map.html"); go({ lat, lng, name: (sent.get("name") || "").slice(0, 80) }); }
 }

@@ -32,9 +32,7 @@ fn spawn(cmd: Command) -> io::Result<Child> {
 pub struct Tool { child: Child, #[cfg(windows)] _job: Option<win::Job> }
 
 impl Tool {
-    pub fn start(cmd: Command) -> io::Result<Tool> { Self::start_limited(cmd, 0) }
-    /// `memory`: most bytes the program may use, 0 for no limit. A limited program may not start others (Windows).
-    pub fn start_limited(#[allow(unused_mut)] mut cmd: Command, memory: usize) -> io::Result<Tool> {
+    pub fn start(#[allow(unused_mut)] mut cmd: Command) -> io::Result<Tool> {
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -50,14 +48,9 @@ impl Tool {
                 Ok(())
             });
         }
-        #[allow(unused_mut)]
-        let mut child = spawn(cmd)?;
+        let child = spawn(cmd)?;
         #[cfg(windows)]
-        let _job = win::Job::holding(&child, (memory > 0).then_some(memory));
-        #[cfg(windows)]
-        if memory > 0 && _job.is_none() { let _ = child.kill(); return Err(io::Error::other("no memory limit possible")) }
-        #[cfg(not(windows))]
-        let _ = memory; // the sandbox itself limits program memory
+        let _job = win::Job::holding(&child);
         ALIVE.lock().unwrap().push(child.id());
         Ok(Tool { child, #[cfg(windows)] _job })
     }
@@ -138,18 +131,13 @@ pub mod win {
     unsafe impl Send for Job {}
     unsafe impl Sync for Job {}
     impl Job {
-        pub fn holding(child: &std::process::Child, memory: Option<usize>) -> Option<Job> {
+        pub fn holding(child: &std::process::Child) -> Option<Job> {
             unsafe {
                 let h = CreateJobObjectW(std::ptr::null(), std::ptr::null());
                 if h.is_null() { return None }
                 let job = Job(h);
                 let mut i: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
                 i.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-                if let Some(m) = memory {
-                    i.BasicLimitInformation.LimitFlags |= JOB_OBJECT_LIMIT_PROCESS_MEMORY | JOB_OBJECT_LIMIT_ACTIVE_PROCESS;
-                    i.BasicLimitInformation.ActiveProcessLimit = 1;
-                    i.ProcessMemoryLimit = m;
-                }
                 let ok = SetInformationJobObject(h, JobObjectExtendedLimitInformation, (&raw const i).cast(), size_of_val(&i) as u32) != 0
                     && AssignProcessToJobObject(h, child.as_raw_handle() as HANDLE) != 0;
                 ok.then_some(job)
@@ -175,17 +163,4 @@ pub fn on_stop_signal(quit: std::sync::mpsc::Sender<()>) {
         for s in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] { libc::signal(s, note as extern "C" fn(libc::c_int) as libc::sighandler_t); }
         std::thread::spawn(move || { let mut b = [0u8; 1]; while libc::read(fds[0], b.as_mut_ptr().cast(), 1) == 1 { let _ = quit.send(()); } });
     }
-}
-
-/// Extra walls around a sandbox worker, before it reads its job.
-pub fn harden_worker() {
-    #[cfg(unix)]
-    unsafe {
-        let set = |what, n| { let l = libc::rlimit { rlim_cur: n, rlim_max: n }; libc::setrlimit(what, &l); };
-        set(libc::RLIMIT_CORE, 0);
-        set(libc::RLIMIT_FSIZE, 0); // no file can be written
-        set(libc::RLIMIT_NOFILE, 16);
-    }
-    #[cfg(target_os = "linux")]
-    unsafe { libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0); libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0); }
 }

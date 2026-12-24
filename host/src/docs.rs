@@ -25,7 +25,16 @@ pub fn card_for(cards: &[Card], question: &str) -> Option<Source> {
     let base = words(question);
     let asked: Vec<&str> = base.iter().map(|w| stem(w)).collect();
     let (n, c) = cards.iter().map(|c| (asked.iter().filter(|a| c.keywords.iter().any(|k| k == *a)).count(), c)).max_by_key(|(n, _)| *n)?;
-    (n >= 2 && n * 2 >= asked.len()).then(|| Source { title: c.title.clone(), book: c.source.clone(), url: c.link.clone(), text: c.text.clone(), score: 9.0 })
+    (n >= 2 && n * 2 >= asked.len()).then(|| c.found())
+}
+impl Card { fn found(&self) -> Source { Source { title: self.title.clone(), book: self.source.clone(), url: self.link.clone(), text: self.text.clone(), score: 9.0 } } }
+
+/// The card somebody asks for by its topic. Words of its title count most.
+pub fn card_named(cards: &[Card], topic: &str) -> Option<Source> {
+    let asked = words(topic);
+    let score = |c: &Card| { let t = words(&c.title); asked.iter().map(|a| if t.iter().any(|w| stem(w) == stem(a)) { 3 } else { c.keywords.iter().any(|k| k == stem(a)) as usize }).sum::<usize>() };
+    let (n, c) = cards.iter().map(|c| (score(c), c)).max_by_key(|(n, _)| *n)?;
+    (n > 0).then(|| c.found())
 }
 
 #[derive(Clone, Debug, serde::Serialize)]
@@ -222,6 +231,8 @@ mod tests {
         assert_eq!(hit("How do I stop severe bleeding from a leg wound?").as_deref(), Some("Bleeding"));
         assert_eq!(hit("What is the boiling point of water?"), None);
         assert_eq!(hit(""), None);
+        let named = |q: &str| card_named(&cards, q).map(|s| s.title);
+        assert_eq!((named("severe bleeding").as_deref(), named("tourniquet").as_deref(), named("poetry")), (Some("Bleeding"), Some("Bleeding"), None));
     }
     #[test]
     fn question_words() { assert_eq!(words("How do I make river water safe to drink?"), ["river", "water", "safe", "drink"]); assert_eq!(words("What is C++ std::vector?"), ["c", "std", "vector"][1..].to_vec()); }
