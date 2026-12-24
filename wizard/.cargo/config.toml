@@ -1,0 +1,4 @@
+# The wizard is started with administrator rights from wherever people keep it, often Downloads. This makes Windows take the libraries
+# the program names only from its own folder, never from beside the program. 0x800: LOAD_LIBRARY_SEARCH_SYSTEM32.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "link-arg=/DEPENDENTLOADFLAG:0x800"]
