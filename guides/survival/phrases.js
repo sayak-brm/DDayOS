@@ -1,23 +1,123 @@
 "use strict";
 (() => {
-  const LANGS = { en: "English", hi: "हिन्दी (Hindi)", es: "Español (Spanish)", pt: "Português (Portuguese)" }, ORDER = ["en", "pt", "es", "hi"];
-  const GROUPS = [
-    ["Urgent", [["Help!", "Socorro!", "¡Ayuda!", "मदद करो!"], ["Call an ambulance!", "Chame uma ambulância!", "¡Llame a una ambulancia!", "एम्बुलेंस बुलाइए!"], ["I am hurt.", "Estou com um ferimento.", "Tengo una herida.", "मुझे चोट लगी है।"], ["I can't breathe.", "Não consigo respirar.", "No puedo respirar.", "मैं साँस नहीं ले पा रहा/रही हूँ।"], ["Chest pain.", "Dor no peito.", "Dolor en el pecho.", "सीने में दर्द है।"], ["Where is the hospital?", "Onde fica o hospital?", "¿Dónde está el hospital?", "अस्पताल कहाँ है?"], ["Fire!", "Fogo!", "¡Fuego!", "आग!"], ["Danger! Get out!", "Perigo! Saia daqui!", "¡Peligro! ¡Salga!", "ख़तरा! बाहर निकलिए!"], ["A child is lost.", "Uma criança está perdida.", "Un niño está perdido.", "एक बच्चा खो गया है।"]]],
-    ["Health", [["It hurts here.", "Dói aqui.", "Me duele aquí.", "यहाँ दर्द है।"], ["Headache.", "Dor de cabeça.", "Dolor de cabeza.", "सिर दर्द है।"], ["I am vomiting.", "Estou vomitando.", "Estoy vomitando.", "मुझे उल्टी हो रही है।"], ["I have a fever.", "Estou com febre.", "Tengo fiebre.", "मुझे बुख़ार है।"], ["I am very cold.", "Estou com muito frio.", "Tengo mucho frío.", "मुझे बहुत ठंड लग रही है।"], ["I need my medicine.", "Preciso do meu remédio.", "Necesito mi medicina.", "मुझे मेरी दवा चाहिए।"], ["I have diabetes.", "Tenho diabetes.", "Tengo diabetes.", "मुझे मधुमेह (शुगर) है।"], ["I have an allergy.", "Tenho alergia.", "Tengo alergia.", "मुझे एलर्जी है।"], ["I am pregnant.", "Estou grávida.", "Estoy embarazada.", "मैं गर्भवती हूँ।"], ["I have a heart condition.", "Tenho problema de coração.", "Tengo un problema del corazón.", "मुझे दिल की बीमारी है।"], ["I feel dizzy.", "Estou com tontura.", "Tengo mareos.", "मुझे चक्कर आ रहा है।"], ["How much does it hurt? 0 is none, 10 is the worst.", "Quanto dói? 0 é nada, 10 é o pior.", "¿Cuánto le duele? 0 es nada, 10 es lo peor.", "कितना दर्द है? 0 मतलब नहीं, 10 मतलब सबसे ज़्यादा।", 0]]],
-    ["Needs", [["Water, please.", "Água, por favor.", "Agua, por favor.", "कृपया पानी दीजिए।"], ["I am hungry.", "Estou com fome.", "Tengo hambre.", "मुझे भूख लगी है।"], ["Where is the toilet?", "Onde fica o banheiro?", "¿Dónde está el baño?", "शौचालय कहाँ है?"], ["I need a place to sleep.", "Preciso de um lugar para dormir.", "Necesito un lugar para dormir.", "मुझे सोने की जगह चाहिए।"], ["A blanket, please.", "Um cobertor, por favor.", "Una manta, por favor.", "कृपया एक कंबल दीजिए।"], ["Milk or nappies for the baby.", "Leite ou fraldas para o bebê.", "Leche o pañales para el bebé.", "बच्चे के लिए दूध या डायपर चाहिए।"], ["Can I charge my phone?", "Posso carregar meu celular?", "¿Puedo cargar mi teléfono?", "क्या मैं अपना फ़ोन चार्ज कर सकता/सकती हूँ?"], ["Can I make a call?", "Posso fazer uma ligação?", "¿Puedo hacer una llamada?", "क्या मैं एक फ़ोन कर सकता/सकती हूँ?"]]],
-    ["People", [["I am looking for my family.", "Estou procurando minha família.", "Busco a mi familia.", "मैं अपने परिवार को ढूँढ रहा/रही हूँ।"], ["I am lost.", "Eu me perdi.", "Me he perdido.", "मैं रास्ता भूल गया/गई हूँ।"], ["I can't hear. Please write it down.", "Não escuto. Por favor, escreva.", "No oigo. Por favor, escríbalo.", "मुझे सुनाई नहीं देता। कृपया लिखकर बताइए।"], ["I don't speak your language.", "Não falo a sua língua.", "No hablo su idioma.", "मुझे आपकी भाषा नहीं आती।"], ["Please speak slowly.", "Por favor, fale devagar.", "Por favor, hable despacio.", "कृपया धीरे बोलिए।"], ["Where is the shelter?", "Onde fica o abrigo?", "¿Dónde está el refugio?", "राहत शिविर कहाँ है?"]]],
-    ["Answers", [["Yes.", "Sim.", "Sí.", "हाँ।"], ["No.", "Não.", "No.", "नहीं।"], ["I don't know.", "Não sei.", "No sé.", "मुझे नहीं पता।"], ["I understand.", "Entendi.", "Entiendo.", "मैं समझ गया/गई।"], ["I don't understand.", "Não entendi.", "No entiendo.", "मुझे समझ नहीं आया।"], ["Wait, please.", "Espere, por favor.", "Espere, por favor.", "कृपया रुकिए।"], ["Thank you.", "Agradeço.", "Gracias.", "धन्यवाद।"], ["How many? Point at a number.", "Quantos? Aponte um número.", "¿Cuántos? Señale un número.", "कितने? नंबर पर उँगली रखिए।", 1]]],
-  ];
+  // The ten most spoken languages in the world (Ethnologue 2026, all speakers) and in India (Census of India 2011, Statement 4, mother tongue). Three are in both lists.
+  // Every language holds the same phrases in the same order, group by group. tests/host/phrases.py checks that none is missing.
+  const GROUPS = ["Urgent", "Health", "Needs", "People", "Answers"], SCALE = { "1,11": 0, "4,7": 1 };   // phrases shown with numbers to point at: group,phrase: first number (up to 10)
+  const LANGS = {
+    ar: { name: "Arabic", own: "العربية", rtl: true, text: [
+      ["النجدة!", "اتصلوا بالإسعاف!", "أنا مصاب/مصابة.", "لا أستطيع التنفس.", "ألم في الصدر.", "أين المستشفى؟", "حريق!", "خطر! اخرجوا!", "هناك طفل ضائع."],
+      ["يؤلمني هنا.", "عندي صداع.", "أنا أتقيأ.", "عندي حمى.", "أشعر ببرد شديد.", "أحتاج إلى دوائي.", "عندي مرض السكري.", "عندي حساسية.", "أنا حامل.", "عندي مرض في القلب.", "أشعر بدوار.", "ما شدة الألم؟ 0 يعني لا ألم، 10 يعني أشد ألم."],
+      ["ماء، من فضلك.", "أنا جائع/جائعة.", "أين دورة المياه؟", "أحتاج إلى مكان للنوم.", "بطانية، من فضلك.", "حليب أو حفاضات للرضيع.", "هل يمكنني شحن هاتفي؟", "هل يمكنني إجراء مكالمة؟"],
+      ["أبحث عن عائلتي.", "أنا تائه/تائهة.", "لا أستطيع السمع. الرجاء الكتابة.", "لا أتكلم لغتكم.", "الرجاء التحدث ببطء.", "أين الملجأ؟"],
+      ["نعم.", "لا.", "لا أعرف.", "فهمت.", "لم أفهم.", "الرجاء الانتظار.", "شكرًا.", "كم العدد؟ الرجاء الإشارة إلى رقم."]] },
+    bn: { name: "Bengali", own: "বাংলা", text: [
+      ["সাহায্য করুন!", "অ্যাম্বুলেন্স ডাকুন!", "আমি আহত।", "আমি শ্বাস নিতে পারছি না।", "বুকে ব্যথা।", "হাসপাতাল কোথায়?", "আগুন!", "বিপদ! বেরিয়ে যান!", "একটি শিশু হারিয়ে গেছে।"],
+      ["এখানে ব্যথা করছে।", "মাথা ব্যথা।", "আমার বমি হচ্ছে।", "আমার জ্বর হয়েছে।", "আমার খুব ঠান্ডা লাগছে।", "আমার ওষুধটা দরকার।", "আমার ডায়াবেটিস আছে।", "আমার অ্যালার্জি আছে।", "আমি গর্ভবতী।", "আমার হৃদরোগ আছে।", "আমার মাথা ঘুরছে।", "কতটা ব্যথা? 0 মানে ব্যথা নেই, 10 মানে সবচেয়ে বেশি।"],
+      ["দয়া করে জল/পানি দিন।", "আমার খিদে পেয়েছে।", "টয়লেট কোথায়?", "আমার ঘুমানোর জায়গা দরকার।", "দয়া করে একটি কম্বল দিন।", "শিশুর জন্য দুধ বা ডায়াপার চাই।", "আমি কি আমার ফোন চার্জ করতে পারি?", "আমি কি একটা ফোন করতে পারি?"],
+      ["আমি আমার পরিবারকে খুঁজছি।", "আমি পথ হারিয়ে ফেলেছি।", "আমি কানে শুনতে পাই না। দয়া করে লিখে দিন।", "আমি আপনার ভাষা বলতে পারি না।", "দয়া করে ধীরে বলুন।", "আশ্রয়কেন্দ্র কোথায়?"],
+      ["হ্যাঁ।", "না।", "আমি জানি না।", "আমি বুঝেছি।", "আমি বুঝতে পারিনি।", "দয়া করে অপেক্ষা করুন।", "ধন্যবাদ।", "কতগুলো? একটি সংখ্যার দিকে আঙুল দেখান।"]] },
+    zh: { name: "Chinese (Mandarin)", own: "中文", tag: "zh-Hans", text: [
+      ["救命！", "请叫救护车！", "我受伤了。", "我无法呼吸。", "胸口疼。", "医院在哪里？", "着火了！", "危险！快出去！", "有个孩子走失了。"],
+      ["这里疼。", "头疼。", "我在呕吐。", "我发烧了。", "我很冷。", "我需要我的药。", "我有糖尿病。", "我有过敏症。", "我怀孕了。", "我有心脏病。", "我头晕。", "有多疼？0 表示不疼，10 表示最疼。"],
+      ["请给我水。", "我饿了。", "厕所在哪里？", "我需要一个睡觉的地方。", "请给我一条毯子。", "请给宝宝一些奶或尿布。", "我可以给手机充电吗？", "我可以打个电话吗？"],
+      ["我在找我的家人。", "我迷路了。", "我听不见。请写下来。", "我不会说您的语言。", "请说慢一点。", "避难所在哪里？"],
+      ["是。", "不是。", "我不知道。", "我明白了。", "我不明白。", "请等一下。", "谢谢。", "多少？请指一个数字。"]] },
+    en: { name: "English", own: "English", text: [
+      ["Help!", "Call an ambulance!", "I am hurt.", "I can't breathe.", "Chest pain.", "Where is the hospital?", "Fire!", "Danger! Get out!", "A child is lost."],
+      ["It hurts here.", "Headache.", "I am vomiting.", "I have a fever.", "I am very cold.", "I need my medicine.", "I have diabetes.", "I have an allergy.", "I am pregnant.", "I have a heart condition.", "I feel dizzy.", "How much does it hurt? 0 is none, 10 is the worst."],
+      ["Water, please.", "I am hungry.", "Where is the toilet?", "I need a place to sleep.", "A blanket, please.", "Milk or nappies for the baby.", "Can I charge my phone?", "Can I make a call?"],
+      ["I am looking for my family.", "I am lost.", "I can't hear. Please write it down.", "I don't speak your language.", "Please speak slowly.", "Where is the shelter?"],
+      ["Yes.", "No.", "I don't know.", "I understand.", "I don't understand.", "Wait, please.", "Thank you.", "How many? Point at a number."]] },
+    fr: { name: "French", own: "Français", text: [
+      ["Au secours !", "Appelez une ambulance !", "Je suis blessé/blessée.", "Je n'arrive pas à respirer.", "J'ai mal à la poitrine.", "Où est l'hôpital ?", "Au feu !", "Danger ! Sortez !", "Un enfant est perdu."],
+      ["J'ai mal ici.", "J'ai mal à la tête.", "Je vomis.", "J'ai de la fièvre.", "J'ai très froid.", "J'ai besoin de mes médicaments.", "J'ai du diabète.", "J'ai une allergie.", "Je suis enceinte.", "J'ai une maladie du cœur.", "J'ai des vertiges.", "À quel point avez-vous mal ? 0 : aucune douleur, 10 : la pire douleur."],
+      ["De l'eau, s'il vous plaît.", "J'ai faim.", "Où sont les toilettes ?", "J'ai besoin d'un endroit pour dormir.", "Une couverture, s'il vous plaît.", "Du lait ou des couches pour le bébé.", "Puis-je charger mon téléphone ?", "Puis-je passer un appel ?"],
+      ["Je cherche ma famille.", "Je suis perdu/perdue.", "Je n'entends pas. Écrivez-le, s'il vous plaît.", "Je ne parle pas votre langue.", "Parlez lentement, s'il vous plaît.", "Où est l'abri ?"],
+      ["Oui.", "Non.", "Je ne sais pas.", "Je comprends.", "Je ne comprends pas.", "Attendez, s'il vous plaît.", "Merci.", "Combien ? Montrez un nombre."]] },
+    gu: { name: "Gujarati", own: "ગુજરાતી", text: [
+      ["મદદ કરો!", "એમ્બ્યુલન્સ બોલાવો!", "મને ઈજા થઈ છે.", "મારાથી શ્વાસ લેવાતો નથી.", "છાતીમાં દુખાવો છે.", "હોસ્પિટલ ક્યાં છે?", "આગ!", "ખતરો! બહાર નીકળો!", "એક બાળક ખોવાઈ ગયું છે."],
+      ["અહીં દુખે છે.", "માથું દુખે છે.", "મને ઊલટી થાય છે.", "મને તાવ છે.", "મને ખૂબ ઠંડી લાગે છે.", "મને મારી દવા જોઈએ છે.", "મને ડાયાબિટીસ છે.", "મને એલર્જી છે.", "હું ગર્ભવતી છું.", "મને હૃદયની બીમારી છે.", "મને ચક્કર આવે છે.", "કેટલું દુખે છે? 0 એટલે જરા પણ નહીં, 10 એટલે સૌથી વધારે."],
+      ["કૃપા કરીને પાણી આપો.", "મને ભૂખ લાગી છે.", "શૌચાલય ક્યાં છે?", "મને સૂવા માટે જગ્યા જોઈએ છે.", "કૃપા કરીને એક ધાબળો આપો.", "બાળક માટે દૂધ અથવા ડાયપર જોઈએ છે.", "શું હું મારો ફોન ચાર્જ કરી શકું?", "શું હું એક ફોન કરી શકું?"],
+      ["હું મારા પરિવારને શોધું છું.", "હું રસ્તો ભૂલી ગયો/ગઈ છું.", "મને સંભળાતું નથી. કૃપા કરીને લખીને જણાવો.", "મને તમારી ભાષા આવડતી નથી.", "કૃપા કરીને ધીમે બોલો.", "રાહત શિબિર ક્યાં છે?"],
+      ["હા.", "ના.", "મને ખબર નથી.", "હું સમજી ગયો/ગઈ.", "મને સમજાયું નહીં.", "કૃપા કરીને રાહ જુઓ.", "આભાર.", "કેટલા? એક નંબર પર આંગળી મૂકો."]] },
+    hi: { name: "Hindi", own: "हिन्दी", text: [
+      ["मदद करो!", "एम्बुलेंस बुलाइए!", "मुझे चोट लगी है।", "मैं साँस नहीं ले पा रहा/रही हूँ।", "सीने में दर्द है।", "अस्पताल कहाँ है?", "आग!", "ख़तरा! बाहर निकलिए!", "एक बच्चा खो गया है।"],
+      ["यहाँ दर्द है।", "सिर दर्द है।", "मुझे उल्टी हो रही है।", "मुझे बुख़ार है।", "मुझे बहुत ठंड लग रही है।", "मुझे मेरी दवा चाहिए।", "मुझे मधुमेह (शुगर) है।", "मुझे एलर्जी है।", "मैं गर्भवती हूँ।", "मुझे दिल की बीमारी है।", "मुझे चक्कर आ रहा है।", "कितना दर्द है? 0 मतलब नहीं, 10 मतलब सबसे ज़्यादा।"],
+      ["कृपया पानी दीजिए।", "मुझे भूख लगी है।", "शौचालय कहाँ है?", "मुझे सोने की जगह चाहिए।", "कृपया एक कंबल दीजिए।", "बच्चे के लिए दूध या डायपर चाहिए।", "क्या मैं अपना फ़ोन चार्ज कर सकता/सकती हूँ?", "क्या मैं एक फ़ोन कर सकता/सकती हूँ?"],
+      ["मैं अपने परिवार को ढूँढ रहा/रही हूँ।", "मैं रास्ता भूल गया/गई हूँ।", "मुझे सुनाई नहीं देता। कृपया लिखकर बताइए।", "मुझे आपकी भाषा नहीं आती।", "कृपया धीरे बोलिए।", "राहत शिविर कहाँ है?"],
+      ["हाँ।", "नहीं।", "मुझे नहीं पता।", "मैं समझ गया/गई।", "मुझे समझ नहीं आया।", "कृपया रुकिए।", "धन्यवाद।", "कितने? नंबर पर उँगली रखिए।"]] },
+    id: { name: "Indonesian", own: "Bahasa Indonesia", text: [
+      ["Tolong!", "Panggil ambulans!", "Saya terluka.", "Saya tidak bisa bernapas.", "Dada saya sakit.", "Di mana rumah sakit?", "Kebakaran!", "Bahaya! Keluar!", "Ada anak hilang."],
+      ["Sakit di sini.", "Sakit kepala.", "Saya muntah-muntah.", "Saya demam.", "Saya sangat kedinginan.", "Saya butuh obat saya.", "Saya punya diabetes.", "Saya punya alergi.", "Saya hamil.", "Saya punya penyakit jantung.", "Saya pusing.", "Seberapa sakit? 0 berarti tidak sakit, 10 berarti paling sakit."],
+      ["Tolong, saya minta air.", "Saya lapar.", "Di mana toilet?", "Saya butuh tempat untuk tidur.", "Tolong, saya minta selimut.", "Susu atau popok untuk bayi.", "Boleh saya mengisi daya ponsel saya?", "Boleh saya menelepon?"],
+      ["Saya mencari keluarga saya.", "Saya tersesat.", "Saya tidak bisa mendengar. Tolong tuliskan.", "Saya tidak bisa bahasa Anda.", "Tolong bicara pelan-pelan.", "Di mana tempat pengungsian?"],
+      ["Ya.", "Tidak.", "Saya tidak tahu.", "Saya mengerti.", "Saya tidak mengerti.", "Tolong tunggu.", "Terima kasih.", "Berapa? Tunjuk satu angka."]] },
+    kn: { name: "Kannada", own: "ಕನ್ನಡ", text: [
+      ["ಸಹಾಯ ಮಾಡಿ!", "ಆಂಬ್ಯುಲೆನ್ಸ್ ಕರೆಯಿರಿ!", "ನನಗೆ ಗಾಯವಾಗಿದೆ.", "ನನಗೆ ಉಸಿರಾಡಲು ಆಗುತ್ತಿಲ್ಲ.", "ಎದೆ ನೋವು ಇದೆ.", "ಆಸ್ಪತ್ರೆ ಎಲ್ಲಿದೆ?", "ಬೆಂಕಿ!", "ಅಪಾಯ! ಹೊರಗೆ ಹೋಗಿ!", "ಒಂದು ಮಗು ಕಾಣೆಯಾಗಿದೆ."],
+      ["ಇಲ್ಲಿ ನೋವಾಗುತ್ತಿದೆ.", "ತಲೆನೋವು ಇದೆ.", "ನನಗೆ ವಾಂತಿಯಾಗುತ್ತಿದೆ.", "ನನಗೆ ಜ್ವರ ಇದೆ.", "ನನಗೆ ತುಂಬಾ ಚಳಿಯಾಗುತ್ತಿದೆ.", "ನನಗೆ ನನ್ನ ಔಷಧಿ ಬೇಕು.", "ನನಗೆ ಮಧುಮೇಹ (ಶುಗರ್) ಇದೆ.", "ನನಗೆ ಅಲರ್ಜಿ ಇದೆ.", "ನಾನು ಗರ್ಭಿಣಿ.", "ನನಗೆ ಹೃದಯದ ಕಾಯಿಲೆ ಇದೆ.", "ನನಗೆ ತಲೆ ಸುತ್ತುತ್ತಿದೆ.", "ಎಷ್ಟು ನೋವಾಗುತ್ತಿದೆ? 0 ಎಂದರೆ ನೋವಿಲ್ಲ, 10 ಎಂದರೆ ಅತಿ ಹೆಚ್ಚು ನೋವು."],
+      ["ದಯವಿಟ್ಟು ನೀರು ಕೊಡಿ.", "ನನಗೆ ಹಸಿವಾಗಿದೆ.", "ಶೌಚಾಲಯ ಎಲ್ಲಿದೆ?", "ನನಗೆ ಮಲಗಲು ಜಾಗ ಬೇಕು.", "ದಯವಿಟ್ಟು ಒಂದು ಕಂಬಳಿ ಕೊಡಿ.", "ಮಗುವಿಗೆ ಹಾಲು ಅಥವಾ ಡೈಪರ್ ಬೇಕು.", "ನನ್ನ ಫೋನ್ ಚಾರ್ಜ್ ಮಾಡಬಹುದೇ?", "ನಾನು ಒಂದು ಫೋನ್ ಕರೆ ಮಾಡಬಹುದೇ?"],
+      ["ನಾನು ನನ್ನ ಕುಟುಂಬವನ್ನು ಹುಡುಕುತ್ತಿದ್ದೇನೆ.", "ನಾನು ದಾರಿ ತಪ್ಪಿದ್ದೇನೆ.", "ನನಗೆ ಕಿವಿ ಕೇಳಿಸುವುದಿಲ್ಲ. ದಯವಿಟ್ಟು ಬರೆದು ತೋರಿಸಿ.", "ನನಗೆ ನಿಮ್ಮ ಭಾಷೆ ಬರುವುದಿಲ್ಲ.", "ದಯವಿಟ್ಟು ನಿಧಾನವಾಗಿ ಮಾತನಾಡಿ.", "ಪರಿಹಾರ ಶಿಬಿರ ಎಲ್ಲಿದೆ?"],
+      ["ಹೌದು.", "ಇಲ್ಲ.", "ನನಗೆ ಗೊತ್ತಿಲ್ಲ.", "ನನಗೆ ಅರ್ಥವಾಯಿತು.", "ನನಗೆ ಅರ್ಥವಾಗಲಿಲ್ಲ.", "ದಯವಿಟ್ಟು ಕಾಯಿರಿ.", "ಧನ್ಯವಾದಗಳು.", "ಎಷ್ಟು? ಒಂದು ಸಂಖ್ಯೆಯನ್ನು ಬೆರಳಿನಿಂದ ತೋರಿಸಿ."]] },
+    ml: { name: "Malayalam", own: "മലയാളം", text: [
+      ["സഹായിക്കൂ!", "ആംബുലൻസ് വിളിക്കൂ!", "എനിക്ക് പരിക്കേറ്റു.", "എനിക്ക് ശ്വസിക്കാൻ കഴിയുന്നില്ല.", "നെഞ്ചുവേദനയുണ്ട്.", "ആശുപത്രി എവിടെയാണ്?", "തീ!", "അപകടം! പുറത്തിറങ്ങൂ!", "ഒരു കുട്ടിയെ കാണാതായി."],
+      ["ഇവിടെ വേദനിക്കുന്നു.", "തലവേദനയുണ്ട്.", "ഞാൻ ഛർദ്ദിക്കുന്നു.", "എനിക്ക് പനിയുണ്ട്.", "എനിക്ക് വല്ലാതെ തണുക്കുന്നു.", "എനിക്ക് എന്റെ മരുന്ന് വേണം.", "എനിക്ക് പ്രമേഹം (ഷുഗർ) ഉണ്ട്.", "എനിക്ക് അലർജിയുണ്ട്.", "ഞാൻ ഗർഭിണിയാണ്.", "എനിക്ക് ഹൃദ്രോഗമുണ്ട്.", "എനിക്ക് തലകറങ്ങുന്നു.", "എത്ര വേദനയുണ്ട്? 0 എന്നാൽ വേദനയില്ല, 10 എന്നാൽ ഏറ്റവും കഠിനമായ വേദന."],
+      ["ദയവായി വെള്ളം തരൂ.", "എനിക്ക് വിശക്കുന്നു.", "ശുചിമുറി എവിടെയാണ്?", "എനിക്ക് ഉറങ്ങാൻ ഒരു സ്ഥലം വേണം.", "ദയവായി ഒരു പുതപ്പ് തരൂ.", "കുഞ്ഞിന് പാലോ ഡയപ്പറോ വേണം.", "ഞാൻ എന്റെ ഫോൺ ചാർജ് ചെയ്തോട്ടെ?", "ഞാൻ ഒരു ഫോൺ വിളിച്ചോട്ടെ?"],
+      ["ഞാൻ എന്റെ കുടുംബത്തെ തിരയുകയാണ്.", "എനിക്ക് വഴി തെറ്റി.", "എനിക്ക് ചെവി കേൾക്കില്ല. ദയവായി എഴുതിക്കാണിക്കൂ.", "എനിക്ക് നിങ്ങളുടെ ഭാഷ അറിയില്ല.", "ദയവായി പതുക്കെ സംസാരിക്കൂ.", "ദുരിതാശ്വാസ ക്യാമ്പ് എവിടെയാണ്?"],
+      ["അതെ.", "അല്ല/ഇല്ല.", "എനിക്കറിയില്ല.", "എനിക്ക് മനസ്സിലായി.", "എനിക്ക് മനസ്സിലായില്ല.", "ദയവായി കാത്തിരിക്കൂ.", "നന്ദി.", "എത്ര? ഒരു സംഖ്യ തൊട്ടുകാണിക്കൂ."]] },
+    mr: { name: "Marathi", own: "मराठी", text: [
+      ["मदत करा!", "रुग्णवाहिका बोलवा!", "मला दुखापत झाली आहे.", "मला श्वास घेता येत नाही.", "छातीत दुखत आहे.", "रुग्णालय कुठे आहे?", "आग!", "धोका! बाहेर पडा!", "एक मूल हरवले आहे."],
+      ["इथे दुखत आहे.", "डोके दुखत आहे.", "मला उलट्या होत आहेत.", "मला ताप आहे.", "मला खूप थंडी वाजत आहे.", "मला माझे औषध हवे आहे.", "मला मधुमेह (शुगर) आहे.", "मला ॲलर्जी आहे.", "मी गरोदर आहे.", "मला हृदयविकार आहे.", "मला चक्कर येत आहे.", "किती दुखत आहे? 0 म्हणजे अजिबात नाही, 10 म्हणजे सर्वात जास्त."],
+      ["कृपया पाणी द्या.", "मला भूक लागली आहे.", "शौचालय कुठे आहे?", "मला झोपण्यासाठी जागा हवी आहे.", "कृपया एक ब्लँकेट द्या.", "बाळासाठी दूध किंवा डायपर हवे आहेत.", "मी माझा फोन चार्ज करू शकतो/शकते का?", "मी एक फोन करू शकतो/शकते का?"],
+      ["मी माझ्या कुटुंबाला शोधत आहे.", "मी रस्ता चुकलो/चुकले आहे.", "मला ऐकू येत नाही. कृपया लिहून सांगा.", "मला तुमची भाषा येत नाही.", "कृपया हळू बोला.", "निवारा केंद्र कुठे आहे?"],
+      ["हो.", "नाही.", "मला माहीत नाही.", "मला समजले.", "मला समजले नाही.", "कृपया थांबा.", "धन्यवाद.", "किती? एका आकड्यावर बोट ठेवा."]] },
+    or: { name: "Odia", own: "ଓଡ଼ିଆ", text: [
+      ["ସାହାଯ୍ୟ କରନ୍ତୁ!", "ଆମ୍ବୁଲାନ୍ସ ଡାକନ୍ତୁ!", "ମୋତେ ଆଘାତ ଲାଗିଛି।", "ମୁଁ ନିଶ୍ୱାସ ନେଇପାରୁନାହିଁ।", "ଛାତିରେ ଯନ୍ତ୍ରଣା ହେଉଛି।", "ଡାକ୍ତରଖାନା କେଉଁଠି ଅଛି?", "ନିଆଁ!", "ବିପଦ! ବାହାରକୁ ଯାଆନ୍ତୁ!", "ଗୋଟିଏ ପିଲା ହଜିଯାଇଛି।"],
+      ["ଏଠାରେ ଯନ୍ତ୍ରଣା ହେଉଛି।", "ମୁଣ୍ଡ ବିନ୍ଧୁଛି।", "ମୋର ବାନ୍ତି ହେଉଛି।", "ମୋତେ ଜ୍ୱର ହୋଇଛି।", "ମୋତେ ବହୁତ ଶୀତ ଲାଗୁଛି।", "ମୋର ଔଷଧ ଦରକାର।", "ମୋର ମଧୁମେହ (ସୁଗାର) ଅଛି।", "ମୋର ଆଲର୍ଜି ଅଛି।", "ମୁଁ ଗର୍ଭବତୀ।", "ମୋର ହୃଦରୋଗ ଅଛି।", "ମୋର ମୁଣ୍ଡ ବୁଲାଉଛି।", "କେତେ ଯନ୍ତ୍ରଣା ହେଉଛି? 0 ମାନେ ଯନ୍ତ୍ରଣା ନାହିଁ, 10 ମାନେ ସବୁଠାରୁ ଅଧିକ।"],
+      ["ଦୟାକରି ପାଣି ଦିଅନ୍ତୁ।", "ମୋତେ ଭୋକ ଲାଗୁଛି।", "ଶୌଚାଳୟ କେଉଁଠି ଅଛି?", "ମୋର ଶୋଇବା ପାଇଁ ଜାଗା ଦରକାର।", "ଦୟାକରି ଗୋଟିଏ କମ୍ବଳ ଦିଅନ୍ତୁ।", "ଛୁଆ ପାଇଁ କ୍ଷୀର କିମ୍ବା ଡାଇପର ଦରକାର।", "ମୁଁ ମୋ ଫୋନ ଚାର୍ଜ କରିପାରିବି କି?", "ମୁଁ ଗୋଟିଏ ଫୋନ କରିପାରିବି କି?"],
+      ["ମୁଁ ମୋ ପରିବାରକୁ ଖୋଜୁଛି।", "ମୁଁ ବାଟ ହୁଡ଼ିଯାଇଛି।", "ମୋତେ ଶୁଭେ ନାହିଁ। ଦୟାକରି ଲେଖି ଦିଅନ୍ତୁ।", "ମୋତେ ଆପଣଙ୍କ ଭାଷା ଆସେ ନାହିଁ।", "ଦୟାକରି ଧୀରେ କୁହନ୍ତୁ।", "ଆଶ୍ରୟସ୍ଥଳ କେଉଁଠି ଅଛି?"],
+      ["ହଁ।", "ନା।", "ମୁଁ ଜାଣିନାହିଁ।", "ମୁଁ ବୁଝିଗଲି।", "ମୁଁ ବୁଝିପାରିଲି ନାହିଁ।", "ଦୟାକରି ଅପେକ୍ଷା କରନ୍ତୁ।", "ଧନ୍ୟବାଦ।", "କେତୋଟି? ଗୋଟିଏ ସଂଖ୍ୟା ଉପରେ ଆଙ୍ଗୁଠି ରଖନ୍ତୁ।"]] },
+    pt: { name: "Portuguese", own: "Português", text: [
+      ["Socorro!", "Chame uma ambulância!", "Estou com um ferimento.", "Não consigo respirar.", "Dor no peito.", "Onde fica o hospital?", "Fogo!", "Perigo! Saia daqui!", "Uma criança está perdida."],
+      ["Dói aqui.", "Dor de cabeça.", "Estou vomitando.", "Estou com febre.", "Estou com muito frio.", "Preciso do meu remédio.", "Tenho diabetes.", "Tenho alergia.", "Estou grávida.", "Tenho problema de coração.", "Estou com tontura.", "Quanto dói? 0 é nada, 10 é o pior."],
+      ["Água, por favor.", "Estou com fome.", "Onde fica o banheiro?", "Preciso de um lugar para dormir.", "Um cobertor, por favor.", "Leite ou fraldas para o bebê.", "Posso carregar meu celular?", "Posso fazer uma ligação?"],
+      ["Estou procurando minha família.", "Eu me perdi.", "Não escuto. Por favor, escreva.", "Não falo a sua língua.", "Por favor, fale devagar.", "Onde fica o abrigo?"],
+      ["Sim.", "Não.", "Não sei.", "Entendi.", "Não entendi.", "Espere, por favor.", "Agradeço.", "Quantos? Aponte um número."]] },
+    es: { name: "Spanish", own: "Español", text: [
+      ["¡Ayuda!", "¡Llame a una ambulancia!", "Tengo una herida.", "No puedo respirar.", "Dolor en el pecho.", "¿Dónde está el hospital?", "¡Fuego!", "¡Peligro! ¡Salga!", "Un niño está perdido."],
+      ["Me duele aquí.", "Dolor de cabeza.", "Estoy vomitando.", "Tengo fiebre.", "Tengo mucho frío.", "Necesito mi medicina.", "Tengo diabetes.", "Tengo alergia.", "Estoy embarazada.", "Tengo un problema del corazón.", "Tengo mareos.", "¿Cuánto le duele? 0 es nada, 10 es lo peor."],
+      ["Agua, por favor.", "Tengo hambre.", "¿Dónde está el baño?", "Necesito un lugar para dormir.", "Una manta, por favor.", "Leche o pañales para el bebé.", "¿Puedo cargar mi teléfono?", "¿Puedo hacer una llamada?"],
+      ["Busco a mi familia.", "Me he perdido.", "No oigo. Por favor, escríbalo.", "No hablo su idioma.", "Por favor, hable despacio.", "¿Dónde está el refugio?"],
+      ["Sí.", "No.", "No sé.", "Entiendo.", "No entiendo.", "Espere, por favor.", "Gracias.", "¿Cuántos? Señale un número."]] },
+    ta: { name: "Tamil", own: "தமிழ்", text: [
+      ["உதவி செய்யுங்கள்!", "ஆம்புலன்ஸை அழையுங்கள்!", "எனக்குக் காயம் ஏற்பட்டுள்ளது.", "என்னால் மூச்சு விட முடியவில்லை.", "நெஞ்சு வலிக்கிறது.", "மருத்துவமனை எங்கே உள்ளது?", "தீ!", "ஆபத்து! வெளியேறுங்கள்!", "ஒரு குழந்தை காணாமல் போய்விட்டது."],
+      ["இங்கே வலிக்கிறது.", "தலை வலிக்கிறது.", "எனக்கு வாந்தி வருகிறது.", "எனக்குக் காய்ச்சல் உள்ளது.", "எனக்கு மிகவும் குளிராக இருக்கிறது.", "எனக்கு என் மருந்து வேண்டும்.", "எனக்கு நீரிழிவு (சர்க்கரை) நோய் உள்ளது.", "எனக்கு ஒவ்வாமை (அலர்ஜி) உள்ளது.", "நான் கர்ப்பமாக இருக்கிறேன்.", "எனக்கு இதய நோய் உள்ளது.", "எனக்குத் தலை சுற்றுகிறது.", "எவ்வளவு வலிக்கிறது? 0 என்றால் வலி இல்லை, 10 என்றால் மிக அதிகமான வலி."],
+      ["தயவுசெய்து தண்ணீர் கொடுங்கள்.", "எனக்குப் பசிக்கிறது.", "கழிப்பறை எங்கே உள்ளது?", "எனக்குத் தூங்க ஓர் இடம் வேண்டும்.", "தயவுசெய்து ஒரு போர்வை கொடுங்கள்.", "குழந்தைக்குப் பால் அல்லது டயப்பர் வேண்டும்.", "என் போனை சார்ஜ் செய்யலாமா?", "நான் ஒரு போன் செய்யலாமா?"],
+      ["நான் என் குடும்பத்தைத் தேடுகிறேன்.", "நான் வழி தவறிவிட்டேன்.", "எனக்குக் காது கேட்காது. தயவுசெய்து எழுதிக் காட்டுங்கள்.", "எனக்கு உங்கள் மொழி தெரியாது.", "தயவுசெய்து மெதுவாகப் பேசுங்கள்.", "நிவாரண முகாம் எங்கே உள்ளது?"],
+      ["ஆம்.", "இல்லை.", "எனக்குத் தெரியாது.", "எனக்குப் புரிகிறது.", "எனக்குப் புரியவில்லை.", "தயவுசெய்து காத்திருங்கள்.", "நன்றி.", "எத்தனை? ஓர் எண்ணைச் சுட்டிக்காட்டுங்கள்."]] },
+    te: { name: "Telugu", own: "తెలుగు", text: [
+      ["సహాయం చేయండి!", "అంబులెన్స్‌ను పిలవండి!", "నాకు గాయమైంది.", "నాకు ఊపిరి ఆడటం లేదు.", "ఛాతీలో నొప్పిగా ఉంది.", "ఆసుపత్రి ఎక్కడ ఉంది?", "మంటలు!", "ప్రమాదం! బయటకు వెళ్ళండి!", "ఒక చిన్నారి తప్పిపోయింది."],
+      ["ఇక్కడ నొప్పిగా ఉంది.", "తలనొప్పిగా ఉంది.", "నాకు వాంతులు అవుతున్నాయి.", "నాకు జ్వరం ఉంది.", "నాకు చాలా చలిగా ఉంది.", "నాకు నా మందులు కావాలి.", "నాకు మధుమేహం (షుగర్) ఉంది.", "నాకు అలెర్జీ ఉంది.", "నేను గర్భవతిని.", "నాకు గుండె జబ్బు ఉంది.", "నాకు తల తిరుగుతోంది.", "ఎంత నొప్పిగా ఉంది? 0 అంటే నొప్పి లేదు, 10 అంటే అత్యంత ఎక్కువ నొప్పి."],
+      ["దయచేసి నీళ్ళు ఇవ్వండి.", "నాకు ఆకలిగా ఉంది.", "మరుగుదొడ్డి ఎక్కడ ఉంది?", "నాకు పడుకోవడానికి చోటు కావాలి.", "దయచేసి ఒక దుప్పటి ఇవ్వండి.", "శిశువుకు పాలు లేదా డైపర్లు కావాలి.", "నా ఫోన్ ఛార్జ్ చేసుకోవచ్చా?", "నేను ఒక ఫోన్ కాల్ చేసుకోవచ్చా?"],
+      ["నేను నా కుటుంబం కోసం వెతుకుతున్నాను.", "నేను దారి తప్పిపోయాను.", "నాకు వినిపించదు. దయచేసి రాసి చూపించండి.", "నాకు మీ భాష రాదు.", "దయచేసి నెమ్మదిగా మాట్లాడండి.", "సహాయ శిబిరం ఎక్కడ ఉంది?"],
+      ["అవును.", "కాదు/లేదు.", "నాకు తెలియదు.", "నాకు అర్థమైంది.", "నాకు అర్థం కాలేదు.", "దయచేసి ఆగండి.", "ధన్యవాదాలు.", "ఎన్ని? ఒక సంఖ్యను వేలితో చూపించండి."]] },
+    ur: { name: "Urdu", own: "اردو", rtl: true, text: [
+      ["مدد کیجیے!", "ایمبولینس بلائیے!", "مجھے چوٹ لگی ہے۔", "میں سانس نہیں لے پا رہا/رہی ہوں۔", "سینے میں درد ہے۔", "ہسپتال کہاں ہے؟", "آگ!", "خطرہ! باہر نکلیے!", "ایک بچہ کھو گیا ہے۔"],
+      ["یہاں درد ہے۔", "سر میں درد ہے۔", "مجھے الٹی ہو رہی ہے۔", "مجھے بخار ہے۔", "مجھے بہت سردی لگ رہی ہے۔", "مجھے اپنی دوا چاہیے۔", "مجھے ذیابیطس (شوگر) ہے۔", "مجھے الرجی ہے۔", "میں حاملہ ہوں۔", "مجھے دل کی بیماری ہے۔", "مجھے چکر آ رہے ہیں۔", "کتنا درد ہے؟ 0 کا مطلب درد نہیں، 10 کا مطلب سب سے زیادہ درد۔"],
+      ["براہِ کرم پانی دیجیے۔", "مجھے بھوک لگی ہے۔", "بیت الخلا کہاں ہے؟", "مجھے سونے کی جگہ چاہیے۔", "براہِ کرم ایک کمبل دیجیے۔", "بچے کے لیے دودھ یا ڈائپر چاہیے۔", "کیا میں اپنا فون چارج کر سکتا/سکتی ہوں؟", "کیا میں ایک فون کال کر سکتا/سکتی ہوں؟"],
+      ["میں اپنے خاندان کو ڈھونڈ رہا/رہی ہوں۔", "میں راستہ بھول گیا/گئی ہوں۔", "مجھے سنائی نہیں دیتا۔ براہِ کرم لکھ کر بتائیے۔", "مجھے آپ کی زبان نہیں آتی۔", "براہِ کرم آہستہ بولیے۔", "پناہ گاہ کہاں ہے؟"],
+      ["جی ہاں۔", "جی نہیں۔", "مجھے نہیں معلوم۔", "میں سمجھ گیا/گئی۔", "مجھے سمجھ نہیں آیا۔", "براہِ کرم انتظار کیجیے۔", "شکریہ۔", "کتنے؟ کسی نمبر پر انگلی رکھیے۔"]] },
+  };
   const app = document.getElementById("app"), el = (t, p = {}, ...c) => { const e = Object.assign(document.createElement(t), p); e.append(...c); return e; };
   let mine = "en", theirs = "es"; try { const [a, b] = (localStorage.getItem("ddayos-phrases") || "").split(","); if (LANGS[a] && LANGS[b]) [mine, theirs] = [a, b]; } catch {}
-  const at = (p, l) => p[ORDER.indexOf(l)], pick = v => { const s = el("select", {}, ...Object.entries(LANGS).map(([k, n]) => new Option(n, k))); s.value = v; return s; };
+  const say = (t, l, g, i, p = {}) => el(t, { ...p, lang: LANGS[l].tag || l, dir: LANGS[l].rtl ? "rtl" : "ltr", textContent: LANGS[l].text[g][i] });
+  const pick = v => { const s = el("select", {}, ...Object.entries(LANGS).map(([k, { name, own }]) => new Option(name === own ? name : `${name} · ${own}`, k))); s.value = v; return s; };   // English name first: sorted, and typing a letter finds it
   const a = pick(mine), b = pick(theirs), box = el("div"), big = el("dialog", { className: "big" });
-  function show(p) {
-    const scale = typeof p[4] === "number" ? [el("div", { className: "scale" }, ...Array.from({ length: 11 - p[4] }, (_, i) => el("b", { textContent: i + p[4] })))] : [];
-    big.replaceChildren(el("p", { className: "huge", lang: theirs, textContent: at(p, theirs) }), ...scale, el("p", { lang: mine, textContent: at(p, mine) }), el("button", { className: "main", type: "button", textContent: "Close", onclick: () => big.close() })); big.showModal();
+  function show(g, i) {
+    const from = SCALE[`${g},${i}`], scale = from === undefined ? [] : [el("div", { className: "scale" }, ...Array.from({ length: 11 - from }, (_, n) => el("b", { textContent: n + from })))];
+    big.replaceChildren(say("p", theirs, g, i, { className: "huge" }), ...scale, say("p", mine, g, i), el("button", { className: "main", type: "button", textContent: "Close", onclick: () => big.close() })); big.showModal();
   }
-  function draw() { box.replaceChildren(...GROUPS.flatMap(([t, l]) => [el("h2", { textContent: t }), el("div", { className: "phrases" }, ...l.map(p => el("button", { type: "button", onclick: () => show(p) }, el("b", { lang: theirs, textContent: at(p, theirs) }), el("span", { lang: mine, textContent: at(p, mine) }))))])); }
+  function draw() { box.replaceChildren(...GROUPS.flatMap((t, g) => [el("h2", { textContent: t }), el("div", { className: "phrases" }, ...LANGS.en.text[g].map((_, i) => el("button", { type: "button", onclick: () => show(g, i) }, say("b", theirs, g, i), say("span", mine, g, i))))])); }
   a.onchange = b.onchange = () => { mine = a.value; theirs = b.value; try { localStorage.setItem("ddayos-phrases", `${mine},${theirs}`); } catch {} draw(); };
-  app.replaceChildren(el("div", { className: "line noprint" }, el("label", {}, "I speak ", a), el("label", {}, "Show in ", b)), box, big, el("p", { className: "src", textContent: "Based on the phrasebook of survival-station (MIT licence): English, Portuguese and Spanish. Hindi was added for DDayOS and written by an AI model. No native speaker has checked it." }));
+  app.replaceChildren(el("div", { className: "line noprint" }, el("label", {}, "I speak ", a), el("label", {}, "Show in ", b)), el("p", { className: "unchecked", textContent: "No native speaker has checked these translations." }), box, big, el("p", { className: "src", textContent: "English, Portuguese and Spanish are based on the phrasebook of survival-station (MIT licence). The other languages were added for DDayOS and written by an AI model." }));
   draw();
 })();
