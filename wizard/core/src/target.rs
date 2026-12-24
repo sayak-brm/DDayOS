@@ -80,6 +80,13 @@ impl<T: Target, F: Fn(&T) + Send + Sync> Target for First<T, F> {
     fn finish(&self) -> io::Result<()> { self.inner.finish() }
 }
 
+/// macOS: forget what is in memory of a file, so that the next read comes from the stick. F_NOCACHE alone still uses what is there already.
+#[cfg(unix)]
+pub fn forget(f: &File) {
+    use std::os::fd::AsRawFd; let n = f.metadata().map_or(0, |m| m.len()) as usize; if n == 0 { return }
+    unsafe { let p = libc::mmap(std::ptr::null_mut(), n, libc::PROT_READ, libc::MAP_SHARED, f.as_raw_fd(), 0); if p != libc::MAP_FAILED { libc::msync(p, n, libc::MS_INVALIDATE); libc::munmap(p, n); } }
+}
+
 pub fn check(at: u64, len: usize, size: u64) -> io::Result<()> {
     let end = at.checked_add(len as u64);
     if at % 512 == 0 && len % 512 == 0 && end.is_some_and(|e| e <= size) { Ok(()) } else { Err(io::Error::new(io::ErrorKind::InvalidInput, format!("bad place on the stick: {at} + {len}"))) }
@@ -113,5 +120,11 @@ mod tests {
         let t = FileTarget::make(&p, size, true).unwrap(); let mut m = [0u8; 512]; m[..crate::make::MARK.len()].copy_from_slice(crate::make::MARK.as_bytes()); t.write(crate::make::MARK_AT, &m).unwrap(); t.write(0, &[1; 512]).unwrap(); drop(t); assert!(open(size).is_ok()); // begun
         let t = FileTarget::make(&p, size, true).unwrap(); let (a, _) = crate::gpt::build(size, &crate::gpt::divide(size, 4 << 20, 4 << 20).unwrap(), [[7; 16]; 5], &[]); t.write(crate::make::MARK_AT, &[0; 512]).unwrap(); t.write(0, &a).unwrap(); drop(t); assert!(open(size).is_ok()); // finished
         assert!(open(1 << 20).is_err()); assert!(FileTarget::make(&std::env::temp_dir(), size, true).is_err()); let _ = std::fs::remove_file(&p); std::fs::write(&p, "").unwrap(); assert!(open(size).is_ok()); let _ = std::fs::remove_file(p);
+    }
+    #[cfg(unix)]
+    #[test]
+    fn forgetting_does_not_change_a_file() {
+        let p = std::env::temp_dir().join(format!("ddwiz-{}", crate::hex(&crate::random::<4>())));
+        for n in [0usize, 5, 4096, 100_000] { std::fs::write(&p, vec![7; n]).unwrap(); let mut f = File::open(&p).unwrap(); forget(&f); let mut b = vec![]; f.read_to_end(&mut b).unwrap(); assert_eq!(b, vec![7; n]); } let _ = std::fs::remove_file(p);
     }
 }

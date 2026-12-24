@@ -79,6 +79,10 @@ impl Target for Raw {
     fn size(&self) -> u64 { self.size }
     fn read(&self, at: u64, b: &mut [u8]) -> io::Result<()> { check(at, b.len(), self.size)?; self.file.read_exact_at(b, at) }
     fn write(&self, at: u64, b: &[u8]) -> io::Result<()> { check(at, b.len(), self.size)?; self.file.write_all_at(b, at) }
-    fn flush(&self) -> io::Result<()> { Ok(()) } // the raw device keeps nothing in memory
-    fn finish(&self) -> io::Result<()> { let _ = Command::new("/usr/sbin/diskutil").args(["mountDisk", &self.id]).status(); Ok(()) }
+    /// The raw device keeps nothing in memory, but the drive may.
+    fn flush(&self) -> io::Result<()> {
+        if unsafe { libc::ioctl(std::os::fd::AsRawFd::as_raw_fd(&self.file), 0x2000_6416) } == 0 { return Ok(()) } // DKIOCSYNCHRONIZECACHE
+        let e = io::Error::last_os_error(); if [libc::ENOTSUP, libc::EOPNOTSUPP, libc::ENOTTY, libc::EINVAL].contains(&e.raw_os_error().unwrap_or(0)) { Ok(()) } else { Err(e) } // sticks without a cache do not know it
+    }
+    fn finish(&self) -> io::Result<()> { self.flush()?; let _ = Command::new("/usr/sbin/diskutil").args(["mountDisk", &self.id]).status(); Ok(()) }
 }

@@ -80,7 +80,7 @@ pub fn sha_cold(p: &Path, stop: &AtomicBool, seen: &mut dyn FnMut(u64)) -> Res<S
     #[cfg(windows)] let mut f = { use std::os::windows::fs::OpenOptionsExt; File::options().read(true).custom_flags(0x2000_0000).open(p).map_err(&odd)? }; // FILE_FLAG_NO_BUFFERING
     #[cfg(not(windows))] let mut f = File::open(p).map_err(&odd)?;
     #[cfg(target_os = "linux")] { use std::os::fd::AsRawFd; unsafe { libc::posix_fadvise(f.as_raw_fd(), 0, 0, libc::POSIX_FADV_DONTNEED); } }
-    #[cfg(target_os = "macos")] { use std::os::fd::AsRawFd; unsafe { libc::fcntl(f.as_raw_fd(), libc::F_NOCACHE, 1); } }
+    #[cfg(target_os = "macos")] { crate::target::forget(&f); use std::os::fd::AsRawFd; unsafe { libc::fcntl(f.as_raw_fd(), libc::F_NOCACHE, 1); } }
     const N: usize = 4 << 20; // whole blocks at a whole address, as reading without memory needs it
     let mut b = vec![0u8; N + 4096]; let at = b.as_ptr().align_offset(4096); let b = &mut b[at..at + N];
     let mut h = Sha256::new();

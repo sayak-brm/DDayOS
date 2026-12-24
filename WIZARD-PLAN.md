@@ -123,7 +123,7 @@ What this needs from the project: a build of the base pack for each release, a s
 The same rules as `write-image.ps1` and `write-image.sh`, now in the helper:
 
 - Only removable USB drives. Never the system disk, a boot disk or a disk with a page file.
-- Disk number **and** serial number must match, checked again right before the first write.
+- Disk number **and** serial number must match, checked again right before the first write, on the drive as it was opened. The old partition table stays until then.
 - No serial number, or two sticks with the same one: refused until the others are unplugged.
 - The stick is at least as large as the plan. Over 2 TB is refused.
 - The user confirms by typing. No “do not ask again”.
