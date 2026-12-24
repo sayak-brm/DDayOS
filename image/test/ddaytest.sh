@@ -1,10 +1,15 @@
 #!/bin/sh
 # Runs as root in the booted stick, from the DDAYTEST disk. step.txt says which part.
-D=/run/ddaytest; S=$(cat $D/step.txt); exec >>$D/log.txt 2>&1; echo "=== step $S, boot $(cut -d' ' -f1 /proc/uptime)s, $(sed -n 's/^MemTotal: *//p' /proc/meminfo)"
+D=/run/ddaytest; read -r S FIRMWARE MENU < $D/step.txt; exec >>$D/log.txt 2>&1; echo "=== step $S, $FIRMWARE, boot $(cut -d' ' -f1 /proc/uptime)s, $(sed -n 's/^MemTotal: *//p' /proc/meminfo)"
 ok() { if eval "$2"; then echo "PASS $1"; else echo "FAIL $1"; fi; }
-ok "Secure Boot on" 'mokutil --sb-state | grep -q enabled'; ok "no swap" '[ "$(wc -l < /proc/swaps)" = 1 ]'; ok "log kept in memory" '[ -z "$(ls -A /var/log/journal 2>/dev/null)" ]'
+case $FIRMWARE in
+secure) ok "Secure Boot on" 'mokutil --sb-state | grep -q enabled'; want=GRUB;; uefi) ok "UEFI, Secure Boot off" '[ -d /sys/firmware/efi ] && ! mokutil --sb-state | grep -q "SecureBoot enabled"'; want=$MENU;; bios) ok "no UEFI" '[ ! -d /sys/firmware/efi ]'; want=$MENU;; esac
+grep -q BOOT_IMAGE= /proc/cmdline && got=GRUB || got=limine; [ "$want" = grub ] && want=GRUB; ok "started by $got, expected $want" '[ "$got" = "$want" ]'
+echo "kernel lockdown: $(cat /sys/kernel/security/lockdown 2>/dev/null)"
+ok "no swap" '[ "$(wc -l < /proc/swaps)" = 1 ]'; ok "log kept in memory" '[ -z "$(ls -A /var/log/journal 2>/dev/null)" ]'
 ok "no failed services" '[ -z "$(systemctl --failed --no-legend)" ]' ; systemctl --failed --no-legend
 case $S in
+menu) echo "kernel line: $(cat /proc/cmdline)";;
 normal)
   for i in $(seq 120); do pgrep -x ddayos >/dev/null && pgrep -u dday firefox >/dev/null && break; sleep 2; done; sleep 15
   ok "DDayOS started by itself" 'pgrep -x ddayos >/dev/null'; ok "library running" 'pgrep -x kiwix-serve >/dev/null'; ok "browser open" 'pgrep -u dday firefox >/dev/null'
@@ -36,7 +41,7 @@ look) for i in $(seq 120); do pgrep -u dday firefox >/dev/null && break; sleep 2
   me() { runuser -u dday -- env DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus QT_QPA_PLATFORMTHEME=lxqt HOME=/home/dday "$@" >/dev/null 2>&1; }
   ok "dark is the default" 'grep -q "theme=ddayos" /home/dday/.config/lxqt/lxqt.conf'; pkill -u dday firefox; pkill -u dday qterminal; sleep 12
   me qterminal -e bash -ic 'dday; echo; dday docs; echo; dday card burns; exec bash' & sleep 14; me pcmanfm-qt /media/ddayos & sleep 10; pkill -u dday qterminal; me dday guides & sleep 22;;
-save) echo "kernel line: $(cat /proc/cmdline)"; ok "saved area in use" 'findmnt -rno TARGET,SOURCE | grep -q "persistence\|/dev/mapper"'; findmnt -rno TARGET,SOURCE | grep mapper; ok "marker not there yet" '[ ! -e /home/dday/marker ]'; echo kept > /home/dday/marker; ok "cannot remake it while in use" '! echo "tulip-anchor-velvet-canyon" | ddayos-saved --stdin';;
+save) ok "saved area in use" 'findmnt -rno TARGET,SOURCE | grep -q "persistence\|/dev/mapper"'; findmnt -rno TARGET,SOURCE | grep mapper; ok "marker not there yet" '[ ! -e /home/dday/marker ]'; echo kept > /home/dday/marker; ok "cannot remake it while in use" '! echo "tulip-anchor-velvet-canyon" | ddayos-saved --stdin';;
 again) ok "marker came back" 'grep -q kept /home/dday/marker';;
 clean) ok "marker hidden without the passphrase" '[ ! -e /home/dday/marker ]';;
 large) ok "no test code in the image" '[ ! -e /usr/local/sbin/ddaytest ]'

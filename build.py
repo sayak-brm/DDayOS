@@ -14,9 +14,11 @@ Nothing here writes to a USB stick. See tools/ for that: write-image.* and copy-
 
 Options: --work DIR   where everything goes (default ./work, needs about 60 GB free, plus 22 GB inside Docker for the image step)
          --region R   a country such as india, or Name=west,south,east,north. May be given more than once. Default: only the world map
-         --stick S    lite (16 GB stick), standard (32 GB, default) or full (64 GB): sets the size of the image, not its contents.
+         --stick S    lite (16 GB stick), standard (32 GB, default) or full (64 GB): sets the size of the image and the contents (presets.json).
+         --preset P   contents of another size: lite, standard or full
                       A stick holds up to 7.5% less than its label says, so the image takes at most 92.5% of the label
          --name N     name of the image file (default ddayos). An existing image with this name is replaced
+         --menu M     boot menu: grub (default) or limine. With Secure Boot on it is GRUB either way. See README before choosing limine
          --cache DIR  downloads (default WORK/cache)      --folder DIR  the DDayOS folder (default WORK/folder)
 """
 import argparse, hashlib, os, re, shutil, subprocess, sys
@@ -50,7 +52,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("step", choices=["folder", "host", "host-mac", "maps", "live", "image", "test", "all"]); p.add_argument("boot_steps", nargs="*", help="for test: normal tools save again clean cpu large, and look for pictures of the desktop")
     p.add_argument("--work", default=os.path.join(HERE, "work")); p.add_argument("--cache"); p.add_argument("--folder")
-    p.add_argument("--region", action="append", default=[]); p.add_argument("--map-date"); p.add_argument("--stick", choices=STICKS, default="standard"); p.add_argument("--name", default="ddayos")
+    p.add_argument("--region", action="append", default=[]); p.add_argument("--map-date"); p.add_argument("--stick", choices=STICKS, default="standard"); p.add_argument("--preset", choices=["lite", "standard", "full", "none"]); p.add_argument("--name", default="ddayos"); p.add_argument("--menu", choices=["grub", "limine"], default="grub")
     a = p.parse_args(); W = os.path.abspath(a.work); cache = os.path.abspath(a.cache or os.path.join(W, "cache")); folder = os.path.abspath(a.folder or os.path.join(W, "folder"))
     host, live, image = (os.path.join(W, d) for d in ("host", "live", "image")); do = lambda s: a.step in (s, "all")
     for d in (W, host, live, image): os.makedirs(d, exist_ok=True)
@@ -66,7 +68,7 @@ def main():
         if r or a.region == ["list"]: sys.exit(r)
     if do("folder"):
         if not os.path.exists(os.path.join(folder, "manifest.json")): need(42, W)
-        r = subprocess.run([sys.executable, os.path.join(HERE, "tools", "build_folder.py"), cache, folder, "--download", "--host", host]).returncode
+        r = subprocess.run([sys.executable, os.path.join(HERE, "tools", "build_folder.py"), cache, folder, "--download", "--host", host, "--preset", a.preset or a.stick]).returncode
         if r: sys.exit(r)
     if do("live"):
         need(3, live); docker("--privileged", *mount(os.path.join(HERE, "image"), "/src"), *mount(live, "/out", False), "debian:13", "bash", "/src/build-live.sh")
@@ -75,7 +77,7 @@ def main():
         if not os.path.exists(os.path.join(folder, "SHA256SUMS")): sys.exit("Run the folder step first.")
         size = image_bytes(STICKS[a.stick]); out = os.path.join(image, a.name + ".img")
         if not os.path.exists(out): need(size // 10**9 + 1, image)
-        docker("--privileged", *mount(image, "/w", False), *mount(os.path.join(live, "esp"), "/esp"), *mount(folder, "/data"), *mount(os.path.join(HERE, "image"), "/src"), "debian:13", "bash", "/src/make-stick.sh", f"/w/{a.name}.img", str(size))
+        docker("--privileged", *mount(image, "/w", False), *mount(os.path.join(live, "esp"), "/esp"), *mount(folder, "/data"), *mount(os.path.join(HERE, "image"), "/src"), "debian:13", "bash", "/src/make-stick.sh", f"/w/{a.name}.img", str(size), a.menu)
         verify(out)
     if do("test"):
         docker("--privileged", "-e", f"IMAGE={a.name}.img", *mount(image, "/w", False), *mount(os.path.join(HERE, "image"), "/src"), "debian:13", "bash", "/src/test/boot-test.sh", *(a.boot_steps or ["normal", "tools", "save", "again", "clean", "cpu", "large"]))

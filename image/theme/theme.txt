@@ -1,0 +1,24 @@
+# DDayOS boot menu. With Secure Boot only the font inside the signed GRUB may be used, so every text is Unifont 16.
+title-text: ""
+desktop-image: "background.png"
+desktop-image-scale-method: "crop"
+desktop-color: "#0e1412"
+terminal-font: "Unifont Regular 16"
+terminal-left: "0"
+terminal-top: "0"
+terminal-width: "100%"
+terminal-height: "100%"
+terminal-border: "0"
++ image { left = 8%-12 top = 12% width = 300 height = 64 file = "logo.png" }
++ label { left = 8% top = 12%+88 width = 84% height = 20 text = "Offline library, maps, chat and rescue tools" color = "#a3b3aa" font = "Unifont Regular 16" }
++ boot_menu {
+  left = 8%-14 top = 12%+124 width = 568 height = 372
+  item_font = "Unifont Regular 16" item_color = "#e8efea"
+  selected_item_font = "Unifont Regular 16" selected_item_color = "#0a1610"
+  item_height = 34 item_padding = 14 item_spacing = 24
+  icon_width = 0 icon_height = 0 item_icon_space = 8
+  item_pixmap_style = "item_*.png" selected_item_pixmap_style = "select_*.png"
+  scrollbar = false
+}
++ progress_bar { id = "__timeout__" left = 8% top = 100%-92 width = 538 height = 30 show_text = true text = "Starts by itself in %d seconds" fg_color = "#1f7a4d" bg_color = "#1a2520" border_color = "#1a2520" font = "Unifont Regular 16" text_color = "#e8efea" }
++ label { left = 8% top = 100%-44 width = 84% height = 20 text = "Arrow keys: choose    Enter: start    E: edit    C: command line" color = "#6e8077" font = "Unifont Regular 16" }

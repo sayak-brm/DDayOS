@@ -1,6 +1,8 @@
 work/
 __pycache__/
 target/
+wizard/app/ui/shared/
+wizard/app/gen/
 *.img
 *.vhdx
 *.gguf

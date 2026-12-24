@@ -1,3 +1,5 @@
 * text=auto eol=lf
 *.cmd text eol=crlf
 *.ps1 text eol=crlf
+wizard/core/tests/* -text
+wizard/core/src/upcase.bin binary

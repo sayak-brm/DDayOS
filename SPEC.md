@@ -137,6 +137,7 @@ This table is the target. Each "Yes" must pass the test plan before we claim it.
   ["is not required when running standard kernels provided by Debian"](https://wiki.debian.org/SecureBoot).
 - Debian 13 ships shim 16.1. The shim in our trial image carries [both the 2011 and 2023](https://wiki.debian.org/SecureBoot/CAChanges) Microsoft signatures (checked). It booted to the login screen in a virtual machine with Secure Boot firmware; no real PC was tried.
 - Some PCs need "Allow Microsoft 3rd-party UEFI CA" switched on in firmware settings.
+- **Two boot menus.** Debian's signed shim and GRUB always start first on UEFI. If the stick was made with Limine and Secure Boot is off, GRUB hands over to Limine; PCs without UEFI start Limine from the first sector and a small partition in the gap before the data. Limine has no Microsoft signature, and signing it with an own key would mean enrolling that key on every PC. The choice is one sector, `live/bootmenu.cfg`.
 - Ventoy is not used: it needs a [key enrolled once on every PC](https://www.ventoy.net/en/doc_secure.html), and by default it then lets unsigned files boot.
 - Boot menu: **normal (nothing saved)**, **with saved data (asks for passphrase)**, **safe graphics, CPU only**, **memory test** (Secure Boot support [U]).
 - Saved data uses live-boot's [LUKS persistence](https://live-team.pages.debian.net/live-manual/html/live-manual/customizing-run-time-behaviours.en.html). Only the home folder and network settings are saved, not the whole system.
