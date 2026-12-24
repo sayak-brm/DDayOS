@@ -113,11 +113,11 @@ function chooseStick(s) {
   $("next").disabled = !stick; draw(); timer = setInterval(draw, 2000);
   if (job === "check") { $("next").textContent = "Check it"; onNext = () => begin("start_check", { stick }); }
 }
-/** Start the work, and show its progress. A sentence appears here if it does not start. */
-async function begin(command, args) {
-  const mine = turn; $("next").disabled = true; $("screen").querySelector(".failed")?.remove(); result = null; last = null; said = []; read = null;
-  const before = at; go(progress);
-  try { await invoke(command, args); } catch (e) { if (result || turn !== mine + 1) return; show(before); const p = el("p", { className: "bad failed", textContent: String(e) }); p.setAttribute("role", "alert"); $("screen").append(p); p.scrollIntoView({ block: "nearest" }); }
+/** Start the work, and show its progress. If it does not start, the page from before comes back, with the reason. `files`: a report that is still to be completed. */
+async function begin(command, args, as = job, files = null) {
+  const mine = turn, was = { at, job, result, said }; $("next").disabled = true; $("screen").querySelector(".failed")?.remove(); job = as; result = null; last = null; said = []; read = files;
+  go(progress);
+  try { await invoke(command, args); } catch (e) { if (result || turn !== mine + 1) return; ({ job, result, said } = was); read = null; show(was.at); const p = el("p", { className: "bad failed", textContent: String(e) }); p.setAttribute("role", "alert"); $("screen").append(p); p.scrollIntoView({ block: "nearest" }); }
 }
 
 // ---- preset
@@ -240,7 +240,8 @@ listen("closing", () => { if (here(progress)) onNext(); });
 // ---- done
 function done(s) {
   $("back").hidden = true;
-  if (result?.ok && job === "check") return report(s, result.report);
+  if (job === "check" && result?.ok) return report(s, result.report);
+  if (job === "check" && read) return report(s, read, `The part that starts a PC was not checked. ${result?.stopped ? "You stopped it." : result?.message || ""} What was found out about the files stays, here below.`);
   if (result?.ok && job === "update") return updated(s);
   if (result?.ok) {
     s.append(el("h1", { textContent: "The stick is ready" }), el("p", { className: "lead", textContent: "Every file was read back from the stick, and all of them are right. Eject it the usual way before you pull it out." }), el("h2", { textContent: "In Windows or Linux" }), el("p", { textContent: "Open the stick and then START-HERE.html. The emergency pages open at once." }),

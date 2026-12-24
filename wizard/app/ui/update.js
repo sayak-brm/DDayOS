@@ -55,7 +55,7 @@ async function changes(s) {
   const work = plan.changes.filter(c => c.kind !== "keep"), keep = plan.changes.filter(c => c.kind === "keep"), first = work.filter(c => c.delete_first && c.kind !== "remove");
   if (!work.length && !plan.problem) {
     wait.textContent = "Nothing. This stick already has all of it, in the newest editions."; $("next").textContent = "Check the stick";
-    $("next").disabled = false; onNext = () => { job = "check"; begin("start_check", { stick }); }; return;
+    $("next").disabled = false; onNext = () => begin("start_check", { stick }, "check"); return;
   }
   wait.replaceWith(facts(["Stick", `${stick.name}, serial number ${stick.serial}`], ["Download", plan.download ? `${gb(plan.download)}. At 50 Mbit/s that takes ${time(plan.download / 6.25e6)}` : "nothing"], !plan.problem && ["Free afterwards", gb(plan.room_after)]));
   if (plan.problem) { const p = el("p", { className: "bad", textContent: plan.problem }); p.setAttribute("role", "alert"); s.append(p); }
@@ -71,24 +71,27 @@ async function changes(s) {
 const remarks = () => said.length ? [el("h2", { textContent: "Please note" }), el("ul", { className: "remarks" }, said.map(t => el("li", { textContent: t })))] : [];
 function updated(s) {
   s.append(el("h1", { textContent: said.length ? "The update is done" : "The stick is up to date" }), el("p", { className: "lead", textContent: (said.length ? "Not everything went as planned. Read the notes below. " : "") + "Everything new was read back from the stick and is right. Eject it the usual way before you pull it out." }), el("p", { textContent: "Your own files and the encrypted area were not touched. To test the parts that did not change as well, check the whole stick." }), ...remarks());
-  const b = el("button", { type: "button", textContent: "Check the whole stick", onclick: () => { job = "check"; begin("start_check", { stick }); } });
+  const b = el("button", { type: "button", textContent: "Check the whole stick", onclick: () => begin("start_check", { stick }, "check") });
   s.append(el("div", { className: "file" }, b)); $("next").textContent = "Back to the start"; onNext = restart;
 }
 
 // ---- the report of a check
 const isMap = f => f.startsWith("docs/maps/");
 let read = null; // the report on the files, while the part that starts a PC is read on its own
-function report(s, r) {
-  if (read) { r = { ...read, boot: r.boot }; read = null; }
+/** `trouble`: why the part that starts a PC could not be read. The report on the files stands even so. */
+function report(s, r, trouble) {
+  if (read) { r = trouble ? read : { ...read, boot: r.boot }; read = null; }
   const all = [...r.missing, ...r.damaged], bad = all.length, [, state, boot] = /^(good|damaged|not checked)(?:: *(.*))?$/s.exec(r.boot) || [0, "not checked", r.boot], fine = !bad && state !== "damaged";
-  s.append(el("h1", { textContent: fine ? "The stick is in order" : "Something is wrong with this stick" }), el("p", { className: "lead", textContent: `${count(r.good, "file is", "files are")} right${bad ? `, ${r.missing.length} missing, ${r.damaged.length} damaged` : ". None is missing or damaged"}.` }));
+  result = { ok: true, report: r }; // to be shown once more, if the next step does not even begin
+  if (trouble) { const p = el("p", { className: "bad", textContent: trouble }); p.setAttribute("role", "alert"); s.append(p); }
+  s.append(el("h1", { textContent: !fine ? "Something is wrong with this stick" : state === "good" ? "The stick is in order" : "All files are right" }), el("p", { className: "lead", textContent: `${count(r.good, "file is", "files are")} right${bad ? `, ${r.missing.length} missing, ${r.damaged.length} damaged` : ". None is missing or damaged"}.` }));
   const files = (title, l, ...text) => {
     if (!l.length) return; const list = el("ul", { className: "paths", tabIndex: 0 }, l.slice(0, 500).map(p => el("li", { textContent: p })), l.length > 500 && el("li", { textContent: `and ${l.length - 500} more` })); list.setAttribute("aria-label", title);
     s.append(el("h2", { textContent: `${title}: ${l.length}` }), ...text.map(textContent => el("p", { className: "sub", textContent })), list);
   };
   if (state === "good") s.append(el("p", { textContent: "The part that starts a PC is right too." }));
   else if (state === "damaged") s.append(el("h2", { textContent: "The part that starts a PC is damaged" }), el("p", { className: "bad", textContent: boot }), el("p", { textContent: "The library and the programs can still work inside Windows or Linux, but the stick may not start a PC. “Update this stick” writes this part again." }));
-  else s.append(el("h2", { textContent: "The part that starts a PC was not checked" }), el("p", { className: "sub", textContent: boot || "The reason is not known." }), el("div", { className: "file" }, el("button", { type: "button", textContent: "Check this part too", onclick: () => { const r0 = r; begin("start_check", { stick, onlyBoot: true }); read = r0; } })));
+  else s.append(el("h2", { textContent: "The part that starts a PC was not checked" }), el("p", { className: "sub", textContent: boot || "The reason is not known." }), el("div", { className: "file" }, el("button", { type: "button", textContent: "Check this part too", onclick: () => begin("start_check", { stick, onlyBoot: true }, "check", r) })));
   files("Damaged", r.damaged, "Do not trust these files. “Update this stick” downloads them again and replaces them" + (r.damaged.some(isMap) ? ", except the maps" : "") + ".", "If you changed one of them yourself, copy it into the folder my-files first.", "If other files are damaged at the next check, the stick is wearing out. Use a new one.");
   files("Missing", r.missing, `They were deleted, or never fully written. “Update this stick” downloads them again${r.missing.some(isMap) ? ", except the maps" : ""}.`);
   if (all.some(isMap)) s.append(el("p", { className: "warn", textContent: "An update cannot bring back maps. To get them again, make the stick new. Copy your own files to another place first, as that erases the stick." }));
