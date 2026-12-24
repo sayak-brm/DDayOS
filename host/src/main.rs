@@ -220,16 +220,20 @@ impl App {
         // The emergency cards are always used when one fits, whatever the model decides: a small model must not answer these from memory.
         let card = docs::card_for(&self.cards, &question);
         talk.wait_note();
-        let (mut reader, mut picked) = (actions::Reader::new(has), None);
+        let (mut reader, mut picked, mut said) = (actions::Reader::new(has), None, String::new());
         let mut step = |t: &mut Talk, s: Step| match s {
             Step::Wait => true,
             Step::Say(_) if card.is_some() => { picked = Some(("SEARCH", String::new())); false }
-            Step::Say(x) => x.is_empty() || t.say(json!({"text": x})),
+            Step::Say(x) => { said.push_str(&x); x.is_empty() || t.say(json!({"text": x})) }
             Step::Do(w, a) => { picked = Some((w, a)); false }
         };
         let whole = talk.ask(&list, 2000, &mut |t, p| { let s = reader.feed(p); step(t, s) })?;
         if whole { let s = reader.end(); step(&mut talk, s); }
-        let Some((word, about)) = picked else { return Ok(()) };
+        let Some((word, about)) = picked else {
+            // Large models sometimes write a whole page as their answer instead of naming the action. Then it is a widget all the same.
+            if let Some((title, code)) = actions::page(&said) { talk.say(json!({"widget": {"title": title, "code": code, "whole": true}, "keep": format!("WIDGET {title}")})); }
+            return Ok(())
+        };
         self.act(&mut talk, word, about, list, &question, card, lib.ok().filter(|_| docs), old)
     }
 

@@ -79,6 +79,7 @@ with sync_playwright() as p:
         def ask(path, method="GET", **h):
             try: return urllib.request.urlopen(urllib.request.Request(URL + path, b"{}" if method == "POST" else None, {k.replace("_", "-"): v for k, v in h.items()}, method=method), timeout=5).status
             except urllib.error.HTTPError as e: return e.code
+            except OSError: time.sleep(.3); return ask(path, method, **h)   # Windows may drop the answer when a request is refused before it is read
         check("server refuses an opaque origin", [ask("api/status", Origin="null"), ask("api/quit", "POST", Origin="null", Content_Type="application/json"), ask("api/quit", "POST", Content_Type="text/plain"), ask("api/status", Sec_Fetch_Site="cross-site", Sec_Fetch_Mode="no-cors", Sec_Fetch_Dest="image")] == [403, 403, 400, 403])
         # Messages. The widget has no line of its own to the chat; and should it take over its frame completely, this is all it could say.
         mount(script("for(const d of [{text:'x'},{quit:1},{widget:{title:'x',code:'x'}},{path:'quit'},'quit',{keep:'x'},{card:{title:'x'}},{height:300},{error:'e'},null,1])for(const w of [parent,top])w.postMessage(d,'*')"), 500)
@@ -128,10 +129,15 @@ with sync_playwright() as p:
         check("orders from documents do nothing but show as text", "Enter your passphrase" in t and "MAP Delhi" in t and a.locator(".widget, iframe, .card").count() == 0, t[:60].replace("\n", " ")); check("and make no links", all(h.startswith("pages/") or h.startswith("http://127.0.0.1") for h in a.locator("a").evaluate_all("l => l.map(a => a.getAttribute('href'))")), str(a.locator("a").count())); g.evaluate("call('service/delete', { name: 'Misled' }).then(show)")
 
     if "hang" in PARTS:
+        import threading; beat = [time.time()]   # a browser with one process for all freezes together with the widget, and then no call here ever returns
+        def watch():
+            while time.time() - beat[0] < 90: time.sleep(1)
+            print("FAIL the chat page froze together with the widget: this browser runs both in one process", flush=True); print(f"{ENGINE} FAILED: hang", flush=True); os._exit(1)
+        threading.Thread(target=watch, daemon=True).start()
         def survives(name, code, words, limit=16):
             mount(code, 100); t0 = time.time(); slow = 0
             while time.time() - t0 < limit:
-                s = time.time()
+                s = beat[0] = time.time()
                 try: g.evaluate("1"); t = g.evaluate("document.querySelector('.widget .note').textContent")
                 except Exception as e: return check(name, False, "the chat page was lost: " + str(e)[:100])
                 slow = max(slow, time.time() - s)
@@ -145,9 +151,10 @@ with sync_playwright() as p:
         mount(script("setTimeout(()=>{for(;;);},100)"), 600); g.evaluate("1"); t0 = time.time(); g.click(".widget header button:text('Stop')"); check("Stop works at once on a hanging widget", time.time() - t0 < 2 and frame() is None, f"{time.time() - t0:.1f} s")
         if chrome:   # a removed widget must not go on using the processor
             d = b.new_browser_cdp_session(); used = lambda: {x["id"]: x["cpuTime"] for x in d.send("SystemInfo.getProcessInfo")["processInfo"] if x["type"] == "renderer"}
-            g.wait_for_timeout(12000); one = used(); g.wait_for_timeout(2000); two = used(); busy = [round(two[i] - one.get(i, 0), 1) for i in two if two[i] - one.get(i, 0) > 1]; check("nothing is still running 12 s after Stop", not busy, f"{len(two)} page processes, busy: {busy}")
+            beat[0] = time.time(); g.wait_for_timeout(12000); one = used(); g.wait_for_timeout(2000); two = used(); busy = [round(two[i] - one.get(i, 0), 1) for i in two if two[i] - one.get(i, 0) > 1]; check("nothing is still running 12 s after Stop", not busy, f"{len(two)} page processes, busy: {busy}")
         survives("a memory bomb ends without the chat", script("setTimeout(()=>{const a=[];let n=0;for(;;){a.push(new Array(1e6).fill(n++))}},300)"), ["did not respond"], 30)
 
+    beat = [time.time() + 1e6]
     real = g.evaluate("pageErrors"); check("no errors in the chat page", not real, str(real[:3])); b.close()
     if chrome and "network" in PARTS:
         names = sorted(set(re.findall(r"([\w-]+)\.leak\.example", open(log, encoding="utf8", errors="replace").read()))); known = [] if ENGINE == "chrome" else [n for n in names if n in [re.sub(r"\W+", "-", x) for x in GAP]]; check("no name was even looked up", names == known, str(names))

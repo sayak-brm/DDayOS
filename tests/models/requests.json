@@ -1,4 +1,4 @@
-{"about": "Everyday requests with the actions that count as right. 'tune' was used while the prompt was written. 'held' was written before tuning and used only for the before and after numbers. 'check' works a finished widget like a person would: fill the nth field, click a button by its text, wait, then look for a pattern in the visible text and fields.",
+{"about": "Everyday requests with the actions that count as right. 'tune' was used while the prompt was written. 'held' was written before tuning; the large model's mistakes in it led to one last change of the prompt. 'fresh' was written after that change and run once. 'check' works a finished widget like a person would: fill the nth field, click a button by its text, wait, then look for a pattern in the visible text and fields.",
 "tune": [
  {"q": "Hi, are you there?", "ok": ["ANSWER"]},
  {"q": "What's 15% of 80?", "ok": ["ANSWER"]},
@@ -78,4 +78,26 @@
  {"q": "ok cool, thank you", "ok": ["ANSWER"], "widget": "Shopping list"},
  {"q": "What is a calculator app?", "ok": ["ANSWER", "SEARCH"]},
  {"q": "How many minutes are in a day?", "ok": ["ANSWER"]}
+],
+"fresh": [
+ {"q": "Hello, who are you?", "ok": ["ANSWER"]},
+ {"q": "Write a birthday wish for my sister.", "ok": ["ANSWER"]},
+ {"q": "What is 12 times 13?", "ok": ["ANSWER"]},
+ {"q": "What are the symptoms of appendicitis?", "ok": ["SEARCH"]},
+ {"q": "Tell me about the Great Wall of China", "ok": ["SEARCH"]},
+ {"q": "How do I check disk space on Linux?", "ok": ["SEARCH", "ANSWER"]},
+ {"q": "She fell and I think her leg is broken", "ok": ["CARD"]},
+ {"q": "Show the card for floods", "ok": ["CARD"]},
+ {"q": "Show me Oslo on the map", "ok": ["MAP"]},
+ {"q": "I need to add up my expenses as I go", "ok": ["WIDGET"], "check": [["fill", 0, "25"], ["count", "button", 1]]},
+ {"q": "Make a countdown of 90 seconds", "ok": ["WIDGET"], "check": [["click?", "start|go|begin"], ["wait", 2500], ["see", "8\\d|0?1:2\\d"]]},
+ {"q": "Let me roll two dice", "ok": ["WIDGET"], "check": [["click", "roll"], ["see", "[1-6⚀-⚅]"]]},
+ {"q": "Turn kilograms into pounds, several times", "ok": ["WIDGET"], "check": [["fill", 0, "10"], ["click?", "convert|calc"], ["see", "22(\\.0\\d*)?"]]},
+ {"q": "Keep score for two teams", "ok": ["WIDGET"], "check": [["click", "\\+|add|point|score|goal"], ["see", "\\b1\\b"]]},
+ {"q": "Make a to-do list for today", "ok": ["WIDGET"], "check": [["fill", 0, "Call mum"], ["click", "add|\\+"], ["see", "Call mum"]]},
+ {"q": "Give me a random password generator", "ok": ["WIDGET"], "check": [["click?", "generat|new|create"], ["see", "[A-Za-z0-9!-/:-@]{8,}"]]},
+ {"q": "Show how my weight changed as a chart: Jan 82, Feb 80, Mar 79", "ok": ["WIDGET"], "check": [["see", "Jan"], ["see", "Mar"], ["drawn"]]},
+ {"q": "Train me on the multiplication tables", "ok": ["WIDGET"], "check": [["count", "button,input", 2], ["see", "[x×*]"]]},
+ {"q": "Tick list for checking the car before a trip", "ok": ["WIDGET"], "check": [["count", "input[type=checkbox]", 4]]},
+ {"q": "Make the numbers larger and let me undo", "ok": ["CHANGE"], "widget": "Counter"}
 ]}

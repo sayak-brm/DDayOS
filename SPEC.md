@@ -221,7 +221,7 @@ For `CHANGE` the current code goes along. Later messages carry only the line `WI
 | Risk | Control |
 |---|---|
 | Reading the chat, storage, keys | Frame with `sandbox="allow-scripts"` only: an origin of its own that matches nothing. The keys are never in the page anyway, only in the host program |
-| Network | The frame's page is served with a policy that allows no address at all, and the chat page allows its frames to open nothing but that one page. In Chromium the header `Connection-Allowlist: ()` also closes what no policy covers: WebRTC, early name look-ups, `rel=prerender`. For browsers without it, `frame.js` takes these away before the widget starts |
+| Network | The frame's page is served with a policy that allows no address at all, and the chat page allows its frames to open nothing but that one page. In Chromium the header `Connection-Allowlist: ()` also closes what no policy covers: WebRTC, early name look-ups, `rel=prerender`. For browsers without it, `frame.js` takes WebRTC and prerender away before the widget starts; the early look-up stays open, see below |
 | Our own server | It answers only below a secret address that never gets into the frame, refuses the origin `null` and every request that the browser marks as coming from another site. The frame is served from another port that has one page and nothing else |
 | Endless loop, memory bomb, flood of messages | Every widget gets a name of its own (`w….localhost`), so browsers with site isolation run it in a process of its own. No sign of life for 8 seconds, or more than 300 messages a second: it is removed. **Stop** always works. At most three run at a time |
 | Imitating a prompt of ours | The border, the title and the warning are drawn by the chat page, stay visible while scrolling, and cannot be covered. No full screen, no dialogs, no pop-ups |
@@ -235,7 +235,7 @@ For `CHANGE` the current code goes along. Later messages carry only the line `WI
 - **Memory.** A page may use gigabytes before the browser ends it. The chat survives, but a PC with little memory gets slow, and the booted system has no swap. A bomb that grows slowly and keeps answering is not noticed.
 - **After Stop, a hung widget can use the processor for about 10 more seconds**, until the browser ends its process (measured in Chrome 159).
 - **One process for all.** A browser without site isolation (Safari, old or very small ones) freezes together with an endless loop in a widget. Close the tab then; the chat text of that tab is lost.
-- **Chromium without `Connection-Allowlist`** is protected against WebRTC, prerender and early look-ups only by our script in the frame. We know no way around it, but a script is a weaker wall than the browser.
+- **Older Chromium, without `Connection-Allowlist`** (131 tested; 159 has it). When a widget tries to move its own frame to another address, the browser refuses, but it has already looked up the name and opened an empty connection. No request is sent, yet a name can carry some letters of what you typed into that widget. We found no way to stop this. WebRTC and prerender are closed there only by our script in the frame, which is a weaker wall than the browser.
 - **Up to three typed letters** can go to a hostile widget before it is removed, in browsers that let a frame take the focus (Chromium 131, Firefox). This is never the case for a passphrase or key.
 - **Words.** A document can still mislead the model into a wrong answer, and that answer stays in the conversation. It cannot start anything.
 - **Copying.** What you mark and copy inside a widget can be something else than you see. Look before you paste it into a terminal.
@@ -247,7 +247,7 @@ This is not a security audit. `tests/host/widget_attacks.py` and `firefox-esr.sh
 
 ### How the model decides
 
-`host/src/actions.rs` and `host/prompts/`. The fixed text is 138 tokens for the small model. Each action is one line of it, and an action that this stick cannot do (no maps, for example) is left out:
+`host/src/actions.rs` and `host/prompts/`. The fixed text is 132 tokens for the small model, 140 once the chat has a widget that could be changed. Each action is one line of it, and an action that this stick cannot do (no maps, for example) is left out:
 
 | First line | What happens |
 |---|---|
@@ -259,7 +259,8 @@ This is not a security audit. `tests/host/widget_attacks.py` and `firefox-esr.sh
 
 - The notes for an action are sent only after it was picked: the rules for using excerpts, the widget notes. They, the excerpts and the code are not sent again in later messages. Old answers are cut to 3,000 characters.
 - If an emergency card fits the question, it is used whatever the model decides.
-- Why not the usual tool calls with JSON schemas: the same five actions take 727 tokens there, and the small model picked no better.
+- The large model always thinks first. It is asked to think as little as possible (`reasoning_effort: minimal`): that was enough to pick the right action, and more only took longer.
+- Why not the usual tool calls with JSON schemas: the same five actions take 727 tokens there, the code of every widget stays in the conversation, and the small model picked no better.
 - **To add an action, for example directions:** one line in `prompts/actions.txt`, its word in `ACTIONS`, and an arm in `App::act`.
 
 ## 9. Recovery and archival tools

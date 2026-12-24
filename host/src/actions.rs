@@ -83,6 +83,13 @@ pub fn html(reply: &str) -> Option<(String, bool)> {
     code.contains('<').then_some((code, blocks.len() % 2 == 0))
 }
 
+/// A complete page with a script in an ordinary answer, and its title.
+pub fn page(answer: &str) -> Option<(String, String)> {
+    let (code, whole) = html(answer).filter(|(c, _)| answer.contains("```html") && c.contains("<script") && c.len() <= crate::widgets::MAX_CODE)?;
+    let title = code.split_once("<title>").and_then(|(_, r)| r.split_once("</title>")).map_or("", |(t, _)| t).to_string();
+    whole.then(|| (crate::widgets::title(&title), code))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -115,6 +122,8 @@ mod tests {
         assert_eq!(html("```html\n<b>1</b>\n```\nand\n```js\nx()\n```").unwrap(), ("<b>1</b>\n<script>x()</script>".into(), true));
         assert_eq!(html("```html\n<b>1</b>\n```\n```html\n<script>x()</script>\n```").unwrap().0, "<b>1</b>\n<script>x()</script>");
         assert!(widget_notes("A timer").contains("beep()") && !widget_notes("A timer").contains("chart(") && !widget_notes("tips").contains("beep"));
+        assert_eq!(page("Here:\n```html\n<title>List</title><ul></ul><script>x()</script>\n```\nSave it.").unwrap().0, "List");
+        assert!(page("```html\n<b>only text</b>\n```").is_none() && page("```js\nx()\n```").is_none() && page("```html\n<p><script>x()").is_none());
         assert!(html("no code").is_none() && html("a < b").is_none());
     }
 }
