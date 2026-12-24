@@ -75,6 +75,13 @@ try {
     Write-Host "`nEVERYTHING ON THIS STICK WILL BE ERASED." -ForegroundColor Yellow
     if ((Read-Host "Type the serial number to erase it and write DDayOS") -cne $Serial.Trim()) { throw 'The serial number did not match. Nothing was written.' }
     $d = Test-Target
+    # First see whether writing is allowed at all: put the first block back as it is. If something forbids it, the stick is still as it was.
+    try { $s = [DDayRaw]::Open("\\.\PhysicalDrive$DiskNumber", $true); try { $b = New-Object byte[] 4096; if ($s.Read($b, 0, 4096) -ne 4096) { throw 'The stick could not be read.' }; [void]$s.Seek(0, 'Begin'); $s.Write($b, 0, 4096); $s.Flush($true) } finally { $s.Dispose() } }
+    catch {
+      $guard = try { [int](Get-MpPreference -ErrorAction Stop).EnableControlledFolderAccess } catch { 0 }
+      if ($guard -eq 1 -or $guard -eq 3) { throw "Windows Security did not let PowerShell write to the stick. Nothing was changed.`n  The setting is 'Controlled folder access' (protection against ransomware). This script never changes it. You can:`n  - allow PowerShell yourself, if this is your PC: Windows Security > Virus & threat protection > Manage ransomware protection > Allow an app through Controlled folder access. Remove it again afterwards, as it then holds for every PowerShell script;`n  - or make the stick on another PC;`n  - on a company PC, ask the people who manage it.`n  Windows said: $($_.Exception.Message)" }
+      throw "Windows did not allow writing to the stick. Nothing was changed. A security program or a company rule may block USB drives. Windows said: $($_.Exception.Message)"
+    }
     $started = $true
     if ($d.PartitionStyle -ne 'RAW') { Clear-Disk -Number $DiskNumber -RemoveData -RemoveOEM -Confirm:$false }
     $path = "\\.\PhysicalDrive$DiskNumber"
