@@ -36,6 +36,8 @@ int main(){std::cout<<6*7<<std::endl;}' > a.cpp; echo 'print(6*7)' > a.py; cp a.
   mkfifo in; chmod 666 in; (sleep 200 > in) & runuser -u dday -- /media/ddayos/apps/linux-x64/ddayos nobrowser docs --root /media/ddayos < in > out 2>&1 & for i in $(seq 60); do u=$(grep -o 'http://127[^ ]*' out | head -1); [ -n "$u" ] && break; sleep 1; done
   ok "maps and guides are offered" 'curl -s ${u}api/status | grep -q "\"guides\":true.*\"maps\":true"'; ok "part of a map" '[ "$(curl -s -r 0-6 ${u}maps/world.pmtiles)" = PMTiles ]'
   ok "map viewer and fonts" 'for f in lib/maplibre-gl.mjs lib/pmtiles.js "lib/fonts/Noto%20Sans%20Regular/0-255.pbf" lib/places.json map.html pages/survival/cards.html pages/guides/army-map-reading.pdf; do curl -sf -o /dev/null "$u$f" || exit 1; done'
+  m=$(python3 -c 'import sys; print(*{"%x" % ord(c) for c in open(sys.argv[1], encoding="utf8").read() if ord(c) > 126 and ord(c) not in (0x200c, 0x200d)})' /media/ddayos/docs/html/survival/phrases.js); for c in $m; do [ -n "$(fc-list ":charset=$c" file)" ] || echo "no font has U+$c"; done > missing
+  ok "a font for every letter of the phrasebook" '[ "$(echo $m | wc -w)" -gt 400 ] && [ ! -s missing ]'; cat missing
   curl -s -X POST -H "Content-Type: application/json" -d "{}" ${u}api/quit >/dev/null; free -m | head -2;;
 look) for i in $(seq 120); do pgrep -u dday firefox >/dev/null && break; sleep 2; done; sleep 25
   me() { runuser -u dday -- env DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus QT_QPA_PLATFORMTHEME=lxqt HOME=/home/dday "$@" >/dev/null 2>&1; }

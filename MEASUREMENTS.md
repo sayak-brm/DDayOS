@@ -203,7 +203,10 @@ the official `verify` accepts the files, and the world came in at 15 MB/s agains
 Now the matching card is always given to the model. Water, bleach, burn, bleeding and dehydration questions are then answered correctly by the three small models that work here, and by Qwen3.5-4B.
 
 **Corrected in the material we took over:** baby CPR and choking (two fingers are no longer advised), radio frequencies that hold only in the Americas, and the 1992 Army manual's advice to loosen a tourniquet, which now carries a warning.
-No doctor or radio professional has reviewed the pages, and no native speaker the Hindi phrases.
+No doctor or radio professional has reviewed the pages, and no native speaker the phrases.
+
+**Phrasebook languages.** 17: the ten most spoken in the world ([Ethnologue 2026](https://www.ethnologue.com/insights/ethnologue200/), all speakers) and in India (Census of India 2011, Statement 4, mother tongue); three are in both lists. `tests/host/phrases.py` checks that each has all 43 phrases, in the right script and direction.
+In Firefox on Debian 13 with the image's fonts, Chinese had no font, Urdu came out in unjoined letters (DejaVu Sans lacks some of them) and Noto Sans Oriya put Odia vowel signs beside their letters. Fixed with `fonts-droid-fallback` (Apache-2.0) and `fonts-lohit-orya` (OFL-1.1), 7.5 MB installed and 1.9 MB as packages, and by naming the fonts in `guides.css`. The image was not rebuilt for this.
 
 **Boot tests** (QEMU, Secure Boot, no network): all eight steps pass.
 
