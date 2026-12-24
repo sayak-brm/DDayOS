@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, State};
-use wizard_core::{BASE, disks, fetch::*, helper, make, release, seen, target::FileTarget};
+use wizard_core::{BASE, disks, fetch::*, helper, make, release, target::FileTarget};
 
 struct App { net: Net, base: Base, release: Mutex<Option<Arc<release::Release>>>, stop: AtomicBool, busy: AtomicBool, image: Option<(PathBuf, u64)> }
 
@@ -18,7 +18,7 @@ async fn load(app: State<'_, Arc<App>>) -> Result<Arc<release::Release>, String>
     let a = app.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         if let Some(r) = &*a.release.lock().unwrap() { return Ok(r.clone()) }
-        let r = Arc::new(release::load(&a.net, &a.base, seen::settings().as_deref(), &release::Options { key: None, allow_older: std::env::args().any(|x| x == "--allow-older") })?);
+        let r = Arc::new(release::load(&a.net, &a.base, wizard_core::seen::settings().as_deref(), &release::Options { key: None, allow_older: std::env::args().any(|x| x == "--allow-older") })?);
         *a.release.lock().unwrap() = Some(r.clone());
         Ok(r)
     }).await.map_err(|e| e.to_string())?
