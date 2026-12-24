@@ -48,7 +48,7 @@ function tooMuch(over) {
   const box = $("over"), inside = box.contains(document.activeElement); box.hidden = !over;
   if (!over) { box.replaceChildren(); if (inside) $("next").focus(); return; }
   const parts = [...pick.items.map(i => ({ title: item(i)?.title || had.items.get(i)?.title || i, size: itemSize(i), drop: () => { pick.items = pick.items.filter(x => x !== i); } })), ...pick.regions.map(r => ({ title: `Map: ${regionName(r)}`, size: regionSize(r), drop: () => { pick.regions = pick.regions.filter(x => x !== r); } })), ...(pick.world ? [{ title: "Map: the whole world, as an overview", size: WORLD, drop: () => { pick.world = false; } }] : [])].sort((a, b) => b.size - a.size);
-  box.replaceChildren(el("p", { textContent: parts.length ? "The largest parts you can leave out:" : "Nothing is left to leave out. Use a larger stick, or a smaller area for saved files." }), el("ul", {}, parts.slice(0, 4).map(p => el("li", {}, el("div", {}, p.title, el("small", { textContent: `Frees ${gb(p.size)}${p.size >= over ? ". That is enough" : ""}` })), el("button", { type: "button", textContent: "Leave out", ariaLabel: `Leave out ${p.title}, frees ${gb(p.size)}`, onclick: () => { p.drop(); redraw(); } })))));
+  box.replaceChildren(el("p", { textContent: parts.length ? "The largest parts you can leave out:" : "Nothing is left to leave out. Use a larger stick, or a smaller area for saved files." }), el("ul", {}, parts.slice(0, innerHeight < 600 ? 3 : 4).map(p => el("li", {}, el("div", {}, p.title, el("small", { textContent: `Frees ${gb(p.size)}${p.size >= over ? ". That is enough" : ""}` })), el("button", { type: "button", textContent: "Leave out", ariaLabel: `Leave out ${p.title}, frees ${gb(p.size)}`, onclick: () => { p.drop(); redraw(); } })))));
   if (inside) (box.querySelector("button") || $("next")).focus();
 }
 function dialog(title, body, buttons) {
@@ -73,7 +73,7 @@ function welcome(s) {
   };
   const box = el("fieldset", { className: "pick" }, Object.entries(JOBS).map(([k, [title, text]]) => el("label", {}, el("input", { type: "radio", name: "job", value: k, checked: job === k, onchange: () => { job = k; stick = preset = pick = null; notes = []; show(0); $("screen").querySelector(`[value=${k}]`).focus(); } }), el("div", {}, el("b", { textContent: title }), el("span", { textContent: text })))));
   box.setAttribute("aria-label", "What do you want to do?");
-  s.append(el("h1", { textContent: "DDayOS on a stick" }), el("p", { className: "lead", textContent: "An offline library, maps, emergency pages, a chat and rescue tools on one USB stick. It runs on Windows and Linux PCs, and can start a PC by itself." }), box, need, list); draw();
+  s.append(el("h1", { textContent: "DDayOS on a stick" }), el("p", { className: "lead", textContent: "An offline library, maps, emergency pages, a chat and rescue tools on one USB stick. It runs on Windows and Linux PCs, and can start a PC by itself." }), list, box, need); draw();
   const load = () => {
     if (rel) { list.textContent = `Release ${rel.version}. Its list is signed by the project and the signature is right.`; return; }
     const mine = turn; list.className = ""; list.textContent = "Loading the list of the newest release…";

@@ -29,6 +29,12 @@ function cells() {
   return grid;
 }
 const cellAt = (lon, lat) => cells().get(Math.floor(lat * 2) * 1000 + Math.floor(lon * 2));
+/** Lines between the countries. A cell that several share counts for the first of them. */
+function borders() {
+  const g = cells(), name = k => g.get(k)?.names[0]; let d = "";
+  for (const k of g.keys()) { const y = Math.floor((k + 500) / 1000), x = k - y * 1000, a = name(k), right = name(k + 1), up = name(k + 1000); if (right && right !== a) d += `M${(x + 1) / 2} ${-y / 2}v-.5`; if (up && up !== a) d += `M${x / 2} ${-(y + 1) / 2}h.5`; }
+  return d;
+}
 const seen = new Map();
 /** Estimated MB at full detail, and the countries it touches, the largest share first. */
 function boxInfo(b) {
@@ -51,7 +57,7 @@ function areaMap(changed, detail) {
   const runs = list => list.flatMap(r => Object.entries(r.cells).flatMap(([y, v]) => { const o = []; for (let i = 0; i < v.length; i += 2) o.push(`M${v[i] / 2} ${-y / 2}h${(v[i + 1] - v[i] + 1) / 2}v-.5h${-(v[i + 1] - v[i] + 1) / 2}z`); return o; })).join("");
   let lines = ""; for (let x = -150; x < 180; x += 30) lines += `M${x} ${-TOP}V${-BOTTOM}`; for (let y = -60; y <= 60; y += 30) lines += `M-180 ${y}H180`;
   const chosen = svg("path", { class: "chosen" }), drawn = svg("rect", { class: "box" }), grips = [[0, 1], [2, 1], [0, 3], [2, 3]].map(([x, y]) => { const g = svg("g", { class: "grip" }, svg("circle", { class: "reach" }), svg("circle", { class: "dot" })); g.corner = [x, y]; return g; });
-  const map = svg("svg", { class: "world", tabindex: 0, role: "application", "aria-roledescription": "map", "aria-label": "World map for drawing an area", "aria-describedby": "maphelp" }, svg("rect", { class: "sea", x: -180, y: -TOP, width: 360, height: TOP - BOTTOM }), svg("path", { class: "land", d: runs(Object.values(rel.regions)) }), svg("path", { class: "lines", d: lines }), chosen, drawn, ...grips);
+  const map = svg("svg", { class: "world", tabindex: 0, role: "application", "aria-roledescription": "map", "aria-label": "World map for drawing an area", "aria-describedby": "maphelp" }, svg("rect", { class: "sea", x: -180, y: -TOP, width: 360, height: TOP - BOTTOM }), svg("path", { class: "land", d: runs(Object.values(rel.regions)) }), svg("path", { class: "lines", d: lines }), chosen, svg("path", { class: "borders", d: borders() }), drawn, ...grips);
   const help = el("p", { id: "maphelp" }, "Drag to draw a box. Drag inside it to move it, or a corner to change it. Double-click to look closer. ", el("br"), "By keyboard: arrow keys move the box, Shift and arrow keys change its size, + and - look closer or wider, Delete clears it.");
   const says = el("p", { className: "says" }), quiet = el("p", { className: "hide" }), spot = el("span", { className: "spot" }); quiet.setAttribute("role", "status"); spot.setAttribute("aria-hidden", "true");
   let box = null, k = 1, view = { x: -180, y: -TOP }, wait = 0;
@@ -60,14 +66,15 @@ function areaMap(changed, detail) {
   function follow() { // keep the box in sight
     const [w, s, e, n] = box; if (w < view.x || e > view.x + W() || -n < view.y || -s > view.y + H()) look((w + e) / 2, -(s + n) / 2);
   }
-  function zoom(to, at) { const c = at || (box ? [(box[0] + box[2]) / 2, -(box[1] + box[3]) / 2] : [view.x + W() / 2, view.y + H() / 2]); k = within(to, 1, 16); look(...c); draw(); }
+  function zoom(to, at) { const c = at || (box ? [(box[0] + box[2]) / 2, -(box[1] + box[3]) / 2] : [view.x + W() / 2, view.y + H() / 2]); k = within(to, 1, 16); spot.textContent = ""; look(...c); draw(); }
   function draw() {
     map.setAttribute("viewBox", `${view.x} ${view.y} ${W()} ${H()}`); closer.disabled = k >= 16; wider.disabled = k <= 1; clear.disabled = !box;
     const px = W() / (map.clientWidth || 640);
     for (const x of [drawn, ...grips]) x.style.display = box ? "" : "none";
     if (box) {
       const [w, s, e, n] = box; for (const [a, v] of Object.entries({ x: w, y: -n, width: e - w, height: n - s })) drawn.setAttribute(a, v);
-      for (const g of grips) { g.setAttribute("transform", `translate(${box[g.corner[0]]} ${-box[g.corner[1]]})`); g.children[0].setAttribute("r", 15 * px); g.children[1].setAttribute("r", 5 * px); }
+      const reach = within(Math.min(e - w, n - s) / 3, 6 * px, 15 * px); // a small box still has an inside to hold
+      for (const g of grips) { g.setAttribute("transform", `translate(${box[g.corner[0]]} ${-box[g.corner[1]]})`); g.children[0].setAttribute("r", reach); g.children[1].setAttribute("r", 5 * px); }
     }
     tell();
   }

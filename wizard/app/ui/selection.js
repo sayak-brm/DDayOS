@@ -39,7 +39,7 @@ function readSelection(text) {
   if (newer.length) notes.push(`${count(newer.length, "item has", "items have")} a newer edition in this release, and that one is taken: ${some(newer)}.`);
   if (noMap.length) notes.push(`${count(noMap.length, "map area is", "map areas are")} not known, not possible or there twice, and left out: ${some(noMap)}.`);
   const other = [...Object.keys(j).filter(k => !["kind", "format", "release", "selection"].includes(k)), ...Object.keys(s).filter(k => !Object.hasOwn(pick, k))];
-  if (other.length) notes.push(`The file also holds things that a selection does not have. They were ignored: ${some(other)}.`);
+  if (other.length) notes.push(`The file also holds things that a selection does not have. They were ignored: ${some([...new Set(other)])}.`);
   return { pick, notes };
 }
 
