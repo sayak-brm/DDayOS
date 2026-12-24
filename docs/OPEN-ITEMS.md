@@ -389,3 +389,36 @@ Try means: start llama.cpp on the card in its own process, with the time limits 
 |---|---|
 | Unpacked program sizes, size of our host program for each system, file system overhead (section 3) | Can be measured in any finished build. This worktree has none |
 | Licence questions (sections 9 and 10) | With a colleague |
+
+## 6. Newer versions of the parts we pin
+
+**Answer: almost everything is the newest version, and no known security hole was found in what we pin.** Compared on 24 December 2026. Nothing was changed.
+
+How: the release pages of each project, the security pages of llama.cpp and wasmtime, and the [OSV database](https://osv.dev/) for all 704 Rust packages in our two lock files and the four JavaScript packages.
+The programs in the live system come fresh from Debian with each build, so they were not compared one by one.
+
+### Worth changing
+
+| Part | Ours | Newest | Why |
+|---|---|---|---|
+| GitHub's build machine for the Linux wizard | `ubuntu-22.04` | `ubuntu-24.04` | [Ends on 17 April 2027](https://github.com/actions/runner-images/issues/14254), and fails on some days from 23 March. A newer one makes the AppImage need a newer Linux. Building in an old container keeps it running on older systems |
+| Mesa in the live system | 25.0.7 (Debian 13) | 26.1.6 (Debian backports) | Faster NVIDIA, see section 4. Test first |
+| Memtest86+ | 7.20 (Debian 13) | [9.20 of 16 December 2026](https://github.com/memtest86plus/memtest86plus/releases/tag/v9.20) | Newer memory and processors. Only useful once it is in the boot menu (5b) |
+
+### Fine as they are
+
+| Part | Ours | Note |
+|---|---|---|
+| wasmtime (our sandbox) | 52.0.1 | Newest. It [fixes three holes](https://github.com/bytecodealliance/wasmtime/releases/tag/v52.0.1), one rated high. A critical one was fixed on [4 December](https://github.com/bytecodealliance/wasmtime/security/advisories/GHSA-wpp4-fx5c-2pjv). **Look here before every release**: it is the wall around programs the model writes |
+| llama.cpp | b13633 | Newest is b13696, two days and 63 changes later. By their titles, none is a security fix for our use. The newest [published hole](https://github.com/ggml-org/llama.cpp/security/advisories) is from March and long fixed |
+| kiwix-tools 4.0.0, Limine 12.12.0, MapLibre 6.23.1, pmtiles 4.5.0, basemaps 5.7.2, YoWASP clang | the same | Newest. Neither Kiwix's libraries nor Limine publish security notices on GitHub, so "none found" says little there |
+| Tauri 2.13.1, rustls 0.23.49, ureq 3.6.0, age 0.13.0 | the same | Newest stable |
+| GitHub actions (four) | the same | Newest |
+| `minisign-verify` | 0.2.5 | 0.3.2 adds the new kind of key. Not needed, see section 2 |
+| `basic-toml` 0.1.10 in `host/` | the same | [No longer maintained](https://rustsec.org/advisories/RUSTSEC-2026-0374.html), no known hole |
+
+### Seen on the way
+
+- **The live system is not built from a dated Debian snapshot,** although the spec (section 12) says so. `image/build-live.sh` takes whatever Debian offers that day. That gives the newest fixes, but the same image cannot be built twice.
+- `SOURCES.md` in a release points to the Debian snapshot of **midnight on the build day**. A package that arrived later that day is not in it. Using the exact build time, or building from that very snapshot, closes the gap.
+- Before a release, build the live system again: Debian fixed the [kernel on 16 December and sudo on 21 and 23 December](https://www.debian.org/security/).
