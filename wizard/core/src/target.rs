@@ -37,7 +37,41 @@ impl Target for FileTarget {
     fn finish(&self) -> io::Result<()> { self.file.lock().unwrap().sync_all() }
 }
 
+impl<T: Target + ?Sized> Target for Box<T> {
+    fn size(&self) -> u64 { (**self).size() }
+    fn read(&self, at: u64, b: &mut [u8]) -> io::Result<()> { (**self).read(at, b) }
+    fn write(&self, at: u64, b: &[u8]) -> io::Result<()> { (**self).write(at, b) }
+    fn flush(&self) -> io::Result<()> { (**self).flush() }
+    fn finish(&self) -> io::Result<()> { (**self).finish() }
+}
+/// One stretch of a target and nothing else: places count from its start, and what lies outside cannot be named.
+pub struct Window<T: Target> { inner: T, start: u64, len: u64 }
+impl<T: Target> Window<T> {
+    pub fn new(inner: T, start: u64, len: u64) -> io::Result<Window<T>> { check(start, 0, inner.size())?; check(start.saturating_add(len), 0, inner.size())?; if len == 0 { return Err(io::ErrorKind::InvalidInput.into()) } Ok(Window { inner, start, len }) }
+}
+impl<T: Target> Target for Window<T> {
+    fn size(&self) -> u64 { self.len }
+    fn read(&self, at: u64, b: &mut [u8]) -> io::Result<()> { check(at, b.len(), self.len)?; self.inner.read(self.start + at, b) }
+    fn write(&self, at: u64, b: &[u8]) -> io::Result<()> { check(at, b.len(), self.len)?; self.inner.write(self.start + at, b) }
+    fn flush(&self) -> io::Result<()> { self.inner.flush() }
+    fn finish(&self) -> io::Result<()> { self.inner.flush() } // the partitions did not change
+}
+
 pub fn check(at: u64, len: usize, size: u64) -> io::Result<()> {
     let end = at.checked_add(len as u64);
     if at % 512 == 0 && len % 512 == 0 && end.is_some_and(|e| e <= size) { Ok(()) } else { Err(io::Error::new(io::ErrorKind::InvalidInput, format!("bad place on the stick: {at} + {len}"))) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_window_has_no_outside() {
+        let p = std::env::temp_dir().join(format!("ddwiz-{}", crate::hex(&crate::random::<4>()))); let f = |n| FileTarget::open(&p, n).unwrap();
+        let w = Window::new(f(1 << 20), 4096, 8192).unwrap(); w.write(0, &[7; 8192]).unwrap(); let mut b = [0; 512];
+        for (at, n) in [(8192u64, 512usize), (7680, 1024), (0, 8704), (u64::MAX - 511, 512), (1, 512), (0, 5)] { assert!(w.write(at, &vec![9; n]).is_err(), "{at} {n}"); assert!(w.read(at, &mut vec![0; n]).is_err()); }
+        w.read(7680, &mut b).unwrap(); assert_eq!(b, [7; 512]); w.finish().unwrap(); drop(w);
+        let all = std::fs::read(&p).unwrap(); assert!(all.iter().enumerate().all(|(i, b)| *b == if (4096..12288).contains(&i) { 7 } else { 0 }));
+        assert!(Window::new(f(1 << 20), 1 << 20, 512).is_err()); assert!(Window::new(f(1 << 20), 512, 1 << 20).is_err()); let _ = std::fs::remove_file(p);
+    }
 }

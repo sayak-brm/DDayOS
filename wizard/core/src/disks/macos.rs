@@ -1,7 +1,7 @@
 //! Never run on a real Mac by the author. Compiled and unit tested only.
 use super::{Found, Stick};
 use crate::Res;
-use crate::target::{Target, check};
+use crate::target::{Target, Window, check};
 use plist::Value;
 use std::fs::File;
 use std::io;
@@ -43,12 +43,25 @@ pub fn find() -> Res<Vec<Found>> {
         let n = |k: &str| i.get(k).and_then(|v| v.as_unsigned_integer()).unwrap_or(0);
         let parts = l.as_dictionary().and_then(|d| d.get("AllDisksAndPartitions")).and_then(|a| a.as_array()).into_iter().flatten().filter_map(|d| d.as_dictionary()).find(|d| d.get("DeviceIdentifier").and_then(|x| x.as_string()) == Some(id));
         let holds: Vec<String> = parts.and_then(|d| d.get("Partitions")).and_then(|p| p.as_array()).into_iter().flatten().filter_map(|p| p.as_dictionary()?.get("VolumeName")?.as_string().map(str::to_string)).collect();
+        let mounted: Vec<(String, String)> = parts.and_then(|d| d.get("Partitions")).and_then(|p| p.as_array()).into_iter().flatten().filter_map(|p| { let p = p.as_dictionary()?; let t = |k: &str| p.get(k).and_then(|v| v.as_string()).unwrap_or("").to_string(); Some((t("MountPoint"), t("VolumeName"))) }).filter(|m| !m.0.is_empty()).collect();
+        let find = |yes: &dyn Fn(&(String, String)) -> bool| mounted.iter().find(|m| yes(m)).map(|m| m.0.clone()).unwrap_or_default();
         out.push(Found { id: id.into(), name: t("MediaName"), serial: serials.iter().find(|s| s.0 == id).map(|s| s.1.clone()).unwrap_or_default(), size: n("Size").max(n("TotalSize")), holds: holds.join(", "),
-            usb: t("BusProtocol") == "USB", removable: b("RemovableMedia"), system: b("Internal") || b("SystemImage"), readonly: !b("WritableMedia"), sector: n("DeviceBlockSize") as u32 });
+            usb: t("BusProtocol") == "USB", removable: b("RemovableMedia"), system: b("Internal") || b("SystemImage"), readonly: !b("WritableMedia"), sector: n("DeviceBlockSize") as u32, folder: find(&|m| super::is_ours(&m.0, &m.1)), boot_folder: find(&|m| m.1 == "DDAYBOOT") });
     }
     Ok(out)
 }
 struct Raw { file: File, size: u64, id: String }
+pub fn peek(s: &Stick) -> Res<Box<dyn Target>> { Ok(Box::new(Raw { file: File::open(format!("/dev/r{}", s.id)).map_err(|e| format!("The stick could not be opened: {e}"))?, size: s.size, id: s.id.clone() })) }
+/// The boot partition through the drive, behind a window. Only that partition is unmounted.
+pub fn open_part(s: &Stick, start: u64, len: u64) -> Res<Box<dyn Target>> {
+    if !s.id.strip_prefix("disk").is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit())) { return Err("Odd drive name.".into()) }
+    let l = diskutil(&["list", "-plist", &s.id])?;
+    let ids: Vec<String> = l.as_dictionary().and_then(|d| d.get("AllDisks")).and_then(|a| a.as_array()).into_iter().flatten().filter_map(|d| d.as_string()).filter(|d| *d != s.id).map(str::to_string).collect();
+    let part = ids.iter().find(|id| diskutil(&["info", "-plist", id]).is_ok_and(|i| i.as_dictionary().is_some_and(|i| i.get("PartitionMapPartitionOffset").and_then(|v| v.as_unsigned_integer()) == Some(start) && i.get("Size").or(i.get("TotalSize")).and_then(|v| v.as_unsigned_integer()) == Some(len)))).ok_or("The system does not show the boot partition.")?;
+    if !Command::new("/usr/sbin/diskutil").args(["unmount", part]).status().is_ok_and(|s| s.success()) { return Err("The boot partition is in use by another program. Close it and try again. The boot partition was not changed.".into()) }
+    let file = File::options().read(true).write(true).open(format!("/dev/r{part}")).map_err(|e| format!("The boot partition could not be opened: {e}. macOS may ask you to allow access to removable volumes."))?;
+    Ok(Box::new(Window::new(Raw { file, size: len, id: s.id.clone() }, 0, len).map_err(|e| e.to_string())?))
+}
 pub fn open(s: &Stick) -> Res<Box<dyn Target>> {
     if !s.id.strip_prefix("disk").is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit())) { return Err("Odd drive name.".into()) }
     if !Command::new("/usr/sbin/diskutil").args(["unmountDisk", &s.id]).status().is_ok_and(|s| s.success()) { return Err("The stick is in use by another program. Close it and try again. Nothing was written.".into()) }

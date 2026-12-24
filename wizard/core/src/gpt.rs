@@ -1,4 +1,6 @@
 //! The partition table (GPT), with the same partitions as image/make-stick.sh.
+use crate::Res;
+use crate::target::Target;
 pub const MIB: u64 = 1 << 20;
 const DATA: &str = "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7";
 const EFI: &str = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b";
@@ -55,9 +57,75 @@ pub fn build(disk: u64, p: &Parts, mut ids: [[u8; 16]; 5], code: &[u8]) -> (Vec<
     (first, table)
 }
 
+/// Start and length of the boot partition of a finished stick. The table on the stick is untrusted: everything must be exactly as
+/// `build` or image/make-stick.sh makes it, or the answer is no.
+pub fn boot_part(t: &dyn Target) -> Res<(u64, u64)> {
+    let no = |why: &str| format!("This stick is not divided as DDayOS does it ({why}). Its boot partition was not touched.");
+    let mut b = vec![0u8; 64 * 512]; if t.size() < 64 * MIB { return Err(no("too small")) }
+    t.read(0, &mut b).map_err(|e| format!("Reading from the stick failed: {e}"))?;
+    let n8 = |at: usize| u64::from_le_bytes(b[at..at + 8].try_into().unwrap()); let n4 = |at: usize| u32::from_le_bytes(b[at..at + 4].try_into().unwrap());
+    let mut h = b[512..604].to_vec(); h[16..20].fill(0);
+    let sectors = t.size() / 512;
+    if &b[512..520] != b"EFI PART" || n4(524) != 92 || n4(528) != crc32(&h) || n8(536) != 1 || n8(584) != 2 || n4(592) != 128 || n4(596) != 128 { return Err(no("no valid table")) }
+    let table = &b[1024..1024 + 128 * 128];
+    if n4(600) != crc32(table) { return Err(no("the table is damaged")) }
+    let mut parts = vec![];
+    for e in table.chunks(128).filter(|e| e[..16].iter().any(|x| *x != 0)) {
+        let at = |k: usize| u64::from_le_bytes(e[k..k + 8].try_into().unwrap());
+        let name = String::from_utf16_lossy(&e[56..128].chunks(2).map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|c| *c != 0).collect::<Vec<_>>());
+        let (first, last) = (at(32), at(40));
+        if first < 34 || last < first || last >= sectors - 33 { return Err(no("a partition lies outside the stick")) }
+        parts.push((name, e[..16].to_vec(), first, last));
+    }
+    parts.sort_by_key(|p| p.2);
+    if parts.windows(2).any(|w| w[1].2 <= w[0].3) { return Err(no("partitions overlap")) }
+    let names: Vec<&str> = parts.iter().map(|p| p.0.as_str()).filter(|n| *n != "ddayos-bios").collect();
+    if names != ["ddayos-data", "ddayos-boot", "ddayos-saved"] { return Err(no("other partitions")) }
+    let p = parts.iter().find(|p| p.0 == "ddayos-boot").unwrap();
+    let (start, len) = (p.2 * 512, (p.3 - p.2 + 1) * 512);
+    if p.1 != guid(EFI) || start % MIB != 0 || len % MIB != 0 || len > 16 << 30 { return Err(no("an odd boot partition")) }
+    Ok((start, len))
+}
+/// A checksum of the first part of Limine for PCs without UEFI: 440 bytes of the first sector, and what lies between the table and the first partition.
+pub fn limine_mark(mbr: &[u8], stage2: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    let n = stage2.iter().rposition(|b| *b != 0).map_or(0, |i| i + 1);
+    let mut m = mbr.to_vec(); m.resize(440, 0);
+    crate::hex(&Sha256::new().chain_update(&m).chain_update(&stage2[..n]).finalize())
+}
+/// The same, read from a stick.
+pub fn limine_on(t: &dyn Target) -> std::io::Result<String> { let mut b = vec![0u8; MIB as usize]; t.read(0, &mut b)?; Ok(limine_mark(&b[..440], &b[34 * 512..2048 * 512])) }
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// A small finished stick in memory, only its table.
+    pub struct Mem(pub std::sync::Mutex<Vec<u8>>);
+    impl Target for Mem {
+        fn size(&self) -> u64 { self.0.lock().unwrap().len() as u64 }
+        fn read(&self, at: u64, b: &mut [u8]) -> std::io::Result<()> { b.copy_from_slice(&self.0.lock().unwrap()[at as usize..][..b.len()]); Ok(()) }
+        fn write(&self, at: u64, b: &[u8]) -> std::io::Result<()> { self.0.lock().unwrap()[at as usize..][..b.len()].copy_from_slice(b); Ok(()) }
+        fn flush(&self) -> std::io::Result<()> { Ok(()) }
+        fn finish(&self) -> std::io::Result<()> { Ok(()) }
+    }
+    #[test]
+    fn only_our_own_table_gives_a_boot_partition() {
+        let size = 200 * MIB; let p = divide(size, 16 * MIB, 8 * MIB).unwrap(); let (a, z) = build(size, &p, [[7; 16]; 5], &[]);
+        // `f` changes the table; the checksums are made right again, as an attacker would do it
+        let with = |f: &dyn Fn(&mut [u8]), fix: bool| { let mut v = vec![0u8; size as usize]; v[..a.len()].copy_from_slice(&a); let n = v.len() - z.len(); v[n..].copy_from_slice(&z); f(&mut v[1024..1024 + 128 * 128]);
+            if fix { let c = crc32(&v[1024..1024 + 128 * 128]); v[600..604].copy_from_slice(&c.to_le_bytes()); v[528..532].fill(0); let c = crc32(&v[512..604]); v[528..532].copy_from_slice(&c.to_le_bytes()); } boot_part(&Mem(std::sync::Mutex::new(v))) };
+        assert_eq!(with(&|_| {}, false).unwrap(), p.boot); assert_eq!(with(&|_| {}, true).unwrap(), p.boot);
+        assert!(with(&|t| t[128 + 40] ^= 1, false).is_err()); // a damaged table
+        let put = |t: &mut [u8], at: usize, v: u64| t[at..at + 8].copy_from_slice(&v.to_le_bytes());
+        assert!(with(&|t| put(t, 128 + 32, 2048), true).is_err()); // over the user's files
+        assert!(with(&|t| put(t, 128 + 40, p.saved.0 / 512 + 2047), true).is_err()); // into the saved data
+        assert!(with(&|t| put(t, 128 + 40, u64::MAX), true).is_err()); assert!(with(&|t| put(t, 128 + 40, 1), true).is_err()); // outside, and backwards
+        assert!(with(&|t| t[128..256].fill(0), true).is_err()); // none at all
+        assert!(with(&|t| { let e = t[128..256].to_vec(); t[512..640].copy_from_slice(&e); }, true).is_err()); // twice
+        assert!(with(&|t| { let n = t[56..128].to_vec(); let m = t[128 + 56..256].to_vec(); t[56..128].copy_from_slice(&m); t[128 + 56..256].copy_from_slice(&n); }, true).is_err()); // the names of two swapped
+        assert!(with(&|t| t[128] ^= 1, true).is_err()); // another kind
+        assert!(boot_part(&Mem(std::sync::Mutex::new(vec![0; size as usize]))).is_err()); assert!(boot_part(&Mem(std::sync::Mutex::new(vec![0; 4096]))).is_err());
+    }
     #[test]
     fn same_places_as_the_image_builder() {
         // make-stick.sh leaves 2 MiB more unused; otherwise the same order and sizes

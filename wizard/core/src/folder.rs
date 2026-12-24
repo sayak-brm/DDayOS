@@ -1,0 +1,258 @@
+//! The mounted folder of a finished stick: its lists, its files, and which of them are ours.
+//! A stick is untrusted input. A name from its lists is used only if it is a plain path inside the folder, outside
+//! my-files, and if it really leads there: links and other detours are never followed.
+use crate::fetch::STOPPED;
+use crate::{Res, hex, text};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
+use std::fs::{self, File};
+use std::io::{ErrorKind, Read, Write};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+
+/// New files wait here until they are checked. Only this program makes it, and it is gone when an update has ended.
+pub const STAGE: &str = "ddayos-update";
+/// The newest lists while an update runs. They are written here first; so if the power fails, either these or the real ones are whole.
+const NEWEST: &str = "lists.json";
+const DAMAGED: &str = "The lists of files on this stick are damaged, so its own files cannot be told apart from yours. Nothing was changed. Copy my-files to another place and make the stick new.";
+/// Written anew by every update.
+pub const LATE: [&str; 3] = ["manifest.json", "SHA256SUMS", "docs/maps/maps.json"];
+
+/// Names that differ only in this are the same file on a stick.
+pub fn fold(s: &str) -> String { s.to_uppercase().to_lowercase() }
+
+/// A plain path with forward slashes that may belong to DDayOS.
+pub fn good_name(p: &str) -> bool {
+    let device = |c: &str| { let s = fold(c.split('.').next().unwrap_or("").trim_end()); ["con", "prn", "aux", "nul", "conin$", "conout$"].contains(&s.as_str()) || s.strip_prefix("com").or(s.strip_prefix("lpt")).is_some_and(|n| n.chars().count() == 1 && n.chars().all(|c| c.is_ascii_digit() || "¹²³".contains(c))) };
+    let short = |c: &str| c.split('~').skip(1).any(|x| x.starts_with(|c: char| c.is_ascii_digit())); // MY-FIL~1 is another name of my-files on some systems
+    let one = |c: &str| !c.is_empty() && !c.ends_with(['.', ' ']) && !c.starts_with(' ') && c.encode_utf16().count() <= 255 && !c.chars().any(|c| c.is_control() || "\"*:<>?\\|".contains(c)) && !device(c) && !short(c);
+    p.len() <= 1000 && p.split('/').all(one) && !["my-files", STAGE, "system volume information", "$recycle.bin"].contains(&fold(p.split('/').next().unwrap_or("")).as_str())
+}
+/// Text from the stick that is shown to a person.
+fn plain(s: &str) -> String { s.chars().filter(|c| !c.is_control() && !('\u{202a}'..='\u{202e}').contains(c) && !('\u{2066}'..='\u{2069}').contains(c)).take(200).collect() }
+fn version(v: &Value) -> String { v.as_str().filter(|s| s.len() <= 60 && s.chars().all(|c| c.is_ascii_alphanumeric() || ".-_+".contains(c))).unwrap_or("").into() }
+fn is_sha(s: &str) -> bool { s.len() == 64 && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) }
+
+pub enum Here { Nothing, File(u64), /** a folder, a link, or something that leads elsewhere */ Other }
+
+pub fn root(folder: &Path) -> Res<PathBuf> {
+    let r = fs::canonicalize(folder).map_err(|e| format!("{} cannot be opened: {e}", folder.display()))?;
+    if r.is_dir() { Ok(r) } else { Err(format!("{} is not a folder.", folder.display())) }
+}
+/// Where a file of ours is, and what is there now. Call it again right before every change.
+pub fn place(root: &Path, name: &str) -> Res<(PathBuf, Here)> {
+    if !good_name(name) { return Err(format!("“{}” is not a name DDayOS uses. Nothing was done with it.", plain(name))) }
+    let names: Vec<&str> = name.split('/').collect();
+    let full = names.iter().fold(root.to_path_buf(), |p, n| p.join(n));
+    let mut p = root.to_path_buf();
+    for (k, n) in names.iter().enumerate() {
+        p.push(n);
+        let m = match fs::symlink_metadata(&p) { Ok(m) => m, Err(e) if e.kind() == ErrorKind::NotFound => return Ok((full, Here::Nothing)), Err(e) => return Err(format!("{name} cannot be read: {e}")) };
+        // the system's own opinion of where this is; it sees through links, junctions and short names
+        let there = fs::canonicalize(&p).is_ok_and(|r| fold(&r.to_string_lossy()) == fold(&p.to_string_lossy()));
+        if m.file_type().is_symlink() || !there { return Ok((full, Here::Other)) }
+        if k + 1 == names.len() { return Ok((full, if m.is_file() { Here::File(m.len()) } else { Here::Other })) }
+        if !m.is_dir() { return Ok((full, Here::Other)) }
+    }
+    Ok((full, Here::Other))
+}
+/// Make the folders above a file, after `place` has found nothing in the way.
+pub fn make_parent(p: &Path) -> Res<()> { p.parent().map_or(Ok(()), |d| fs::create_dir_all(d).map_err(text("A folder could not be made on the stick"))) }
+/// Delete one file of ours, and folders that became empty by it.
+pub fn remove(root: &Path, name: &str) -> Res<()> {
+    let (p, here) = place(root, name)?;
+    match here { Here::Nothing => return Ok(()), Here::Other => return Err(format!("{name} is not a plain file any more. It was left alone.")), Here::File(_) => {} }
+    fs::remove_file(&p).map_err(|e| busy(name, &e))?;
+    let mut d = p.parent();
+    while let Some(x) = d.filter(|x| *x != root && x.starts_with(root)) { if fs::remove_dir(x).is_err() { break } d = x.parent(); }
+    Ok(())
+}
+pub fn busy(name: &str, e: &std::io::Error) -> String { format!("{name} could not be replaced ({e}). If DDayOS is running from this stick, close it, then start the update again: it goes on from here.") }
+/// What a rename did is on the stick, not only in memory.
+pub fn settle(dir: &Path) { #[cfg(unix)] let _ = File::open(dir).and_then(|d| d.sync_all()); #[cfg(not(unix))] let _ = dir; }
+
+/// Checksum of a file as the stick gives it now, not as the system remembers it.
+pub fn sha_cold(p: &Path, stop: &AtomicBool, seen: &mut dyn FnMut(u64)) -> Res<String> {
+    let odd = text::<std::io::Error>("Reading from the stick failed");
+    #[cfg(windows)] let mut f = { use std::os::windows::fs::OpenOptionsExt; File::options().read(true).custom_flags(0x2000_0000).open(p).map_err(&odd)? }; // FILE_FLAG_NO_BUFFERING
+    #[cfg(not(windows))] let mut f = File::open(p).map_err(&odd)?;
+    #[cfg(target_os = "linux")] { use std::os::fd::AsRawFd; unsafe { libc::posix_fadvise(f.as_raw_fd(), 0, 0, libc::POSIX_FADV_DONTNEED); } }
+    #[cfg(target_os = "macos")] { use std::os::fd::AsRawFd; unsafe { libc::fcntl(f.as_raw_fd(), libc::F_NOCACHE, 1); } }
+    const N: usize = 4 << 20; // whole blocks at a whole address, as reading without memory needs it
+    let mut b = vec![0u8; N + 4096]; let at = b.as_ptr().align_offset(4096); let b = &mut b[at..at + N];
+    let mut h = Sha256::new();
+    loop {
+        if stop.load(SeqCst) { return Err(STOPPED.into()) }
+        let n = f.read(b).map_err(&odd)?;
+        h.update(&b[..n]); seen(n as u64);
+        if n == 0 || n % 4096 != 0 { return Ok(hex(&h.finalize())) }
+    }
+}
+pub fn free(p: &Path) -> Res<u64> {
+    #[cfg(windows)] { use std::os::windows::ffi::OsStrExt; let w: Vec<u16> = p.as_os_str().encode_wide().chain([0]).collect(); let mut n = 0u64;
+        if unsafe { windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(w.as_ptr(), &mut n, std::ptr::null_mut(), std::ptr::null_mut()) } == 0 { return Err("The free space on the stick could not be read.".into()) } Ok(n) }
+    #[cfg(unix)] #[allow(clippy::unnecessary_cast)] { use std::os::unix::ffi::OsStrExt; let c = std::ffi::CString::new(p.as_os_str().as_bytes()).map_err(|e| e.to_string())?; let mut s: libc::statvfs = unsafe { std::mem::zeroed() };
+        if unsafe { libc::statvfs(c.as_ptr(), &mut s) } != 0 { return Err("The free space on the stick could not be read.".into()) } Ok(s.f_bavail as u64 * s.f_frsize as u64) }
+}
+
+/// One entry of manifest.json that is a single file: a document or a model.
+#[derive(Clone, Debug)]
+pub struct Own { pub id: String, pub title: String, pub version: String, pub dest: String, pub size: u64 }
+/// SHA256SUMS and manifest.json. `sums`: folded name to name and checksum.
+#[derive(Clone, Debug)]
+pub struct Lists { pub sums: BTreeMap<String, (String, String)>, pub manifest: Value }
+impl Lists {
+    pub fn read(root: &Path) -> Res<Lists> {
+        let (sums, man) = (root.join("SHA256SUMS"), root.join("manifest.json"));
+        let plain_file = |p: &Path| fs::symlink_metadata(p).is_ok_and(|m| m.is_file() && m.len() < 64 << 20);
+        let newest = root.join(STAGE).join(NEWEST);
+        if fs::symlink_metadata(root.join(STAGE)).is_ok_and(|m| m.is_dir()) && plain_file(&newest)
+            && let Some(l) = fs::read(&newest).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()).and_then(|v| Lists::parse(v["sums"].as_str()?, v["manifest"].clone()).ok()) { return Ok(l) }
+        if !plain_file(&sums) && !plain_file(&man) { return Err("There is no DDayOS in this folder.".into()) }
+        if !plain_file(&sums) || !plain_file(&man) { return Err(DAMAGED.into()) }
+        let s = fs::read_to_string(&sums).map_err(|_| DAMAGED)?;
+        Lists::parse(&s, fs::read(&man).ok().and_then(|b| serde_json::from_slice(&b).ok()).ok_or(DAMAGED)?)
+    }
+    /// One odd line and nothing of it is believed.
+    pub fn parse(text: &str, manifest: Value) -> Res<Lists> {
+        let mut sums = BTreeMap::new();
+        for l in text.lines() {
+            let (h, n) = l.split_once("  ").ok_or(DAMAGED)?;
+            if !is_sha(h) || !good_name(n) || sums.insert(fold(n), (n.to_string(), h.to_string())).is_some() { return Err(DAMAGED.into()) }
+        }
+        if sums.is_empty() || !manifest["items"].is_array() || !(manifest["maps"].is_array() || manifest["maps"].is_null()) { return Err(DAMAGED.into()) }
+        let (mut ids, mut dests) = (std::collections::HashSet::new(), std::collections::HashSet::new());
+        for i in manifest["items"].as_array().into_iter().flatten() {
+            let (id, dest) = (i["id"].as_str().ok_or(DAMAGED)?, i["dest"].as_str().ok_or(DAMAGED)?);
+            if id.is_empty() || id.len() > 200 || !id.bytes().all(|b| b.is_ascii_graphic()) || !good_name(dest) || !ids.insert(id) { return Err(DAMAGED.into()) }
+            if sums.contains_key(&fold(dest)) && !dests.insert(fold(dest)) { return Err(DAMAGED.into()) }
+        }
+        Ok(Lists { sums, manifest })
+    }
+    /// Documents and models. Programs are listed as well, but with a folder as their place.
+    pub fn items(&self) -> Vec<Own> {
+        self.manifest["items"].as_array().into_iter().flatten().filter_map(|i| { let t = |k: &str| i[k].as_str().unwrap_or(""); let s = self.sums.get(&fold(t("dest")))?;
+            (s.1 == t("sha256")).then(|| Own { id: t("id").into(), title: plain(if t("title").is_empty() { t("id") } else { t("title") }), version: plain(t("version")), dest: s.0.clone(), size: i["size"].as_u64().unwrap_or(0) }) }).collect()
+    }
+    /// Title, date and file of each map.
+    pub fn maps(&self) -> Vec<(String, String, String)> { self.manifest["maps"].as_array().into_iter().flatten().map(|m| { let t = |k: &str| plain(m[k].as_str().unwrap_or("")); (t("title"), t("date"), format!("docs/maps/{}", t("file"))) }).collect() }
+    /// The release of the programs and of the boot partition. Empty: not known, or not finished.
+    pub fn versions(&self) -> (String, String) {
+        let m = &self.manifest;
+        let old = m["built_from"].as_str().and_then(|s| s.strip_prefix("DDayOS release ")).and_then(|s| s.split(',').next()).map_or(Value::Null, |s| json!(s));
+        let p = version(if m["release"].is_string() { &m["release"] } else { &old });
+        let b = if m["boot"].is_object() { version(&m["boot"]["version"]) } else { p.clone() };
+        (p, b)
+    }
+    pub fn menu(&self) -> String { self.manifest["menu"].as_str().filter(|m| ["grub", "limine"].contains(m)).unwrap_or("").into() }
+    pub fn sha(&self, name: &str) -> Option<&str> { self.sums.get(&fold(name)).map(|s| s.1.as_str()) }
+    pub fn list(&mut self, name: &str, sha: &str) { self.sums.insert(fold(name), (name.into(), sha.into())); }
+    pub fn forget(&mut self, name: &str) { self.sums.remove(&fold(name)); }
+    pub fn put_item(&mut self, i: &crate::release::Item) {
+        let v = item(i);
+        if let Some(a) = self.manifest["items"].as_array_mut() { match a.iter_mut().find(|x| x["id"] == json!(i.id)) { Some(x) => *x = v, None => a.push(v) } }
+        self.list(&i.dest, &i.sha256);
+    }
+    pub fn drop_item(&mut self, id: &str) { if let Some(a) = self.manifest["items"].as_array_mut() { a.retain(|x| x["id"] != json!(id)); } }
+    /// Put the lists on the stick: first both together in the staging folder, then each in its place.
+    pub fn save(&mut self, root: &Path) -> Res<()> {
+        let m = serde_json::to_vec_pretty(&self.manifest).map_err(|e| e.to_string())?;
+        self.list("manifest.json", &hex(&Sha256::digest(&m)));
+        let mut lines: Vec<&(String, String)> = self.sums.values().collect(); lines.sort();
+        let s: String = lines.iter().map(|(n, h)| format!("{h}  {n}\n")).collect();
+        let d = root.join(STAGE);
+        let put = |to: &Path, b: &[u8]| -> std::io::Result<()> { let new = d.join("list.new"); let mut f = File::create(&new)?; f.write_all(b)?; f.sync_all()?; drop(f); fs::rename(&new, to)?; settle(&d); settle(root); Ok(()) };
+        let e = text("The lists on the stick could not be written");
+        put(&d.join(NEWEST), json!({"sums": s, "manifest": self.manifest}).to_string().as_bytes()).map_err(&e)?;
+        put(&root.join("manifest.json"), &m).map_err(&e)?; put(&root.join("SHA256SUMS"), s.as_bytes()).map_err(&e)
+    }
+}
+/// How an item stands in manifest.json.
+pub fn item(i: &crate::release::Item) -> Value { json!({"id": i.id, "title": i.title, "version": i.version, "dest": i.dest, "url": i.url, "size": i.size, "sha256": i.sha256, "licence": i.licence}) }
+
+/// What manifest.json says about the boot partition.
+pub fn boot_note(r: &crate::release::Release) -> Value { json!({"version": r.version, "size": r.boot.raw_size, "sha256": r.boot.raw_sha256, "menu_at": r.bootmenu_at}) }
+
+/// The staging folder. Its names say which file of which content they are, so a broken-off update finds its parts again.
+pub fn staged(root: &Path, name: &str, sha: &str) -> PathBuf { root.join(STAGE).join(format!("{}-{}.part", &hex(&Sha256::digest(fold(name)))[..24], &sha[..sha.len().min(24)])) }
+fn is_staged(n: &str) -> bool { n == NEWEST || n == "list.new" || n.strip_suffix(".part").is_some_and(|x| x.len() == 49 && x.bytes().enumerate().all(|(i, b)| if i == 24 { b == b'-' } else { b.is_ascii_hexdigit() })) }
+/// Bytes that wait in the staging folder. They are used again or thrown away, so they count as free.
+pub fn waiting(root: &Path) -> u64 { open_stage(root).map_or(0, |v| v.iter().filter_map(|p| fs::symlink_metadata(p).ok()).filter(|m| m.is_file()).map(|m| m.len()).sum()) }
+/// What is in the staging folder. An error if it is not ours.
+fn open_stage(root: &Path) -> Res<Vec<PathBuf>> {
+    let d = root.join(STAGE);
+    let foreign = || format!("The stick has a folder or file {STAGE} that this program did not make. Rename it, then start again. Nothing was changed.");
+    match fs::symlink_metadata(&d) { Err(e) if e.kind() == ErrorKind::NotFound => return Ok(vec![]), Ok(m) if m.is_dir() && fs::canonicalize(&d).is_ok_and(|r| r == d) => {}, _ => return Err(foreign()) }
+    let mut out = vec![];
+    for e in fs::read_dir(&d).map_err(|e| e.to_string())? { let e = e.map_err(|e| e.to_string())?; let m = fs::symlink_metadata(e.path()).map_err(|e| e.to_string())?; if !m.is_file() || !is_staged(&e.file_name().to_string_lossy()) { return Err(foreign()) } out.push(e.path()); }
+    Ok(out)
+}
+/// Make the staging folder, and throw away parts that this update does not need.
+pub fn begin_stage(root: &Path, needed: &dyn Fn(&Path) -> bool) -> Res<()> {
+    for p in open_stage(root)? { if p.extension().is_some_and(|x| x == "part") && !needed(&p) { fs::remove_file(&p).map_err(text("An old part could not be deleted from the stick"))?; } }
+    fs::create_dir_all(root.join(STAGE)).map_err(|e| format!("The stick cannot be written: {e}. Nothing was changed."))
+}
+pub fn end_stage(root: &Path) -> Res<()> {
+    let all = open_stage(root)?;
+    // the lists first: left behind, they would count more than the real ones
+    for p in all.iter().filter(|p| p.ends_with(NEWEST)).chain(all.iter().filter(|p| !p.ends_with(NEWEST))) { fs::remove_file(p).map_err(text("The staging folder could not be emptied"))?; }
+    let _ = fs::remove_dir(root.join(STAGE)); settle(root); Ok(())
+}
+pub fn begun(root: &Path) -> bool { root.join(STAGE).join(NEWEST).is_file() }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const H: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    fn dir() -> PathBuf { let d = std::env::temp_dir().join(format!("ddwiz-{}", hex(&crate::random::<6>()))); fs::create_dir_all(&d).unwrap(); fs::canonicalize(d).unwrap() }
+    #[test]
+    fn names_that_may_be_ours() {
+        for good in ["README.txt", "docs/zim/a_b-c.1.zim", "apps/linux-x64/libstdc++.so.6", "docs/my-files/x", "docs/html/größe.html", "common/x", "a/.keep"] { assert!(good_name(good), "{good}"); }
+        for bad in ["", "/etc/passwd", "../x", "a/../b", "a//b", "a/", "./a", "C:/x", "c:x", "a\\b", "\\\\server\\x", "a/b:stream", "my-files/vault.age", "MY-FILES/x", "My-Files", "my-file\u{17f}/x", "my-files./x", "my-files /x", "MY-FIL~1/x", "docs/nul", "docs/NUL.txt", "com1", "lpt9.x", "a\nb", "a\u{0}", "ddayos-update/x", "System Volume Information/x", "a*"] { assert!(!good_name(bad), "{bad:?}"); }
+    }
+    #[test]
+    fn lists_with_one_odd_line_are_not_believed() {
+        let m = json!({"items": [], "maps": []});
+        assert!(Lists::parse(&format!("{H}  a\n{H}  b/c\n"), m.clone()).is_ok());
+        for bad in [String::new(), format!("{H}  ../x\n"), format!("{H}  a\n{H}  A\n"), "zz  a\n".into(), format!("{H} a\n"), format!("{H}  my-files/x\n"), format!("{}  a\n", H.to_uppercase())] { assert_eq!(Lists::parse(&bad, m.clone()).unwrap_err(), DAMAGED, "{bad}"); }
+        let s = format!("{H}  a\n{H}  b\n"); let i = |id: &str, dest: &str| json!({"id": id, "dest": dest, "sha256": H, "size": 1, "version": "1"});
+        assert_eq!(Lists::parse(&s, json!({"items": [i("x", "a"), i("y", "apps/folder"), i("z", "apps/folder")]})).unwrap().items().len(), 1); // the others are folders of programs
+        for bad in [json!(null), json!({}), json!({"items": 5}), json!({"items": [i("x", "../a")]}), json!({"items": [i("x", "a"), i("x", "b")]}), json!({"items": [i("x", "a"), i("y", "A")]}), json!({"items": [i("\u{1b}[2J", "a")]}), json!({"items": [{"id": "x"}]}), json!({"items": [], "maps": "x"})] { assert!(Lists::parse(&s, bad.clone()).is_err(), "{bad}"); }
+        let l = Lists::parse(&s, json!({"items": [], "built_from": "DDayOS release 0.2.0, with the wizard", "menu": "rm -rf", "maps": [{"title": "In\u{1b}dia", "date": "20261201", "file": "india.pmtiles"}]})).unwrap();
+        assert_eq!((l.versions(), l.menu(), l.maps()[0].0.as_str()), (("0.2.0".into(), "0.2.0".into()), String::new(), "India"));
+        assert_eq!(Lists::parse(&s, json!({"items": [], "release": "0.3\u{1b}"})).unwrap().versions().0, "");
+    }
+    #[test]
+    fn lists_survive_a_cut_while_they_are_written() {
+        let d = dir(); assert!(Lists::read(&d).unwrap_err().contains("no DDayOS"));
+        fs::write(d.join("SHA256SUMS"), format!("{H}  a\n")).unwrap(); assert_eq!(Lists::read(&d).unwrap_err(), DAMAGED);
+        fs::write(d.join("manifest.json"), "{\"items\": []}").unwrap(); let mut l = Lists::read(&d).unwrap();
+        begin_stage(&d, &|_| true).unwrap(); l.list("b", H); l.save(&d).unwrap();
+        fs::write(d.join("manifest.json"), "").unwrap(); assert!(Lists::read(&d).unwrap().sha("B").is_some()); // the real one was cut
+        l.save(&d).unwrap(); fs::write(d.join(STAGE).join(NEWEST), "{\"sums").unwrap(); assert!(Lists::read(&d).unwrap().sha("b").is_some()); // the first one was cut
+        end_stage(&d).unwrap(); assert!(!d.join(STAGE).exists()); assert!(Lists::read(&d).unwrap().sha("b").is_some()); fs::remove_dir_all(d).unwrap();
+    }
+    #[test]
+    fn a_foreign_staging_folder_stays() {
+        let d = dir(); fs::create_dir(d.join(STAGE)).unwrap(); fs::write(d.join(STAGE).join("mine.txt"), "x").unwrap();
+        assert!(begin_stage(&d, &|_| false).unwrap_err().contains("did not make")); assert!(end_stage(&d).is_err()); assert_eq!(fs::read(d.join(STAGE).join("mine.txt")).unwrap(), b"x"); assert_eq!(waiting(&d), 0); fs::remove_dir_all(d).unwrap();
+    }
+    #[cfg(unix)]
+    #[test]
+    fn links_are_never_followed() {
+        use std::os::unix::fs::symlink;
+        let (d, out) = (dir(), dir()); fs::create_dir_all(d.join("my-files")).unwrap(); fs::write(d.join("my-files/x"), "abc").unwrap(); fs::write(out.join("x"), "abc").unwrap();
+        symlink(&out, d.join("docs")).unwrap(); symlink("my-files", d.join("apps")).unwrap(); symlink("my-files/x", d.join("y")).unwrap(); symlink("nowhere", d.join("z")).unwrap();
+        for n in ["docs/x", "docs/new", "apps/x", "y", "z", "z/x"] { assert!(matches!(place(&d, n).unwrap().1, Here::Other), "{n}"); assert!(remove(&d, n).is_err(), "{n}"); }
+        assert!(out.join("x").exists() && d.join("my-files/x").exists());
+        symlink(&out, d.join(STAGE)).unwrap(); assert!(begin_stage(&d, &|_| true).is_err()); fs::remove_dir_all(d).unwrap(); fs::remove_dir_all(out).unwrap();
+    }
+    #[test]
+    fn checksums_and_deleting() {
+        let d = dir(); fs::create_dir_all(d.join("a/b")).unwrap(); let never = AtomicBool::new(false);
+        for (n, size) in [("0", 0usize), ("1", 5), ("2", 4096), ("3", 4 << 20), ("4", (4 << 20) + 4097)] { let b: Vec<u8> = (0..size).map(|i| (i % 251) as u8).collect(); fs::write(d.join("a/b").join(n), &b).unwrap(); assert_eq!(sha_cold(&d.join("a/b").join(n), &never, &mut |_| {}).unwrap(), hex(&Sha256::digest(&b)), "{size}"); }
+        assert!(free(&d).unwrap() > 0); assert!(matches!(place(&d, "a/b/2").unwrap().1, Here::File(4096))); assert!(matches!(place(&d, "a/b").unwrap().1, Here::Other)); assert!(matches!(place(&d, "a/b/2/x").unwrap().1, Here::Other)); assert!(matches!(place(&d, "q/r").unwrap().1, Here::Nothing));
+        for n in ["0", "1", "2", "3"] { remove(&d, &format!("a/b/{n}")).unwrap(); } assert!(d.join("a/b").exists()); remove(&d, "a/b/4").unwrap(); assert!(!d.join("a").exists() && d.exists()); fs::remove_dir_all(d).unwrap();
+    }
+}
