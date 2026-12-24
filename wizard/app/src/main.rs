@@ -43,13 +43,13 @@ fn start(window: AppHandle, app: State<'_, Arc<App>>, selection: make::Selection
     let rel = a.release.lock().unwrap().clone().ok_or("The release list is not loaded.")?;
     if a.busy.swap(true, SeqCst) { return Err("It is already working.".into()) }
     a.stop.store(false, SeqCst);
-    let cache = window.path().app_cache_dir().unwrap_or_else(|_| std::env::temp_dir().join("ddayos-wizard"));
+    let cache = window.path().app_cache_dir().ok();
     std::thread::spawn(move || {
         let _awake = awake();
         let last = Mutex::new((String::new(), std::time::Instant::now()));
         let tell = |p: make::Progress| { let mut l = last.lock().unwrap(); let key = format!("{}{}", p.phase, if p.total == 0 { p.what.as_str() } else { "" }); if l.0 != key || l.1.elapsed().as_millis() > 200 { let _ = window.emit("progress", &p); *l = (key, std::time::Instant::now()); } };
         let work = || -> Result<(), String> {
-            std::fs::create_dir_all(&cache).map_err(|e| format!("{}: {e}", cache.display()))?;
+            let cache = cache_dir(cache)?;
             let job = make::Job { net: &a.net, base: &a.base, release: &rel, cache: cache.clone(), journal: cache.join("progress.json"), stop: &a.stop, tell: &tell };
             if let Some((f, size)) = &a.image { return make::run(&job, &selection, &FileTarget::open(f, *size).map_err(|e| e.to_string())?, &f.display().to_string()) }
             // the same drive, still there and still allowed? The helper checks this once more by itself.

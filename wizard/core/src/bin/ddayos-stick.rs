@@ -18,6 +18,7 @@ ddayos-stick update --folder F [--stick ID --serial SERIAL] [--add ITEM] [--remo
 
 For make, check and update:
 --key PUBLIC-KEY-FILE  releases of somebody else, signed with this key
+--cache FOLDER         where downloads wait; otherwise in your own cache folder, under ddayos-wizard
 --allow-older          take a release that is older than this wizard or than one used before. A stick is never updated to an older one
 --settings FOLDER      where the wizard remembers which releases it has used; otherwise in your settings folder, under ddayos-wizard";
 fn main() {
@@ -45,7 +46,7 @@ fn newest(one: One, net: &Net) -> Result<(Base, release::Release), String> {
     for n in &rel.notes { println!("NOTE: {n}"); }
     Ok((base, rel))
 }
-fn cache(one: One) -> Result<PathBuf, String> { let c = one("--cache").map_or_else(|| std::env::temp_dir().join("ddayos-wizard"), PathBuf::from); std::fs::create_dir_all(&c).map_err(|e| e.to_string())?; Ok(c) }
+fn cache(one: One) -> Result<PathBuf, String> { let Some(c) = one("--cache").map(PathBuf::from) else { return cache_dir(None) }; std::fs::create_dir_all(&c).map_err(|e| format!("{}: {e}", c.display()))?; Ok(c) }
 /// One line for each step, and one every ten seconds.
 fn teller() -> impl Fn(make::Progress) + Sync {
     let last = std::sync::Mutex::new((String::new(), std::time::Instant::now()));

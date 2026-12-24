@@ -125,7 +125,7 @@ impl Net {
         let Base::Url(u) = base else { unreachable!() };
         let half = full.with_extension("half");
         std::fs::create_dir_all(cache).map_err(|e| e.to_string())?;
-        let mut f = std::fs::OpenOptions::new().append(true).create(true).open(&half).map_err(|e| format!("{}: {e}", half.display()))?;
+        let mut f = ours(&half)?;
         let mut at = f.metadata().map_err(|e| e.to_string())?.len();
         if at > p.size { f.set_len(0).map_err(|e| e.to_string())?; at = 0; }
         more(at);
@@ -139,6 +139,47 @@ impl Net {
         std::fs::rename(&half, &full).map_err(|e| e.to_string())?;
         Ok(full)
     }
+}
+
+/// Open a file of ours in the cache folder for adding to it. What somebody else may have put there under this name is not touched: a link,
+/// or a second name of another file.
+fn ours(p: &Path) -> Res<std::fs::File> {
+    let mut o = std::fs::OpenOptions::new(); o.append(true).create(true);
+    #[cfg(unix)] { use std::os::unix::fs::OpenOptionsExt; o.mode(0o600).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK); }
+    #[cfg(windows)] { use std::os::windows::fs::OpenOptionsExt; o.custom_flags(windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT); }
+    let odd = || format!("{} is not a plain file. Delete it, or choose another folder with --cache.", p.display());
+    let f = o.open(p).map_err(|e| if std::fs::symlink_metadata(p).is_ok_and(|m| !m.is_file()) { odd() } else { format!("{}: {e}", p.display()) })?;
+    let m = f.metadata().map_err(|e| e.to_string())?;
+    #[cfg(unix)] let good = { use std::os::unix::fs::MetadataExt; m.nlink() == 1 };
+    #[cfg(not(unix))] let good = true;
+    if m.is_file() && good { Ok(f) } else { Err(odd()) }
+}
+/// A folder that only this user can enter. It is made if it is not there.
+pub fn private(d: &Path) -> Res<()> {
+    let e = |e: std::io::Error| format!("{}: {e}", d.display());
+    if let Some(p) = d.parent() { std::fs::create_dir_all(p).map_err(e)?; }
+    let mut b = std::fs::DirBuilder::new();
+    #[cfg(unix)] std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
+    if let Err(x) = b.create(d) && x.kind() != std::io::ErrorKind::AlreadyExists { return Err(e(x)) }
+    let m = std::fs::metadata(d).map_err(e)?; if !m.is_dir() { return Err(format!("{} is not a folder.", d.display())) }
+    #[cfg(unix)] {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        let me = unsafe { libc::geteuid() }; // a link to a larger disk is fine, if it is the user's own
+        if m.uid() != me || std::fs::symlink_metadata(d).map_err(e)?.uid() != me { return Err(format!("The folder {} belongs to another user. Delete it, or choose another one with --cache.", d.display())) }
+        if m.mode() & 0o077 != 0 { let _ = std::fs::set_permissions(d, PermissionsExt::from_mode(0o700)); } // a disk without such rights has no links either
+    }
+    Ok(())
+}
+/// Where downloads wait on this PC, safe from other users. `own`: the place the window has for it. For the administrator it is always
+/// one of the system: with sudo the settings may still name the folder of the user.
+pub fn cache_dir(own: Option<PathBuf>) -> Res<PathBuf> {
+    let v = |k: &str| std::env::var_os(k).map(PathBuf::from).filter(|p| p.is_absolute());
+    #[cfg(unix)] let root = unsafe { libc::geteuid() } == 0;
+    #[cfg(not(unix))] let root = false;
+    let d = if root { Some(if cfg!(target_os = "macos") { "/var/root/Library/Caches/ddayos-wizard" } else { "/var/cache/ddayos-wizard" }.into()) } else { own.or_else(|| {
+        let up = if cfg!(windows) { Some(std::env::temp_dir()) } else if cfg!(target_os = "macos") { v("HOME").map(|h| h.join("Library/Caches")) } else { v("XDG_CACHE_HOME").or_else(|| v("HOME").map(|h| h.join(".cache"))) }; // on Windows each user has a folder of their own for this
+        up.map(|u| u.join("ddayos-wizard")) }) }.ok_or("This PC gave the wizard no place for downloads. Choose one with --cache.")?;
+    private(&d)?; Ok(d)
 }
 
 pub fn sha_file(p: &Path, stop: &AtomicBool) -> Res<String> {
@@ -207,5 +248,24 @@ mod tests {
         // a part begun earlier goes on
         std::fs::write(d.join(&good[..16]).with_extension("half"), data(0, 1999)).unwrap();
         assert!(Net::new().part(&base, &p(good), &d, &no, &mut |_| {}).is_ok()); let _ = std::fs::remove_dir_all(d);
+    }
+    /// Another user of the PC made the cache folder first and put links in it.
+    #[cfg(unix)]
+    #[test]
+    fn nothing_foreign_in_the_cache_is_written_through() {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
+        let d = std::env::temp_dir().join(format!("ddwiz-{}", crate::hex(&crate::random::<4>()))); std::fs::create_dir(&d).unwrap(); let victim = d.join("thesis"); std::fs::write(&victim, vec![b'x'; 9000]).unwrap();
+        let c = d.join("cache"); std::fs::create_dir(&c).unwrap(); let (u, _) = server(|_, a, z| part(a, z, "1")); let base = Base::Url(u.trim_end_matches("/f").into()); let sha = crate::hex(&Sha256::digest(data(0, 4999))); let half = c.join(&sha[..16]).with_extension("half");
+        let get = || Net::new().part(&base, &crate::release::Part { name: "f".into(), size: 5000, sha256: sha.clone() }, &c, &AtomicBool::new(false), &mut |_| {});
+        let safe = || std::fs::read(&victim).unwrap() == vec![b'x'; 9000];
+        symlink(&victim, &half).unwrap(); let r = get(); assert!(safe(), "written through a link: {r:?}"); assert!(r.is_err());
+        std::fs::remove_file(&half).unwrap(); std::fs::hard_link(&victim, &half).unwrap(); assert!(get().is_err()); assert!(safe()); // the same file under a second name
+        std::fs::remove_file(&half).unwrap(); assert!(std::process::Command::new("mkfifo").arg(&half).status().unwrap().success()); assert!(get().is_err()); // does not wait for a reader
+        std::fs::remove_file(&half).unwrap(); get().unwrap();
+        // the folder itself: made for this user only, and refused if it is somebody else's
+        let n = d.join("a/new"); private(&n).unwrap(); assert_eq!(std::fs::metadata(&n).unwrap().permissions().mode() & 0o777, 0o700);
+        std::fs::set_permissions(&n, PermissionsExt::from_mode(0o777)).unwrap(); private(&n).unwrap(); assert_eq!(std::fs::metadata(&n).unwrap().permissions().mode() & 0o777, 0o700);
+        private(&half.with_extension("")).unwrap_err(); if unsafe { libc::geteuid() } == 0 { std::os::unix::fs::chown(&n, Some(12345), None).unwrap(); assert!(private(&n).unwrap_err().contains("another user")); symlink(&n, d.join("l")).unwrap(); assert!(private(&d.join("l")).is_err()); std::os::unix::fs::chown(&n, Some(0), None).unwrap(); std::os::unix::fs::lchown(d.join("l"), Some(12345), None).unwrap(); assert!(private(&d.join("l")).is_err()); }
+        assert_eq!(std::fs::metadata(&d).unwrap().uid(), unsafe { libc::geteuid() }); let _ = std::fs::remove_dir_all(d);
     }
 }
