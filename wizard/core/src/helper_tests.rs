@@ -177,3 +177,21 @@ fn the_helper_flushes_in_portions() {
     for _ in 0..100 { r.write(0, &d).unwrap(); } assert_eq!(t.1.load(SeqCst), 3); r.flush().unwrap(); assert_eq!(t.1.load(SeqCst), 4);
     for _ in 0..31 { r.write(0, &d).unwrap(); } assert_eq!(t.1.load(SeqCst), 4); r.write(0, &d).unwrap(); assert_eq!(t.1.load(SeqCst), 5); drop(r); h.join().unwrap();
 }
+
+/// APPIMAGE is inherited: in a terminal of an editor that is an AppImage itself it names the editor.
+#[cfg(target_os = "linux")]
+#[test]
+fn only_our_own_appimage_is_started_as_root() {
+    use std::path::Path; let (me, ours, editor) = ("/tmp/.mount_DDayOSab/usr/bin/ddayos-wizard", "/home/me/DDayOS.AppImage", "/home/me/Editor.AppImage");
+    let go = |exe: &str, image: Option<&str>, dir: Option<&str>, mounts: &[&str]| program(exe.into(), image.map(Into::into), dir.map(Into::into), &|d| mounts.iter().any(|m| Path::new(m) == d)).to_string_lossy().into_owned();
+    let (a, b) = ("/tmp/.mount_DDayOSab", "/tmp/.mount_Editorcd");
+    assert_eq!(go(me, Some(ours), Some(a), &[a]), ours); // inside its mount, which root cannot read
+    assert_eq!(go("/usr/bin/ddayos-wizard", Some(editor), Some(b), &[b]), "/usr/bin/ddayos-wizard");
+    assert_eq!(go("/usr/bin/ddayos-wizard", Some(editor), None, &[]), "/usr/bin/ddayos-wizard"); assert_eq!(go("/usr/bin/x", None, None, &[]), "/usr/bin/x");
+    assert_eq!(go("/tmp/.mount_DDayOSabc/x", Some(editor), Some(a), &[a]), "/tmp/.mount_DDayOSabc/x"); // another folder with a similar name
+    assert_eq!(go("/home/me/squashfs-root/usr/bin/w", Some(editor), Some("/home/me/squashfs-root"), &[]), "/home/me/squashfs-root/usr/bin/w"); // unpacked: root can read it, and APPIMAGE may be somebody else's
+    assert_eq!(go("/usr/bin/x", Some(editor), Some("/"), &["/"]), "/usr/bin/x"); assert_eq!(go(me, Some("DDayOS.AppImage"), Some(a), &[a]), me);
+    unsafe { std::env::set_var("APPIMAGE", editor) }; let m = me_now(); unsafe { std::env::remove_var("APPIMAGE") }; assert_eq!(m, std::env::current_exe().unwrap());
+}
+#[cfg(target_os = "linux")]
+fn me_now() -> std::path::PathBuf { super::me().unwrap() }

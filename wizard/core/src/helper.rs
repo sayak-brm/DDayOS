@@ -23,6 +23,8 @@ use crate::{Res, disks, hex, random, text};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::io::{self, Read, Write};
+use std::path::PathBuf;
+#[cfg(target_os = "linux")] use std::path::Path;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -174,7 +176,21 @@ fn start_with(stick: &disks::Stick, part: Part, start: Start) -> Res<(Remote, St
     Ok((Remote::new(s, size), a["limine"].as_str().unwrap_or("").into()))
 }
 
-fn me() -> Res<std::path::PathBuf> { std::env::var_os("APPIMAGE").map(Into::into).map_or_else(|| std::env::current_exe().map_err(|e| e.to_string()), Ok) }
+#[cfg(not(target_os = "linux"))]
+fn me() -> Res<PathBuf> { std::env::current_exe().map_err(|e| e.to_string()) }
+/// This program, as root can start it. In an AppImage it lies in a mount that only the user can read, not even root; then it is the AppImage file.
+/// The variables are inherited from whatever started us, so they count only if this program really lies in the mount they name.
+#[cfg(target_os = "linux")]
+fn me() -> Res<PathBuf> {
+    use std::os::unix::fs::MetadataExt;
+    let mounted = |d: &Path| matches!((std::fs::metadata(d), d.parent().map(std::fs::metadata)), (Ok(a), Some(Ok(b))) if a.dev() != b.dev());
+    let v = |k: &str| std::env::var_os(k).map(PathBuf::from);
+    Ok(program(std::env::current_exe().map_err(|e| e.to_string())?, v("APPIMAGE"), v("APPDIR").map(|d| d.canonicalize().unwrap_or(d)), &mounted))
+}
+#[cfg(target_os = "linux")]
+fn program(exe: PathBuf, image: Option<PathBuf>, dir: Option<PathBuf>, mounted: &dyn Fn(&Path) -> bool) -> PathBuf {
+    match (image, dir) { (Some(i), Some(d)) if i.is_absolute() && d.parent().is_some() && exe.starts_with(&d) && mounted(&d) => i, _ => exe }
+}
 
 #[cfg(test)]
 #[path = "helper_tests.rs"]
