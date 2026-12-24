@@ -178,7 +178,7 @@ fn stopping_anywhere_and_going_on() {
 fn the_power_fails() {
     // the new file is in its place, but the lists do not know it yet
     let l = lab("grub"); let p = l.plan(WANT); fs::write(l.stick.join("models/model.gguf"), data(4, 250_000)).unwrap(); fs::write(l.stick.join("docs/zim/wiki_2026-12.zim"), data(3, 9 << 20)).unwrap(); fs::write(l.stick.join("apps/win-x64/ddayos.exe"), b"the new program").unwrap();
-    let (r, seen) = l.go(&p, 0); r.unwrap(); assert!(notes(&seen).is_empty()); l.finished("0.2.0"); assert!(!l.asked.lock().unwrap().iter().any(|a| a.contains("2026-12") || a.contains("model")));
+    let (r, seen) = l.go(&p, 0); r.unwrap(); assert!(notes(&seen).iter().all(|n| n.contains("wiki_2026-12.zim. From now on")), "{:?}", notes(&seen)); l.finished("0.2.0"); assert!(!l.asked.lock().unwrap().iter().any(|a| a.contains("2026-12") || a.contains("model")));
     // a part that was begun: a good one is used, one with garbage at its end is thrown away
     for good in [true, false] {
         let l = lab("grub"); let p = l.plan(WANT); let i = &l.rel.items[0]; let root = folder::root(&l.stick).unwrap(); folder::begin_stage(&root, &|_| true).unwrap(); let mut b = data(3, 9 << 20)[..5 << 20].to_vec(); if !good { b[4_000_000..].fill(0) } fs::write(folder::staged(&root, &i.dest, &i.sha256), b).unwrap();
@@ -366,4 +366,33 @@ fn a_prepared_stick_writes_nothing_on_the_pc() {
         let l = lab("grub"); let p = l.plan(WANT); fs::write(l.dir.join("bashrc"), "precious").unwrap(); let done = AtomicBool::new(false); let sum = if n.ends_with("exe") { sha(b"the new program") } else { l.rel.items[0].sha256.clone() };
         let _ = l.go_while(&p, &|| l.open(), &|p| if p.phase == "update" && !done.swap(true, SeqCst) { std::os::unix::fs::symlink(l.dir.join("bashrc"), folder::staged(&l.stick, n, &sum)).unwrap(); }); assert!(done.load(SeqCst)); assert_eq!(fs::read_to_string(l.dir.join("bashrc")).unwrap(), "precious", "{n}");
     }
+}
+/// The person puts a file in the place of a new one, or changes an old one, while the update is at work.
+#[test]
+fn files_that_come_or_change_during_the_update_stay() {
+    let loading = |p: &Progress, l: &Lab| p.phase == "update" && p.what == "The wiki" && p.done > 5 << 20 && l.read("docs/zim/wiki_2026-06.zim").is_some();
+    let l = lab("grub"); let n = "docs/zim/wiki_2026-12.zim"; let (r, seen) = l.go_while(&l.plan(WANT), &|| l.open(), &|p| if loading(p, &l) && l.read(n).is_none() { put(&l, n, b"mine"); });
+    r.unwrap(); assert!(l.read(n).unwrap() == b"mine"); assert!(notes(&seen).iter().any(|t| t.contains(n)), "{:?}", notes(&seen)); assert!(l.read("docs/zim/wiki_2026-06.zim").is_some()); l.untouched(); assert_eq!(l.check().damaged, Vec::<String>::new());
+    // a program, changed while the new ones are written beside the old
+    let l = lab("grub"); let n = "apps/win-x64/ddayos.exe"; let new = folder::staged(&l.stick, n, &sha(b"the new program")); let (r, seen) = l.go_while(&l.plan(WANT), &|| l.open(), &|p| if p.phase == "update" && new.exists() { put(&l, n, b"my program"); });
+    r.unwrap(); assert!(l.read(n).unwrap() == b"my program"); assert!(notes(&seen).iter().any(|t| t.contains(n))); l.untouched();
+    // a model that keeps its name
+    let mut l = lab("grub"); let n = "models/model.gguf"; let i = l.item("model", "2", n, &data(4, 9 << 20)); l.rel.items[1] = i; let (r, seen) = l.go_while(&l.plan(WANT), &|| l.open(), &|p| if p.phase == "update" && p.what == "The model" && p.done > 5 << 20 && l.read(n).unwrap().len() < 1 << 20 { put(&l, n, b"my model"); });
+    r.unwrap(); assert!(l.read(n).unwrap() == b"my model"); assert!(notes(&seen).iter().any(|t| t.contains(n)));
+}
+/// A model of more than 64 MB, changed in place without changing its size.
+#[test]
+fn a_large_changed_file_stays() {
+    let mut l = Lab::new(); let old = vec![1u8; 65 << 20]; let items = vec![l.item("model", "1", "models/model.gguf", &old), l.item("gone", "1", "models/gone.gguf", &old)]; l.release("0.1.0", OLD, items, &boot_image(1)); l.make(OLD, "grub");
+    let items = vec![l.item("model", "2", "models/model.gguf", b"new")]; l.release("0.2.0", NEW, items, &boot_image(5)); let mut mine = old.clone(); mine[5000..5010].copy_from_slice(b"my changes"); for n in ["model", "gone"] { put(&l, &format!("models/{n}.gguf"), &mine); }
+    let (r, seen) = l.go(&l.plan(&["model"]), 0); r.unwrap(); assert!(l.read("models/model.gguf").unwrap() == mine && l.read("models/gone.gguf").unwrap() == mine); assert_eq!(notes(&seen).iter().filter(|n| n.contains(".gguf")).count(), 2, "{:?}", notes(&seen));
+    // unchanged, it is replaced, and the person sees why it takes a while
+    put(&l, "models/model.gguf", &old); let (r, seen) = l.go(&l.plan(&["model"]), 0); r.unwrap(); assert_eq!(l.read("models/model.gguf").unwrap(), b"new"); assert!(seen.iter().any(|p| p.phase == "update" && p.what.contains("model.gguf") && p.what.contains('%')));
+}
+/// A file of the person with exactly the content of a new one belongs to DDayOS from then on. That is said.
+#[test]
+fn a_file_that_is_taken_over_is_named() {
+    let l = lab("grub"); put(&l, "docs/zim/far/away.zim", b"far"); put(&l, "apps/new/deep/x.txt", b"x"); let (r, seen) = l.go(&l.plan(WANT), 0); r.unwrap(); l.finished("0.2.0");
+    for n in ["docs/zim/far/away.zim", "apps/new/deep/x.txt"] { assert_eq!(notes(&seen).iter().filter(|t| t.contains(n) && t.contains("belongs to DDayOS")).count(), 1, "{:?}", notes(&seen)); }
+    assert_eq!(notes(&l.go(&l.plan(WANT_NEW), 0).1).len(), 0); // once is enough
 }

@@ -91,6 +91,14 @@ pub fn busy(name: &str, e: &std::io::Error) -> String { format!("{name} could no
 /// What a rename did is on the stick, not only in memory.
 pub fn settle(dir: &Path) { #[cfg(unix)] let _ = File::open(dir).and_then(|d| sync(&d)); #[cfg(not(unix))] let _ = dir; }
 
+/// Size, times and number of a file: enough to see whether somebody touched it since it was read.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Stamp { size: u64, changed: std::time::SystemTime, made: Option<std::time::SystemTime>, number: u64 }
+pub fn stamp(p: &Path) -> Option<Stamp> {
+    let m = fs::symlink_metadata(p).ok().filter(|m| m.is_file())?;
+    #[cfg(unix)] let number = std::os::unix::fs::MetadataExt::ino(&m); #[cfg(not(unix))] let number = 0;
+    Some(Stamp { size: m.len(), changed: m.modified().ok()?, made: m.created().ok(), number })
+}
 /// A new file for us alone. Whatever had this name is taken away first; if it was a link, only the link.
 pub fn fresh(p: &Path) -> std::io::Result<File> { match fs::remove_file(p) { Err(e) if e.kind() != ErrorKind::NotFound => return Err(e), _ => {} } File::options().write(true).create_new(true).open(p) }
 /// Everything written to this file is really on the stick. Left out in unit tests, which would take many minutes on a slow disk.

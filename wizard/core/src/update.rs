@@ -9,12 +9,13 @@
 //! - A new file is written into a staging folder on the stick, read back, and only then takes its place. The lists on the stick
 //!   are brought up to date after every document, so a stopped update leaves a stick whose check is right.
 //! - Going on needs no memory of the last run: what already has the right content is left as it is.
-//! - Only files in the stick's own lists are replaced or deleted, and only if they still have the content they were listed with.
-//!   For files over 64 MiB the size decides, as reading a large library before deleting it would take minutes.
+//! - Only files in the stick's own lists are replaced or deleted, and only if they still have the content they were listed with. They are
+//!   read to find that out, large ones too: a minute or two for a large model, little beside its download. They are looked at once more
+//!   right before the change, as a download takes long; for files over 64 MiB size and times are enough the second time.
 //! - Maps stay as they are: their source keeps no old builds, so there is no signed version to compare with.
 //! - Limine keeps a small part outside the boot partition, for PCs without UEFI. It is compared, never written.
 use crate::fetch::{STOPPED, sha_file, unpack};
-use crate::folder::{self, Here, Lists, Own, place};
+use crate::folder::{self, Here, Lists, Own, Stamp, place};
 use crate::gpt::MIB;
 use crate::make::{self, BAD, Job, Progress};
 use crate::release::{self, Item, Release, Signed};
@@ -119,6 +120,8 @@ fn family(id: &str) -> &str {
     if n > 8 && is(&b[n - 8..n]) { &id[..n - 8] } else { id }
 }
 fn linked(i: &Item) -> bool { i.dest.starts_with("docs/html/") }
+/// The first names of a list.
+fn some(l: &[&str]) -> String { format!("{}{}", l[..l.len().min(5)].join(", "), if l.len() > 5 { format!(" and {} more", l.len() - 5) } else { String::new() }) }
 fn gb(n: u64) -> String { format!("{:.1} GB", n.div_ceil(100_000_000).max(1) as f64 / 10.0) }
 
 /// `wanted`: the items that should be on the stick afterwards. The id of an older edition on the stick stands for the edition in this release.
@@ -191,7 +194,7 @@ pub struct Boot { pub t: Box<dyn Target>, pub limine: String }
 struct Run<'a> { j: &'a Job<'a>, root: PathBuf, stick: &'a folder::Volume, lists: Lists, /** ids that are on the stick afterwards */ ids: Vec<String>, done: Cell<u64>, total: Cell<u64> }
 /// What to do with the place of a file of ours.
 #[derive(Debug, PartialEq)]
-enum Do { Write, /** it is there and right */ Keep, /** something that is not ours, or was changed */ Leave }
+enum Do { /** what was there when it was looked at: nothing, or a file of ours */ Write(Option<Stamp>), /** it is there and right */ Keep, /** something that is not ours, or was changed */ Leave }
 
 /// `run`, with the way to the boot partition given: the helper, or an ordinary file in tests.
 pub fn run_on(job: &Job, plan: &UpdatePlan, folder: &Path, open: &dyn Fn() -> Res<Option<Boot>>) -> Res<()> {
@@ -289,7 +292,7 @@ fn work(job: &Job, plan: &UpdatePlan, root: PathBuf, stick: &folder::Volume, ope
         w.note("The boot partition was left as it was. Files on the stick are up to date, but a PC started from it runs the older system.");
     }
     let lost: Vec<&str> = w.lists.sums.values().filter(|s| !matches!(place(&w.root, &s.0), Ok((_, Here::File(_))))).map(|s| s.0.as_str()).collect();
-    if !lost.is_empty() { w.note(&format!("These files are listed but not on the stick: {}{}", lost[..lost.len().min(5)].join(", "), if lost.len() > 5 { format!(" and {} more.", lost.len() - 5) } else { ".".into() })); }
+    if !lost.is_empty() { w.note(&format!("These files are listed but not on the stick: {}.", some(&lost))); }
     if let Some(m) = w.lists.manifest.as_object_mut() { m.shift_remove("update"); }
     w.save()?;
     w.here()?; folder::end_stage(&w.root)?;
@@ -322,32 +325,49 @@ impl Run<'_> {
     /// A part that is not right goes away, if this is still the same stick.
     fn throw(&self, part: &Path) -> Res<()> { self.here()?; fs::remove_file(part).map_err(text("Writing to the stick failed")) }
 
-    /// Is this still the file that was listed?
-    fn unchanged(&self, name: &str, size: u64, listed: Option<u64>) -> Res<bool> {
-        let Some(want) = self.lists.sha(name) else { return Ok(false) };
-        if listed.is_some_and(|l| l != size) { return Ok(false) }
-        if listed.is_some() && size > LARGE { return Ok(true) }
-        sha_file(&place(&self.root, name)?.0, self.j.stop).map(|h| h == want)
+    /// Checksum of a file that may be replaced or deleted. For a large one the person sees what takes so long.
+    fn sha(&self, p: &Path, name: &str, size: u64) -> Res<String> {
+        if size <= LARGE { return sha_file(p, self.j.stop) }
+        let mut n = 0; folder::sha_cold(p, self.j.stop, &mut |k| { n += k; self.step(0, &format!("{name}: looking whether it was changed, before it is replaced or deleted ({}%)", (n * 100 / size).min(100))) })
     }
+    /// Could a file of this size be the one that was listed? `listed`: the size in the lists, where they say it.
+    fn may_be_ours(&self, name: &str, size: u64, listed: Option<u64>) -> bool { self.lists.sha(name).is_some() && listed.is_none_or(|l| l == size) }
+    /// The checksum of what is there. None: it cannot be read.
+    fn content(&self, p: &Path, name: &str, size: u64) -> Res<Option<String>> { match self.sha(p, name, size) { Ok(h) => Ok(Some(h)), Err(_) => { self.halt()?; Ok(None) } } }
+    /// What to do with the place of a new file.
     fn decide(&self, name: &str, sha: &str, size: u64, listed: Option<u64>) -> Res<Do> {
         let (p, here) = place(&self.root, name)?;
-        let Here::File(n) = here else { return Ok(if let Here::Nothing = here { Do::Write } else { Do::Leave }) };
-        if n == size && (listed.is_none() || self.lists.sha(name) != Some(sha)) && sha_file(&p, self.j.stop)? == sha { return Ok(Do::Keep) } // from an update that was stopped, or never changed
-        if self.lists.sha(name) == Some(sha) && listed == Some(size) && n == size { return Ok(Do::Keep) }
-        Ok(if self.unchanged(name, n, listed)? { Do::Write } else { Do::Leave })
+        let n = match here { Here::Nothing => return Ok(Do::Write(None)), Here::Other => return Ok(Do::Leave), Here::File(n) => n };
+        if n != size && !self.may_be_ours(name, n, listed) { return Ok(Do::Leave) }
+        let seen = folder::stamp(&p);
+        Ok(match self.content(&p, name, n)? { Some(h) if h == sha => Do::Keep, Some(h) if self.may_be_ours(name, n, listed) && self.lists.sha(name) == Some(&h) => Do::Write(seen), _ => Do::Leave })
+    }
+    /// `decide` once more, right before the change. `quick`: also a small file is not read again if nobody touched it since `seen`.
+    fn again(&self, name: &str, sha: &str, size: u64, listed: Option<u64>, seen: &Option<Stamp>, quick: bool) -> Res<Do> {
+        self.here()?;
+        let (p, here) = place(&self.root, name)?;
+        match here { Here::Nothing => Ok(Do::Write(None)), Here::File(n) if (quick || n > LARGE) && seen.is_some() && folder::stamp(&p) == *seen => Ok(Do::Write(seen.clone())), _ => self.decide(name, sha, size, listed) }
+    }
+    /// Delete a file if it is still ours. `seen`: it was read already, and looked like this then. False: it was left where it is.
+    fn delete(&self, name: &str, listed: Option<u64>, seen: &Option<Stamp>) -> Res<bool> {
+        let (p, here) = place(&self.root, name)?;
+        let n = match here { Here::Nothing => return Ok(true), Here::Other => return Ok(false), Here::File(n) => n };
+        let now = folder::stamp(&p);
+        let known = n > LARGE && now.is_some() && now == *seen;
+        if !known && !(self.may_be_ours(name, n, listed) && self.content(&p, name, n)?.is_some_and(|h| self.lists.sha(name) == Some(&h))) { return Ok(false) }
+        if folder::stamp(&p) != now { return Ok(false) } // touched while it was read
+        self.here()?; folder::remove(&self.root, name)?; Ok(true)
     }
     fn left(&self, name: &str) { self.note(&if self.lists.sha(name).is_some() { format!("{name} is not as it was put on the stick, so it was left alone. If you did not change it, it is damaged: delete it and start the update again.") } else { format!("There is a file of yours in the place of a new file: {name}. It was left alone, and the new one was left out. Move yours to my-files and start the update again.") }) }
+    fn left_behind(&self, name: &str) { self.note(&format!("{name} is not needed any more, but it is not as it was put on the stick, so it was not deleted. It counts as your own file from now on. Delete it yourself if you do not want it.")) }
+    fn taken_over(&self, names: &[&str]) { if !names.is_empty() { self.note(&format!("On the stick already, with exactly the content of the new files: {}. From now on this belongs to DDayOS, so a later update may replace or delete it. If you want to keep it, put a copy into my-files.", some(names))) } }
     fn own(&self, id: &str) -> Option<Own> { self.lists.items().into_iter().find(|i| i.id == id) }
 
-    /// Delete a document if it is still ours. False: it was left where it is.
-    fn delete(&self, o: &Own) -> Res<bool> {
-        match place(&self.root, &o.dest)?.1 { Here::Nothing => Ok(true), Here::File(n) if self.unchanged(&o.dest, n, Some(o.size))? => { self.here()?; folder::remove(&self.root, &o.dest).map(|_| true) }, _ => Ok(false) }
-    }
     fn take_off(&mut self, id: &str, title: &str) -> Res<()> {
         self.step(0, title);
         let Some(o) = self.own(id) else { return Ok(()) };
         // a changed file is the person's from now on: it stays, and is not listed any more
-        if !self.delete(&o)? { self.left(&o.dest); }
+        if !self.delete(&o.dest, Some(o.size), &None)? { self.left_behind(&o.dest); }
         self.lists.forget(&o.dest); self.lists.drop_item(id); Ok(())
     }
     /// Move a checked file into its place.
@@ -359,31 +379,38 @@ impl Run<'_> {
 
     fn programs(&mut self, texts: &[(String, Cow<[u8]>)], sums: &[String], one_by_one: bool) -> Res<()> {
         const WHAT: &str = "programs and pages";
-        let mut todo = vec![];
+        let (mut todo, mut same) = (vec![], vec![]);
         for (k, (n, b)) in texts.iter().enumerate() {
             self.halt()?;
-            match self.decide(n, &sums[k], b.len() as u64, None)? { Do::Keep => { self.lists.list(n, &sums[k]); self.step(b.len() as u64, WHAT) } Do::Leave => { self.left(n); self.step(b.len() as u64, WHAT) } Do::Write => todo.push(k) }
+            match self.decide(n, &sums[k], b.len() as u64, None)? { Do::Keep => { if self.lists.sha(n).is_none() { same.push(n.as_str()); } self.lists.list(n, &sums[k]); self.step(b.len() as u64, WHAT) } Do::Leave => { self.left(n); self.step(b.len() as u64, WHAT) } Do::Write(seen) => todo.push((k, seen)) }
         }
+        self.taken_over(&same);
         // programs and pages that this release does not have any more
         let mine: Vec<String> = texts.iter().map(|t| folder::fold(&t.0)).chain(folder::LATE.iter().map(|n| folder::fold(n))).chain(self.lists.items().iter().map(|i| folder::fold(&i.dest))).collect();
         let old: Vec<String> = self.lists.sums.iter().filter(|(k, _)| !mine.contains(k) && !k.starts_with("docs/maps/") && ![".zim", ".gguf", ".pmtiles"].iter().any(|e| k.ends_with(e))).map(|(_, v)| v.0.clone()).collect();
         let block = |n: u64| n.next_multiple_of(128 << 10);
         let size = |n: &str| match place(&self.root, n) { Ok((_, Here::File(s))) => s, _ => 0 };
-        let need: u64 = todo.iter().map(|k| block(texts[*k].1.len() as u64)).sum();
-        let room = folder::free(&self.root)? + if one_by_one { todo.iter().map(|k| block(size(&texts[*k].0))).sum::<u64>() } else { 0 } + folder::waiting(&self.root);
+        let need: u64 = todo.iter().map(|(k, _)| block(texts[*k].1.len() as u64)).sum();
+        let room = folder::free(&self.root)? + if one_by_one { todo.iter().map(|(k, _)| block(size(&texts[*k].0))).sum::<u64>() } else { 0 } + folder::waiting(&self.root);
         if need > room { return Err(format!("There is not enough room on the stick for the new programs: {} too little. Take a document off, or move some of your own files away from the stick.", gb(need - room))) }
-        for part in if one_by_one { todo.chunks(1).collect::<Vec<_>>() } else { vec![&todo[..]] } {
+        for part in if one_by_one { todo.chunks_mut(1).collect::<Vec<_>>() } else { vec![&mut todo[..]] } {
             let place_of = |k: usize| folder::staged(&self.root, &texts[k].0, &sums[k]);
-            for k in part { self.halt()?; if one_by_one { folder::remove(&self.root, &texts[*k].0)?; }
-                let (p, b) = (place_of(*k), &texts[*k].1);
-                if !(fs::metadata(&p).is_ok_and(|m| m.len() == b.len() as u64) && sha_file(&p, self.j.stop)? == sums[*k]) { self.here()?; folder::fresh(&p).and_then(|mut f| { f.write_all(b)?; folder::sync(&f) }).map_err(text("Writing to the stick failed"))?; }
-                self.step(b.len() as u64, WHAT); }
-            for k in part { if folder::sha_cold(&place_of(*k), self.j.stop, &mut |_| {})? != sums[*k] { self.throw(&place_of(*k))?; return Err(BAD.into()) } }
-            // All are there and right. Now they change places quickly, without stopping in between: old and new programs are not to be mixed for long.
+            for (k, seen) in &mut *part { self.halt()?; let (n, b) = &texts[*k]; let len = b.len() as u64;
+                if one_by_one { match self.again(n, &sums[*k], len, None, seen, false)? { Do::Write(Some(_)) => { folder::remove(&self.root, n)?; *seen = None; } Do::Write(None) => *seen = None, _ => { self.step(len, WHAT); continue } } } // changed meanwhile: seen again below
+                let p = place_of(*k);
+                if !(fs::symlink_metadata(&p).is_ok_and(|m| m.is_file() && m.len() == len) && sha_file(&p, self.j.stop)? == sums[*k]) { self.here()?; folder::fresh(&p).and_then(|mut f| { f.write_all(b)?; folder::sync(&f) }).map_err(text("Writing to the stick failed"))?; }
+                self.step(len, WHAT); }
+            for (k, _) in &*part { let p = place_of(*k); if p.exists() && folder::sha_cold(&p, self.j.stop, &mut |_| {})? != sums[*k] { self.throw(&p)?; return Err(BAD.into()) } }
+            // All are there and right. The old ones are looked at once more, as writing took a while.
+            let mut ready = vec![];
+            for (k, seen) in &*part { self.halt()?; let (n, b) = &texts[*k]; match self.again(n, &sums[*k], b.len() as u64, None, seen, false)? { Do::Write(now) => ready.push((*k, now)), Do::Keep => self.lists.list(n, &sums[*k]), Do::Leave => self.left(n) } }
+            // Now they change places quickly, without stopping in between: old and new programs are not to be mixed for long.
             self.halt()?;
-            for k in part { if let Err(e) = self.put(&place_of(*k), &texts[*k].0) { let _ = self.save(); return Err(e) } self.lists.list(&texts[*k].0, &sums[*k]); }
+            for (k, seen) in &ready { let (n, b) = &texts[*k]; match self.again(n, &sums[*k], b.len() as u64, None, seen, true)? {
+                Do::Write(_) => { if let Err(e) = self.put(&place_of(*k), n) { let _ = self.save(); return Err(e) } self.lists.list(n, &sums[*k]); }
+                Do::Keep => self.lists.list(n, &sums[*k]), Do::Leave => self.left(n) } }
         }
-        for n in old { match place(&self.root, &n)?.1 { Here::Nothing => {} Here::File(s) if self.unchanged(&n, s, None)? => { self.here()?; folder::remove(&self.root, &n)? } _ => self.left(&n) } self.lists.forget(&n); }
+        for n in old { if !self.delete(&n, None, &None)? { self.left_behind(&n); } self.lists.forget(&n); }
         if let Some(m) = self.lists.manifest.as_object_mut() { m.shift_remove("built_here"); }
         let sums = self.lists.sums.clone();
         if let Some(a) = self.lists.manifest["items"].as_array_mut() { a.retain(|i| i["dest"].as_str().is_some_and(|d| sums.contains_key(&folder::fold(d)))); } // folders of the old programs
@@ -395,10 +422,11 @@ impl Run<'_> {
         let old: Vec<Own> = self.lists.items().into_iter().filter(|o| o.id == i.id || family(&o.id) == family(&i.id) && !self.ids.contains(&o.id)).collect();
         let same = |o: &Own| folder::fold(&o.dest) == folder::fold(&i.dest);
         let listed = old.iter().find(|o| same(o)).map(|o| o.size);
+        let leave = |w: &Self, name: &str| { w.left(name); w.done.set(base + i.size); w.step(0, &i.title); Ok(()) };
         match self.decide(&i.dest, &i.sha256, i.size, listed)? {
-            Do::Leave => { self.left(&i.dest); self.step(i.size, &i.title); return Ok(()) }
-            Do::Keep => {}
-            Do::Write => {
+            Do::Leave => return leave(self, &i.dest),
+            Do::Keep => if self.lists.sha(&i.dest).is_none() { self.taken_over(&[&i.dest]) },
+            Do::Write(seen) => {
                 let staged = folder::staged(&self.root, &i.dest, &i.sha256);
                 if delete_first {
                     // is the new one really to be had? Only then is the old one deleted
@@ -407,17 +435,25 @@ impl Run<'_> {
                         return Err(format!("{e} The old “{}” was not deleted.", i.title))
                     }
                 }
-                if delete_first { for o in &old { if !self.delete(o)? { self.left(&o.dest); self.step(i.size, &i.title); return Ok(()) } } }
+                if delete_first { for o in &old { if !self.delete(&o.dest, Some(o.size), if same(o) { &seen } else { &None })? { return leave(self, &o.dest) } } }
                 self.fetch(i, &staged)?;
+                // the download took long: is there still nothing, or the same file of ours?
                 self.halt()?;
-                // Another name than before: the lists come first, so a cut leaves a listed file missing, never an unlisted one that takes up room.
-                if listed.is_none() { self.lists.put_item(i); self.save()?; }
-                self.put(&staged, &i.dest)?;
+                match self.again(&i.dest, &i.sha256, i.size, listed, &seen, false)? {
+                    Do::Leave => return leave(self, &i.dest),
+                    Do::Keep => if self.lists.sha(&i.dest).is_none() { self.taken_over(&[&i.dest]) },
+                    Do::Write(now) => {
+                        // Another name than before: the lists come first, so a cut leaves a listed file missing, never an unlisted one that takes up room.
+                        let before = self.lists.clone();
+                        if listed.is_none() { self.lists.put_item(i); self.save()?; }
+                        match self.again(&i.dest, &i.sha256, i.size, listed, &now, true)? { Do::Write(_) => self.put(&staged, &i.dest)?, Do::Keep => {}, Do::Leave => { self.lists = before; self.save()?; return leave(self, &i.dest) } }
+                    }
+                }
             }
         }
         self.lists.put_item(i);
         for o in &old {
-            if !same(o) { if !self.delete(o)? { self.left(&o.dest); } self.lists.forget(&o.dest); }
+            if !same(o) { if !self.delete(&o.dest, Some(o.size), &None)? { self.left_behind(&o.dest); } self.lists.forget(&o.dest); }
             if o.id != i.id { self.lists.drop_item(&o.id); }
         }
         self.done.set(base + i.size); self.save()
