@@ -111,6 +111,12 @@ impl Lab {
         let tell = |p: Progress| { let mut s = seen.lock().unwrap(); assert!(p.done <= p.total, "{p:?}"); s.push(p); if s.len() == stop_at { stop.store(true, SeqCst) } };
         let r = run_on(&Job { net: &self.net, base: &base, release: &self.rel, cache: self.dir.clone(), journal: self.dir.join("j"), stop: &stop, tell: &tell }, p, &self.stick, open); (r, seen.into_inner().unwrap())
     }
+    /// `go`, with something that happens on the stick or the PC while it runs.
+    fn go_while(&self, p: &UpdatePlan, open: &dyn Fn() -> Res<Option<Boot>>, happens: &(dyn Fn(&Progress) + Sync)) -> (Res<()>, Vec<Progress>) {
+        let (stop, seen) = (AtomicBool::new(false), Mutex::new(vec![])); let base = Base::Dir(self.dir.clone());
+        let tell = |p: Progress| { happens(&p); seen.lock().unwrap().push(p) };
+        let r = run_on(&Job { net: &self.net, base: &base, release: &self.rel, cache: self.dir.clone(), journal: self.dir.join("j"), stop: &stop, tell: &tell }, p, &self.stick, open); (r, seen.into_inner().unwrap())
+    }
     fn plan(&self, wanted: &[&str]) -> UpdatePlan { plan(&look(&self.stick).unwrap(), &self.rel, &ids(wanted)).unwrap() }
     fn check(&self) -> check::Report { check::run(&self.stick, &AtomicBool::new(false), &|_| {}).unwrap() }
     fn boot_state(&self) -> String { check::boot(&self.stick, &self.part(), Some(&self.rel), &AtomicBool::new(false), &|_| {}).unwrap() }
@@ -317,4 +323,47 @@ fn the_stick_remembers_its_release() {
     let f = look(&l.stick).unwrap(); l.go(&plan(&f, &l.rel, &[]).unwrap(), 0).0.unwrap(); assert_eq!(look(&l.stick).unwrap().signed, l.rel.signed());
     // nonsense on the stick counts as nothing
     for bad in [json!(null), json!(5), json!({"serial": -1, "notice": 0, "key": "k"}), json!({"serial": u64::MAX, "notice": 0, "key": "k"}), json!({"serial": 5, "notice": u64::MAX, "key": "k"})] { let mut s = Lists::read(&l.stick).unwrap(); s.manifest["signed"] = bad; assert_eq!(s.signed(), Signed::default()); }
+}
+
+// ---- found by the review of 24 December
+fn put(l: &Lab, n: &str, b: &[u8]) { let p = l.stick.join(n); fs::create_dir_all(p.parent().unwrap()).unwrap(); fs::write(p, b).unwrap(); }
+fn all_keep(p: &UpdatePlan) -> bool { p.changes.iter().all(|c| c.kind == "keep") }
+
+/// The stick is pulled out, and another drive gets the same letter or folder.
+#[test]
+fn another_drive_in_the_same_place_is_not_written() {
+    // before the first write, while a document is loaded, and while the boot partition is written
+    for (phase, what) in [("base", ""), ("update", "The wiki"), ("boot", "")] { for twin in [false, true] {
+        let l = lab("grub"); let mut p = l.plan(WANT); if phase != "boot" { p.changes.iter_mut().find(|c| c.id == "boot").unwrap().kind = "keep".into(); }
+        let (done, other) = (AtomicBool::new(false), Mutex::new(BTreeMap::new()));
+        let (r, _) = l.go_while(&p, &|| l.open(), &|p| if p.phase == phase && p.what.contains(what) && !done.swap(true, SeqCst) {
+            // a drive with other things on it, or a second stick with the same content
+            let pulled = l.dir.join("pulled"); fs::rename(&l.stick, &pulled).unwrap(); fs::create_dir(&l.stick).unwrap();
+            if twin { fn copy(a: &Path, b: &Path) { fs::create_dir_all(b).unwrap(); for e in fs::read_dir(a).unwrap().flatten() { if e.path().is_dir() { copy(&e.path(), &b.join(e.file_name())) } else { fs::copy(e.path(), b.join(e.file_name())).unwrap(); } } } copy(&pulled, &l.stick); }
+            else { put(&l, "manifest.json", b"my web project"); put(&l, "SHA256SUMS", b"my own sums"); }
+            *other.lock().unwrap() = l.tree();
+        });
+        assert!(done.load(SeqCst)); assert!(l.tree() == *other.lock().unwrap(), "{phase} {twin}: {r:?}"); let e = r.unwrap_err(); assert!(e.contains("another drive"), "{phase} {twin}: {e}");
+    } }
+}
+#[test]
+fn lists_that_changed_during_the_download_stop_the_update() {
+    let l = lab("grub"); let p = l.plan(WANT); let (done, after) = (AtomicBool::new(false), Mutex::new(BTreeMap::new()));
+    let (r, _) = l.go_while(&p, &|| l.open(), &|p| if p.phase == "base" && !done.swap(true, SeqCst) { let s = fs::read_to_string(l.stick.join("SHA256SUMS")).unwrap(); put(&l, "SHA256SUMS", s.lines().skip(1).map(|l| format!("{l}\n")).collect::<String>().as_bytes()); *after.lock().unwrap() = l.tree(); });
+    let e = r.unwrap_err(); assert!(e.contains("Nothing was changed"), "{e}"); assert!(l.tree() == *after.lock().unwrap());
+}
+/// Everything is up to date, an update seems begun, and the name of a temporary file leads to a file of the PC.
+#[cfg(unix)]
+#[test]
+fn a_prepared_stick_writes_nothing_on_the_pc() {
+    let l = lab("grub"); l.go(&l.plan(WANT), 0).0.unwrap(); let victim = l.dir.join("bashrc"); fs::write(&victim, "precious").unwrap();
+    let d = l.stick.join(folder::STAGE); fs::create_dir(&d).unwrap(); let mut li = Lists::read(&l.stick).unwrap(); li.manifest["update"] = json!(["$(touch /tmp/owned)"]);
+    let s: String = li.sums.values().map(|(n, h)| format!("{h}  {n}\n")).collect(); fs::write(d.join("lists.json"), json!({"sums": s, "manifest": li.manifest}).to_string()).unwrap();
+    std::os::unix::fs::symlink(&victim, d.join("list.new")).unwrap(); let p = l.plan(WANT_NEW); assert!(all_keep(&p) && !begun(&l.stick).is_empty());
+    let _ = l.go_with(&p, 0, &|| panic!("nothing to write")); assert_eq!(fs::read_to_string(&victim).unwrap(), "precious");
+    // the same in the place of a part of a program or document
+    for n in ["docs/zim/wiki_2026-12.zim", "apps/win-x64/ddayos.exe"] {
+        let l = lab("grub"); let p = l.plan(WANT); fs::write(l.dir.join("bashrc"), "precious").unwrap(); let done = AtomicBool::new(false); let sum = if n.ends_with("exe") { sha(b"the new program") } else { l.rel.items[0].sha256.clone() };
+        let _ = l.go_while(&p, &|| l.open(), &|p| if p.phase == "update" && !done.swap(true, SeqCst) { std::os::unix::fs::symlink(l.dir.join("bashrc"), folder::staged(&l.stick, n, &sum)).unwrap(); }); assert!(done.load(SeqCst)); assert_eq!(fs::read_to_string(l.dir.join("bashrc")).unwrap(), "precious", "{n}");
+    }
 }

@@ -34,6 +34,7 @@ use std::sync::atomic::Ordering::SeqCst;
 const MARGIN: u64 = 64 * MIB; // for the file system itself and the unused ends of the last blocks
 const LARGE: u64 = 64 * MIB;
 const CHUNK: usize = 4 << 20;
+const GONE: &str = "The stick is not in its place any more, or another drive is there now. Nothing more was written. Plug the stick in again and start the update once more: it goes on from where it was.";
 
 /// What is on a mounted DDayOS stick.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -187,16 +188,20 @@ pub fn run(job: &Job, plan: &UpdatePlan, folder: &Path, stick: &disks::Stick) ->
 /// The boot partition, place 0 at its start, and `gpt::limine_mark` of the stick.
 pub struct Boot { pub t: Box<dyn Target>, pub limine: String }
 
-struct Run<'a> { j: &'a Job<'a>, root: PathBuf, lists: Lists, /** ids that are on the stick afterwards */ ids: Vec<String>, done: Cell<u64>, total: Cell<u64> }
+struct Run<'a> { j: &'a Job<'a>, root: PathBuf, stick: &'a folder::Volume, lists: Lists, /** ids that are on the stick afterwards */ ids: Vec<String>, done: Cell<u64>, total: Cell<u64> }
 /// What to do with the place of a file of ours.
 #[derive(Debug, PartialEq)]
 enum Do { Write, /** it is there and right */ Keep, /** something that is not ours, or was changed */ Leave }
 
 /// `run`, with the way to the boot partition given: the helper, or an ordinary file in tests.
 pub fn run_on(job: &Job, plan: &UpdatePlan, folder: &Path, open: &dyn Fn() -> Res<Option<Boot>>) -> Res<()> {
-    let (j, r) = (job, job.release);
     if !plan.problem.is_empty() { return Err(plan.problem.clone()) }
     let root = folder::root(folder)?;
+    let stick = folder::Volume::of(&root)?; // before anything is read from it: from here on it is this one or none
+    work(job, plan, root, &stick, open).map_err(|e| if e != STOPPED && !stick.still() { GONE.into() } else { e }) // a stick that was pulled out fails in many ways
+}
+fn work(job: &Job, plan: &UpdatePlan, root: PathBuf, stick: &folder::Volume, open: &dyn Fn() -> Res<Option<Boot>>) -> Res<()> {
+    let (j, r) = (job, job.release);
     // The plan may be old, or come from a stick that was swapped since. It is made again, and may only do less than was agreed.
     let found = look(&root)?;
     let kind = |id: &str| plan.changes.iter().find(|c| c.id == id).map_or("", |c| c.kind.as_str());
@@ -214,8 +219,8 @@ pub fn run_on(job: &Job, plan: &UpdatePlan, folder: &Path, open: &dyn Fn() -> Re
     let one_by_one = if programs.kind == "keep" { found.free < r.pack.raw_size + MARGIN } else { programs.delete_first };
     let ids = now.changes.iter().filter(|c| c.kind != "remove").map(|c| c.id.clone()).collect();
     now.changes.retain(|c| ["add", "replace", "remove"].contains(&c.kind.as_str()));
-    if now.changes.is_empty() && !do_programs && !do_boot { if folder::begun(&root) { let mut l = Lists::read(&root)?; if let Some(m) = l.manifest.as_object_mut() { m.shift_remove("update"); } l.save(&root)?; folder::end_stage(&root)?; } (j.tell)(Progress { phase: "done", done: 0, total: 0, what: String::new() }); return Ok(()) }
-    let mut w = Run { j, lists: Lists::read(&root)?, root, ids, done: Cell::new(0), total: Cell::new(0) };
+    if now.changes.is_empty() && !do_programs && !do_boot { if folder::begun(&root) { let mut l = Lists::read(&root)?; if let Some(m) = l.manifest.as_object_mut() { m.shift_remove("update"); } if !stick.still() { return Err(GONE.into()) } l.save(&root)?; folder::end_stage(&root)?; } (j.tell)(Progress { phase: "done", done: 0, total: 0, what: String::new() }); return Ok(()) }
+    let mut w = Run { j, lists: Lists::read(&root)?, root, stick, ids, done: Cell::new(0), total: Cell::new(0) };
 
     // ---- on the PC only
     let mut blobs = vec![]; if do_programs { blobs.push(&r.pack) } if do_boot { blobs.push(&r.boot) }
@@ -257,25 +262,28 @@ pub fn run_on(job: &Job, plan: &UpdatePlan, folder: &Path, open: &dyn Fn() -> Re
     if let Some((_, i)) = items.iter().find(|(_, i)| !folder::good_name(&i.dest)) { return Err(format!("The release has an odd place for {}. Nothing was changed.", i.title)) }
     let sums: Vec<String> = texts.iter().map(|t| hex(&Sha256::digest(&t.1))).collect();
     let needed: Vec<PathBuf> = texts.iter().zip(&sums).map(|(t, s)| folder::staged(&w.root, &t.0, s)).chain(items.iter().map(|(_, i)| folder::staged(&w.root, &i.dest, &i.sha256))).collect();
+    // The download may have taken an hour. Is it still the same stick, and is it as it was?
+    w.halt()?;
+    if Lists::read(&w.root)? != w.lists { return Err("Another program changed the lists on this stick meanwhile. Nothing was changed. Look at the stick again, then start the update once more.".into()) }
     folder::begin_stage(&w.root, &|p| needed.iter().any(|n| n == p))?;
     w.lists.manifest["update"] = json!(wanted); w.lists.manifest["signed"] = json!(r.signed());
     if !w.lists.manifest["boot"].is_object() { let v = w.lists.versions().1; w.lists.manifest["boot"] = json!({"version": v}); } // from here on programs and boot partition may differ
     if do_programs && w.lists.versions().0 == r.version { w.lists.manifest["release"] = json!(""); } // a repair that stops is to be done again
-    w.lists.save(&w.root)?;
+    w.save()?;
     w.total.set(items.iter().map(|(_, i)| i.size).sum::<u64>() + texts.iter().map(|t| t.1.len() as u64).sum::<u64>());
-    for c in now.changes.iter().filter(|c| c.kind == "remove") { w.halt()?; w.take_off(&c.id, &c.title)?; w.lists.save(&w.root)?; }
-    if do_programs { w.programs(&texts, &sums, one_by_one)?; w.lists.manifest["release"] = json!(r.version); w.lists.manifest["built_from"] = json!(format!("DDayOS release {}, with the wizard", r.version)); w.lists.save(&w.root)?; }
+    for c in now.changes.iter().filter(|c| c.kind == "remove") { w.halt()?; w.take_off(&c.id, &c.title)?; w.save()?; }
+    if do_programs { w.programs(&texts, &sums, one_by_one)?; w.lists.manifest["release"] = json!(r.version); w.lists.manifest["built_from"] = json!(format!("DDayOS release {}, with the wizard", r.version)); w.save()?; }
     for (c, i) in &items { w.halt()?; w.item(i, c.delete_first)?; }
-    w.lists.manifest["made"] = json!(make::today()); w.lists.save(&w.root)?;
+    w.lists.manifest["made"] = json!(make::today()); w.save()?;
 
     // ---- the boot partition, last
     if let Some(b) = &boot {
         if menu == "limine" { let code: Vec<u8> = (0..r.limine.mbr.len() / 2).filter_map(|i| u8::from_str_radix(r.limine.mbr.get(2 * i..2 * i + 2)?, 16).ok()).collect();
             if !b.limine.is_empty() && do_programs && gpt::limine_mark(&code, &stage2) != b.limine { w.note("This release has another version of the Limine menu. A small part of it lies outside the boot partition and is not changed by an update. PCs without UEFI, from before about 2012, may not start from this stick any more. If you need them, make the stick new."); } }
         w.halt()?;
-        w.lists.manifest["menu"] = json!(menu); w.lists.manifest["boot"] = json!({"version": "", "writing": r.version}); w.lists.save(&w.root)?;
+        w.lists.manifest["menu"] = json!(menu); w.lists.manifest["boot"] = json!({"version": "", "writing": r.version}); w.save()?;
         w.boot(&*b.t, &boot_files, &menu)?;
-        w.lists.manifest["boot"] = folder::boot_note(r); w.lists.save(&w.root)?;
+        w.lists.manifest["boot"] = folder::boot_note(r); w.save()?;
         b.t.finish().map_err(text("The boot partition is written, but the system did not notice it yet. Pull the stick out and plug it in again"))?;
     } else if do_boot || kind("boot") == "keep" && w.lists.versions().1 != r.version {
         w.note("The boot partition was left as it was. Files on the stick are up to date, but a PC started from it runs the older system.");
@@ -283,8 +291,8 @@ pub fn run_on(job: &Job, plan: &UpdatePlan, folder: &Path, open: &dyn Fn() -> Re
     let lost: Vec<&str> = w.lists.sums.values().filter(|s| !matches!(place(&w.root, &s.0), Ok((_, Here::File(_))))).map(|s| s.0.as_str()).collect();
     if !lost.is_empty() { w.note(&format!("These files are listed but not on the stick: {}{}", lost[..lost.len().min(5)].join(", "), if lost.len() > 5 { format!(" and {} more.", lost.len() - 5) } else { ".".into() })); }
     if let Some(m) = w.lists.manifest.as_object_mut() { m.shift_remove("update"); }
-    w.lists.save(&w.root)?;
-    folder::end_stage(&w.root)?;
+    w.save()?;
+    w.here()?; folder::end_stage(&w.root)?;
     (j.tell)(Progress { phase: "done", done: w.total.get(), total: w.total.get(), what: String::new() });
     Ok(())
 }
@@ -303,10 +311,16 @@ fn image(j: &Job, files: &[PathBuf], f: &mut dyn FnMut(&[u8]) -> Res<()>) -> Res
 
 impl Run<'_> {
     fn stopped(&self) -> bool { self.j.stop.load(SeqCst) }
-    fn halt(&self) -> Res<()> { if self.stopped() { Err(STOPPED.into()) } else { Ok(()) } }
+    /// Call it right before every change: may it go on, and is it still the same stick?
+    fn halt(&self) -> Res<()> { if self.stopped() { Err(STOPPED.into()) } else { self.here() } }
+    fn here(&self) -> Res<()> { if self.stick.still() { Ok(()) } else { Err(GONE.into()) } }
+    fn save(&mut self) -> Res<()> { self.here()?; self.lists.save(&self.root) }
     fn tell(&self, phase: &'static str, what: &str) { (self.j.tell)(Progress { phase, done: 0, total: 0, what: what.into() }) }
     fn note(&self, what: &str) { self.tell("note", what) }
     fn step(&self, n: u64, what: &str) { self.done.set(self.done.get() + n); (self.j.tell)(Progress { phase: "update", done: self.done.get().min(self.total.get()), total: self.total.get(), what: what.into() }) }
+
+    /// A part that is not right goes away, if this is still the same stick.
+    fn throw(&self, part: &Path) -> Res<()> { self.here()?; fs::remove_file(part).map_err(text("Writing to the stick failed")) }
 
     /// Is this still the file that was listed?
     fn unchanged(&self, name: &str, size: u64, listed: Option<u64>) -> Res<bool> {
@@ -327,7 +341,7 @@ impl Run<'_> {
 
     /// Delete a document if it is still ours. False: it was left where it is.
     fn delete(&self, o: &Own) -> Res<bool> {
-        match place(&self.root, &o.dest)?.1 { Here::Nothing => Ok(true), Here::File(n) if self.unchanged(&o.dest, n, Some(o.size))? => folder::remove(&self.root, &o.dest).map(|_| true), _ => Ok(false) }
+        match place(&self.root, &o.dest)?.1 { Here::Nothing => Ok(true), Here::File(n) if self.unchanged(&o.dest, n, Some(o.size))? => { self.here()?; folder::remove(&self.root, &o.dest).map(|_| true) }, _ => Ok(false) }
     }
     fn take_off(&mut self, id: &str, title: &str) -> Res<()> {
         self.step(0, title);
@@ -338,7 +352,7 @@ impl Run<'_> {
     }
     /// Move a checked file into its place.
     fn put(&self, staged: &Path, name: &str) -> Res<()> {
-        let (p, here) = place(&self.root, name)?; if let Here::Other = here { return Err(format!("Something is in the way of {name}. It was left alone.")) }
+        self.here()?; let (p, here) = place(&self.root, name)?; if let Here::Other = here { return Err(format!("Something is in the way of {name}. It was left alone.")) }
         folder::make_parent(&p)?;
         fs::rename(staged, &p).map_err(|e| folder::busy(name, &e))?; if let Some(d) = p.parent() { folder::settle(d); } Ok(())
     }
@@ -362,14 +376,14 @@ impl Run<'_> {
             let place_of = |k: usize| folder::staged(&self.root, &texts[k].0, &sums[k]);
             for k in part { self.halt()?; if one_by_one { folder::remove(&self.root, &texts[*k].0)?; }
                 let (p, b) = (place_of(*k), &texts[*k].1);
-                if !(fs::metadata(&p).is_ok_and(|m| m.len() == b.len() as u64) && sha_file(&p, self.j.stop)? == sums[*k]) { File::create(&p).and_then(|mut f| { f.write_all(b)?; folder::sync(&f) }).map_err(text("Writing to the stick failed"))?; }
+                if !(fs::metadata(&p).is_ok_and(|m| m.len() == b.len() as u64) && sha_file(&p, self.j.stop)? == sums[*k]) { self.here()?; folder::fresh(&p).and_then(|mut f| { f.write_all(b)?; folder::sync(&f) }).map_err(text("Writing to the stick failed"))?; }
                 self.step(b.len() as u64, WHAT); }
-            for k in part { if folder::sha_cold(&place_of(*k), self.j.stop, &mut |_| {})? != sums[*k] { let _ = fs::remove_file(place_of(*k)); return Err(BAD.into()) } }
+            for k in part { if folder::sha_cold(&place_of(*k), self.j.stop, &mut |_| {})? != sums[*k] { self.throw(&place_of(*k))?; return Err(BAD.into()) } }
             // All are there and right. Now they change places quickly, without stopping in between: old and new programs are not to be mixed for long.
             self.halt()?;
-            for k in part { if let Err(e) = self.put(&place_of(*k), &texts[*k].0) { self.lists.save(&self.root)?; return Err(e) } self.lists.list(&texts[*k].0, &sums[*k]); }
+            for k in part { if let Err(e) = self.put(&place_of(*k), &texts[*k].0) { let _ = self.save(); return Err(e) } self.lists.list(&texts[*k].0, &sums[*k]); }
         }
-        for n in old { match place(&self.root, &n)?.1 { Here::Nothing => {} Here::File(s) if self.unchanged(&n, s, None)? => folder::remove(&self.root, &n)?, _ => self.left(&n) } self.lists.forget(&n); }
+        for n in old { match place(&self.root, &n)?.1 { Here::Nothing => {} Here::File(s) if self.unchanged(&n, s, None)? => { self.here()?; folder::remove(&self.root, &n)? } _ => self.left(&n) } self.lists.forget(&n); }
         if let Some(m) = self.lists.manifest.as_object_mut() { m.shift_remove("built_here"); }
         let sums = self.lists.sums.clone();
         if let Some(a) = self.lists.manifest["items"].as_array_mut() { a.retain(|i| i["dest"].as_str().is_some_and(|d| sums.contains_key(&folder::fold(d)))); } // folders of the old programs
@@ -397,7 +411,7 @@ impl Run<'_> {
                 self.fetch(i, &staged)?;
                 self.halt()?;
                 // Another name than before: the lists come first, so a cut leaves a listed file missing, never an unlisted one that takes up room.
-                if listed.is_none() { self.lists.put_item(i); self.lists.save(&self.root)?; }
+                if listed.is_none() { self.lists.put_item(i); self.save()?; }
                 self.put(&staged, &i.dest)?;
             }
         }
@@ -406,13 +420,14 @@ impl Run<'_> {
             if !same(o) { if !self.delete(o)? { self.left(&o.dest); } self.lists.forget(&o.dest); }
             if o.id != i.id { self.lists.drop_item(&o.id); }
         }
-        self.done.set(base + i.size); self.lists.save(&self.root)
+        self.done.set(base + i.size); self.save()
     }
     /// Download into the staging folder, going on with what is there, and read it back.
     fn fetch(&self, i: &Item, p: &Path) -> Res<()> {
         let (base, bad) = (self.done.get(), text::<std::io::Error>("Writing to the stick failed"));
         loop {
-            self.done.set(base);
+            self.done.set(base); self.halt()?;
+            if fs::symlink_metadata(p).is_ok_and(|m| !m.is_file()) { fs::remove_file(p).map_err(&bad)?; } // a link: never write through it
             let mut f = File::options().read(true).append(true).create(true).open(p).map_err(&bad)?;
             let had = f.metadata().map_err(&bad)?.len(); let had = if had > i.size { f.set_len(0).map_err(&bad)?; 0 } else { had };
             let mut h = Sha256::new(); let mut b = vec![0u8; 1 << 20]; let mut at = 0;
@@ -427,11 +442,11 @@ impl Run<'_> {
             }
             folder::sync(&f).map_err(&bad)?; drop(f);
             if hex(&h.finalize()) != i.sha256 {
-                fs::remove_file(p).map_err(&bad)?;
+                self.throw(p)?;
                 if had > 0 { continue } // the part from the last time may have been cut short by a pulled stick: once more from the start
                 return Err(format!("“{}” is not the file it should be: the checksum is wrong. It may have been changed by its publisher, or the stick lost something. Start again; if it happens twice, leave it out.", i.title))
             }
-            if folder::sha_cold(p, self.j.stop, &mut |_| {})? != i.sha256 { let _ = fs::remove_file(p); return Err(BAD.into()) }
+            if folder::sha_cold(p, self.j.stop, &mut |_| {})? != i.sha256 { self.throw(p)?; return Err(BAD.into()) }
             return Ok(())
         }
     }

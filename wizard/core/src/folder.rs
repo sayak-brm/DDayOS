@@ -40,6 +40,25 @@ pub fn root(folder: &Path) -> Res<PathBuf> {
     let r = fs::canonicalize(folder).map_err(|e| format!("{} cannot be opened: {e}", folder.display()))?;
     if r.is_dir() { Ok(r) } else { Err(format!("{} is not a folder.", folder.display())) }
 }
+/// The stick itself, not only the place where it is: another drive can get the same letter or folder. The folder is kept open. While it is, no
+/// system gives the numbers of its drive to another one, so even two sticks with the same content can be told apart.
+pub struct Volume { root: PathBuf, dir: File, id: (u64, u64) }
+impl Volume {
+    pub fn of(root: &Path) -> Res<Volume> { let e = text::<std::io::Error>("The stick could not be opened"); let dir = open_dir(root).map_err(&e)?; let id = numbers(root, &dir).map_err(&e)?; Ok(Volume { root: root.into(), dir, id }) }
+    /// Is it still there, and in the same place?
+    pub fn still(&self) -> bool { numbers(&self.root, &self.dir).is_ok_and(|n| n == self.id) && open_dir(&self.root).and_then(|d| numbers(&self.root, &d)).is_ok_and(|n| n == self.id) }
+}
+#[cfg(unix)] fn open_dir(p: &Path) -> std::io::Result<File> { File::open(p) }
+#[cfg(unix)] fn numbers(_: &Path, d: &File) -> std::io::Result<(u64, u64)> { use std::os::unix::fs::MetadataExt; d.metadata().map(|m| (m.dev(), m.ino())) }
+/// Only to ask about it: this keeps nobody else from using the folder.
+#[cfg(windows)] fn open_dir(p: &Path) -> std::io::Result<File> { use std::os::windows::fs::OpenOptionsExt; File::options().access_mode(0x80).custom_flags(0x0200_0000).open(p) } // FILE_READ_ATTRIBUTES, FILE_FLAG_BACKUP_SEMANTICS
+/// The serial number of the volume. A folder below the root (in tests) has a number of its own as well.
+#[cfg(windows)] fn numbers(root: &Path, d: &File) -> std::io::Result<(u64, u64)> {
+    use std::os::windows::io::AsRawHandle; use windows_sys::Win32::Storage::FileSystem::{BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle};
+    let mut i: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
+    if unsafe { GetFileInformationByHandle(d.as_raw_handle() as _, &mut i) } == 0 { return Err(std::io::Error::last_os_error()) }
+    Ok((i.dwVolumeSerialNumber.into(), if root.file_name().is_some() { u64::from(i.nFileIndexHigh) << 32 | u64::from(i.nFileIndexLow) } else { 0 }))
+}
 /// Where a file of ours is, and what is there now. Call it again right before every change.
 pub fn place(root: &Path, name: &str) -> Res<(PathBuf, Here)> {
     if !good_name(name) { return Err(format!("“{}” is not a name DDayOS uses. Nothing was done with it.", plain(name))) }
@@ -72,6 +91,8 @@ pub fn busy(name: &str, e: &std::io::Error) -> String { format!("{name} could no
 /// What a rename did is on the stick, not only in memory.
 pub fn settle(dir: &Path) { #[cfg(unix)] let _ = File::open(dir).and_then(|d| sync(&d)); #[cfg(not(unix))] let _ = dir; }
 
+/// A new file for us alone. Whatever had this name is taken away first; if it was a link, only the link.
+pub fn fresh(p: &Path) -> std::io::Result<File> { match fs::remove_file(p) { Err(e) if e.kind() != ErrorKind::NotFound => return Err(e), _ => {} } File::options().write(true).create_new(true).open(p) }
 /// Everything written to this file is really on the stick. Left out in unit tests, which would take many minutes on a slow disk.
 pub fn sync(f: &File) -> std::io::Result<()> { if cfg!(test) { Ok(()) } else { f.sync_all() } }
 /// Checksum of a file as the stick gives it now, not as the system remembers it.
@@ -104,7 +125,7 @@ pub fn free(p: &Path) -> Res<u64> {
 #[derive(Clone, Debug)]
 pub struct Own { pub id: String, pub title: String, pub version: String, pub dest: String, pub size: u64 }
 /// SHA256SUMS and manifest.json. `sums`: folded name to name and checksum.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Lists { pub sums: BTreeMap<String, (String, String)>, pub manifest: Value }
 impl Lists {
     pub fn read(root: &Path) -> Res<Lists> {
@@ -168,7 +189,8 @@ impl Lists {
         let mut lines: Vec<&(String, String)> = self.sums.values().collect(); lines.sort();
         let s: String = lines.iter().map(|(n, h)| format!("{h}  {n}\n")).collect();
         let d = root.join(STAGE);
-        let put = |to: &Path, b: &[u8]| -> std::io::Result<()> { let new = d.join("list.new"); let mut f = File::create(&new)?; f.write_all(b)?; sync(&f)?; drop(f); fs::rename(&new, to)?; settle(&d); settle(root); Ok(()) };
+        if !is_real_folder(&d) { return Err(foreign("")) }
+        let put = |to: &Path, b: &[u8]| -> std::io::Result<()> { let new = d.join("list.new"); let mut f = fresh(&new)?; f.write_all(b)?; sync(&f)?; drop(f); fs::rename(&new, to)?; settle(&d); settle(root); Ok(()) };
         let e = text("The lists on the stick could not be written");
         put(&d.join(NEWEST), json!({"sums": s, "manifest": self.manifest}).to_string().as_bytes()).map_err(&e)?;
         put(&root.join("manifest.json"), &m).map_err(&e)?; put(&root.join("SHA256SUMS"), s.as_bytes()).map_err(&e)
@@ -185,18 +207,19 @@ pub fn staged(root: &Path, name: &str, sha: &str) -> PathBuf { root.join(STAGE).
 fn is_staged(n: &str) -> bool { n == NEWEST || n == "list.new" || n.strip_suffix(".part").is_some_and(|x| x.len() == 49 && x.bytes().enumerate().all(|(i, b)| if i == 24 { b == b'-' } else { b.is_ascii_hexdigit() })) }
 /// Bytes that wait in the staging folder. They are used again or thrown away, so they count as free.
 pub fn waiting(root: &Path) -> u64 { open_stage(root).map_or(0, |v| v.iter().filter_map(|p| fs::symlink_metadata(p).ok()).filter(|m| m.is_file()).map(|m| m.len()).sum()) }
+fn is_real_folder(d: &Path) -> bool { fs::symlink_metadata(d).is_ok_and(|m| m.is_dir()) && fs::canonicalize(d).is_ok_and(|r| r == d) }
+fn foreign(what: &str) -> String { format!("The stick has a folder or file {STAGE}{what} that this program did not make. Rename it, then start again.") }
 /// What is in the staging folder. An error if it is not ours.
 fn open_stage(root: &Path) -> Res<Vec<PathBuf>> {
     let d = root.join(STAGE);
-    let foreign = || format!("The stick has a folder or file {STAGE} that this program did not make. Rename it, then start again. Nothing was changed.");
-    match fs::symlink_metadata(&d) { Err(e) if e.kind() == ErrorKind::NotFound => return Ok(vec![]), Ok(m) if m.is_dir() && fs::canonicalize(&d).is_ok_and(|r| r == d) => {}, _ => return Err(foreign()) }
+    match fs::symlink_metadata(&d) { Err(e) if e.kind() == ErrorKind::NotFound => return Ok(vec![]), _ if is_real_folder(&d) => {}, _ => return Err(foreign("")) }
     let mut out = vec![];
-    for e in fs::read_dir(&d).map_err(|e| e.to_string())? { let e = e.map_err(|e| e.to_string())?; let m = fs::symlink_metadata(e.path()).map_err(|e| e.to_string())?; if !m.is_file() || !is_staged(&e.file_name().to_string_lossy()) { return Err(foreign()) } out.push(e.path()); }
+    for e in fs::read_dir(&d).map_err(|e| e.to_string())? { let e = e.map_err(|e| e.to_string())?; let m = fs::symlink_metadata(e.path()).map_err(|e| e.to_string())?; if !m.is_file() || !is_staged(&e.file_name().to_string_lossy()) { return Err(foreign("")) } out.push(e.path()); }
     Ok(out)
 }
 /// Make the staging folder, and throw away parts that this update does not need.
 pub fn begin_stage(root: &Path, needed: &dyn Fn(&Path) -> bool) -> Res<()> {
-    for p in open_stage(root)? { if p.extension().is_some_and(|x| x == "part") && !needed(&p) { fs::remove_file(&p).map_err(text("An old part could not be deleted from the stick"))?; } }
+    for p in open_stage(root).map_err(|e| format!("{e} Nothing was changed."))? { if p.extension().is_some_and(|x| x == "part") && !needed(&p) { fs::remove_file(&p).map_err(text("An old part could not be deleted from the stick"))?; } }
     fs::create_dir_all(root.join(STAGE)).map_err(|e| format!("The stick cannot be written: {e}. Nothing was changed."))
 }
 pub fn end_stage(root: &Path) -> Res<()> {
