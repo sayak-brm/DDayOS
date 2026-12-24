@@ -535,6 +535,8 @@ fn damage_counts_only_for_the_file_that_was_read() {
     // the same stick: the person puts another file there after the check
     let l = updated(); harm(&l, n, 5); harm(&l, "docs/html/one.pdf", 1); let report = l.check(); put(&l, n, b"mine"); let f = look_on(&l.stick, &Default::default(), Some(&report)).unwrap(); assert_eq!((f.damaged.as_slice(), f.changed.as_slice()), (&["docs/html/one.pdf".to_string()][..], &[n.to_string()][..]));
     let p = l.repair(&report, WANT_NEW); assert_eq!(p.changes.iter().flat_map(|c| c.damaged.clone()).collect::<Vec<_>>(), ["docs/html/one.pdf"]); let (r, seen) = l.go(&p, 0); r.unwrap(); assert_eq!(l.read(n).unwrap(), b"mine"); assert!(notes(&seen).iter().any(|t| t.contains(n))); assert_eq!(l.check().damaged, [n]);
+    // deleted after the check: it is missing now, and comes back
+    fs::remove_file(l.stick.join(n)).unwrap(); let f = look_on(&l.stick, &Default::default(), Some(&report)).unwrap(); assert!(!f.changed.contains(&n.to_string()) && !f.damaged.contains(&n.to_string())); l.go(&l.repair(&report, WANT_NEW), 0).0.unwrap(); l.finished("0.2.0");
     // the report survives the way through the window
     let r: check::Report = serde_json::from_str(&serde_json::to_string(&report).unwrap()).unwrap(); assert_eq!(r, report);
 }

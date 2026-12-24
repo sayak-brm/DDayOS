@@ -143,5 +143,7 @@ fn run(one: &dyn Fn(&str) -> Option<String>, go: Go) -> Result<(), String> {
     println!("EVERYTHING ON THIS STICK WILL BE ERASED: {} {} {:.1} GB, now: {}\nType its serial number to go on:", s.id, s.name, s.size as f64 / 1e9, s.holds);
     let mut l = String::new(); std::io::stdin().read_line(&mut l).map_err(|e| e.to_string())?;
     if l.trim() != serial { return Err("That did not match. Nothing was written.".into()) }
+    // the yes was for what was shown, and the question may have waited for a long time
+    if !disks::list()?.contains(&s) { return Err("This stick is not in its place any more, or something on it changed since. Nothing was written. Start again.".into()) }
     go(&helper::open(&s)?, &s.serial)
 }

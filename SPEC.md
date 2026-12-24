@@ -321,6 +321,7 @@ Built into the wizard (`ddayos-stick update` and `check`).
 - Only files in the stick's own list are replaced or deleted, and only if they are unchanged. To know that, the update reads them, large ones too, and looks once more right before the change. `my-files/`, other files and the saved data are never touched. A file with exactly the content of a new one is taken over, and that is said.
 - **Damage:** a check finds it, and the plan of the next update then names the damaged files and replaces them. Maps cannot be repaired. Missing programs come back with any update.
 - An update that stopped, or lost its power, goes on where it was, also with a newer release. If another drive appears in the place of the stick, nothing is written to it.
+- A plan counts only for the stick it was made for, as it was then: its volume, its lists, and size and times of the files in them. If one of these changed, it is refused before anything is written. What a check found damaged counts only for files that nobody touched since.
 - The release list is signed with a key kept off the stick. No automatic updates and no phoning home.
 - **No way back:** each release has a number. The wizard refuses one that is lower than its own, than the highest one used on this PC, or than the one on the stick. An older one on purpose: `--allow-older` on the command line, but never to update a stick.
 - **Changing the key:** a second key, the backup key, signs only a notice that names a new release key. The wizard then drops the old key for good. What to do is in [RELEASING.md](RELEASING.md).

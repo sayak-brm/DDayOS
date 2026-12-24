@@ -57,6 +57,7 @@ pub struct Found {
     /// replaced, and a yes to the plan is a yes to that.
     #[serde(default)] pub damaged: Vec<String>,
     /// Files that a check called damaged and that somebody touched since. They are not in `damaged`: nobody knows what is in them now.
+    /// One that was deleted is in neither: it is missing, and the plan brings it back.
     #[serde(default)] pub changed: Vec<String>,
     /// An update did not finish and left something behind, and how many bytes of downloads wait there; `free` counts them as free. Then a plan is worth
     /// running even if nothing in it changes: it tidies up. `begun` alone does not say this, as it can be an empty list.
@@ -104,7 +105,7 @@ pub fn look_on(folder: &Path, stick: &disks::Stick, checked: Option<&check::Repo
     let mut f = look(folder)?; f.drive = drive(stick); same_drive(stick, folder)?; // after looking: what was looked at is on this drive
     if let Some(r) = checked { let root = folder::root(folder)?;
         let (same, other): (Vec<&String>, Vec<&String>) = r.damaged.iter().partition(|d| { let n = check::name(d); r.volume == f.volume && r.stamps.get(n).is_some_and(|s| *s == folder::touched(&root, n)) });
-        f.damaged = same.into_iter().cloned().collect(); f.changed = other.into_iter().map(|d| check::name(d).to_string()).collect(); }
+        f.damaged = same.into_iter().cloned().collect(); f.changed = other.into_iter().map(|d| check::name(d).to_string()).filter(|n| folder::touched(&root, n) != "nothing").collect(); }
     Ok(f)
 }
 fn drive(s: &disks::Stick) -> String { if s.serial.is_empty() { String::new() } else { format!("{} {}", s.serial, s.size) } }
