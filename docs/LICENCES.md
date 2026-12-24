@@ -113,11 +113,11 @@ It asks for two things: name the owner of the mark, and a disclaimer of affiliat
 
 ### The zimgit sets
 
-openZIM, which makes these files, names the author as "Various" or "Zimgit" and states no licence. We read the list of documents in each file and the first pages of all 126 different PDFs. We did not find a page that says where the collections came from or who cleared them (searched: the ZIM files, openZIM's request list, GitHub).
+openZIM, which makes these files, names the author as "Various" or "Zimgit" and states no licence. We read the list of documents in each file and the first pages of all 107 different PDFs. We did not find a page that says where the collections came from or who cleared them (searched: the ZIM files, openZIM's request list, GitHub).
 
 | Set | Documents | What is inside |
 |---|---|---|
-| Disaster, 2024-05 | 108 | **"AppNee.com.SAS.Survival.Handbook.2nd.Edition"**: the SAS Survival Handbook, a commercial book, under the name of a download site. Also the SAS Self-Defense Handbook, three Foxfire books ("All Rights Reserved"), Urban Foraging ("All rights reserved. No part of this work may be reproduced"), a leather book (Edwards 1984), and almost everything of the other four sets. The rest: manuals of the US Army, Marines and FEMA, state hunting guides, garden leaflets |
+| Disaster, 2024-05 | 108 | **"AppNee.com.SAS.Survival.Handbook.2nd.Edition"**: the SAS Survival Handbook, a commercial book, under the name of a download site. Also the SAS Self-Defense Handbook, three Foxfire books (the first says "All Rights Reserved"), Urban Foraging ("All rights reserved. No part of this work may be reproduced"), a leather book (Edwards 1984), and almost everything of the other four sets. The rest: manuals of the US Army, Marines and FEMA, state hunting guides, garden leaflets |
 | Medicine, 2024-08 | 12 | Emergency War Surgery, FM 4-25.11, the HHS influenza plan and a Marine Corps course are US government works. Three Hesperian books (Where There Is No Doctor, Where There Is No Dentist, A Book for Midwives) may be copied "provided the parts reproduced are distributed free or at cost--not for profit". Survival and Austere Medicine may be "copied and distributed freely as long as the entire text and all disclaimers and copyright notices remain intact", not "included in any commercial collections". The wound closure manual belongs to Ethicon and gives no permission. The knots file is by Johnson & Johnson |
 | Food, 2025-04 | 17 | The USDA canning guide is a US government work. Agrodok 12 (Agromisa): "No part of this book may be reproduced in any form". FAO booklet: free copies for non-commercial use on request. Recipe collections and university leaflets without a licence |
 | Knots, 2024-08 | 11 | Verrill 1917 is a Project Gutenberg book, FM 5-125 a US government work. Gibson: "Copyright 1961, 1963 ... All rights reserved". Adamides and scout leaflets: no licence found |
@@ -186,7 +186,7 @@ Read at the foot of the pages inside each file. DevDocs' own code is MPL-2.0; it
 - [17 USC 105](https://www.law.cornell.edu/uscode/text/17/105): no copyright in the USA for works of the US government. [USA.gov](https://www.usa.gov/government-copyright): "the work may be protected under the copyright laws of other jurisdictions". Do not suggest endorsement.
 - **EPA:** "These documents may be freely distributed and used for non-commercial, scientific and educational purposes. Commercial use ... may be protected" ([page](https://www.epa.gov/web-policies-and-procedures/epa-disclaimers)). The same page says that its texts "do not necessarily apply to any particular work" unless stated there.
 - **FEMA photos:** "In general, FEMA imagery, video and audio materials are not copyrighted" ([FEMA](https://www.fema.gov/faq/add-fema-widget-video-photo-audio-my-website)). It points to a page of guidelines that we could not open. *Are You Ready?* holds no copyright note in its text; for its photos, nothing more was found.
-- We searched the text of the guides for the word "copyright". Only Beard's book has it: 1914, free in the USA, with the Project Gutenberg licence inside. We did not get to all of them: the FEMA nuclear guide, the USGS paper and the GSA toolbox are unchecked in this way.
+- We searched the text of all twelve guides for the word "copyright". Only Beard's book has it: 1914, free in the USA, with the Project Gutenberg licence inside. A scanned page without text would not show up.
 
 ## Maps
 

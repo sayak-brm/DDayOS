@@ -186,4 +186,4 @@ Pick the USB stick in the PC's boot menu, often F12, F11, F9 or Esc right after 
 ## Licence
 
 Our own code and texts: [MIT](LICENSE). Everything the scripts download keeps its own licence: [THIRD-PARTY.md](THIRD-PARTY.md).
-**Do not hand out finished sticks or images before reading it.** DDayOS is based on Debian but is not Debian and is not endorsed by it.
+**Do not hand out finished sticks or images before reading it.** DDayOS is based on Debian but is not Debian, is not affiliated with it and is not endorsed by it. Debian is a registered trademark owned by Software in the Public Interest, Inc.
