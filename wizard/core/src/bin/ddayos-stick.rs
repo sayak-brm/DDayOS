@@ -13,7 +13,8 @@ ddayos-stick look --folder F                                what is on a finishe
 ddayos-stick check --folder F [--stick ID --serial SERIAL]  reads every file back. With the drive: also the boot partition (asks for permission, changes nothing)
 ddayos-stick update --folder F [--stick ID --serial SERIAL] [--add ITEM] [--remove ITEM] [--dry-run] [--no-boot] [--repair]
          brings programs, documents and models to the newest release. Your own files stay. Without --stick it looks for the drive by itself.
-         --no-boot: leaves the boot partition alone, no administrator rights needed.  --repair: writes damaged or missing programs and the boot partition again
+         --no-boot: leaves the boot partition alone, no administrator rights needed.  --repair: reads every file first, then writes again what is damaged:
+         programs, documents, models, and the boot partition
          --base, --key and --cache as above
 
 For make, check and update:
@@ -78,21 +79,22 @@ fn check(one: One) -> Result<(), String> {
     if let Some((t, _)) = t { let rel = newest(one, &Net::new()).map_err(|e| println!("NOTE: Without the signed list: {e}")).ok(); r.boot = check::boot(&f, &*t, rel.as_ref().map(|r| &r.1), &stop, &tell)?; } // the list is a help, not a must
     for (what, l) in [("MISSING", &r.missing), ("DAMAGED", &r.damaged), ("not from DDayOS", &r.unlisted)] { for n in l { println!("{what}: {n}"); } }
     println!("{} files are right, {} missing, {} damaged. Boot partition: {}", r.good, r.missing.len(), r.damaged.len(), r.boot);
-    if r.missing.is_empty() && r.damaged.is_empty() && !r.boot.starts_with("damaged") { Ok(()) } else { Err("Something on this stick is not right. An update with --repair writes programs and the boot partition again.".into()) }
+    if r.missing.is_empty() && r.damaged.is_empty() && !r.boot.starts_with("damaged") { Ok(()) } else { Err("Something on this stick is not right. An update with --repair writes it again, except maps.".into()) }
 }
 fn update(one: One, all: &dyn Fn(&str) -> Vec<String>, has: &dyn Fn(&str) -> bool) -> Result<(), String> {
     let (f, net, stop, tell) = (folder(one)?, Net::new(), AtomicBool::new(false), teller());
-    let found = update::look(&f)?; show(&found);
+    let mut found = update::look(&f)?; show(&found);
     let (base, rel) = newest(one, &net)?;
     let begun: Vec<String> = update::begun(&f).into_iter().filter(|i| rel.items.iter().any(|r| r.id == *i) || found.items.iter().any(|h| h.id == *i)).collect();
     if !begun.is_empty() { println!("An update of this stick did not finish. Going on with it."); }
     let mut wanted = if begun.is_empty() { found.items.iter().map(|i| i.id.clone()).collect() } else { begun };
     for x in all("--add") { if !rel.items.iter().any(|i| i.id == x) { return Err(format!("This release has no {x}. It has:\n{}", rel.items.iter().map(|i| format!("  {}  {}  {}\n", i.id, i.title, gb(i.size))).collect::<String>())) } wanted.push(x); }
     for x in all("--remove") { if !wanted.contains(&x) { return Err(format!("{x} is not on the stick.")) } wanted.retain(|w| *w != x); }
+    if has("--repair") { println!("Reading every file on the stick, to find what is damaged."); found.damaged = check::run(&f, &stop, &tell)?.damaged; }
     let mut plan = update::plan(&found, &rel, &wanted)?;
     for c in &mut plan.changes { if (c.id == "boot" || c.id == "programs") && has("--repair") { c.kind = c.id.clone(); } if c.id == "boot" && has("--no-boot") { c.kind = "keep".into(); } }
     println!("\nTo DDayOS {}:", rel.version);
-    for c in &plan.changes { println!("  {:8} {}  {}{}{}", c.kind, c.title, if c.kind == "keep" { c.from.clone() } else { format!("{} -> {}", if c.from.is_empty() { "-" } else { &c.from }, if c.to.is_empty() { "-" } else { &c.to }) }, if c.download > 0 { format!("  {}", gb(c.download)) } else { String::new() }, if c.delete_first { "  NO ROOM FOR OLD AND NEW: the old one is deleted first. If the download stops, it is missing until you go on." } else { "" }); }
+    for c in &plan.changes { println!("  {:8} {}  {}{}{}", c.kind, c.title, if c.kind == "keep" { c.from.clone() } else { format!("{} -> {}", if c.from.is_empty() { "-" } else { &c.from }, if c.to.is_empty() { "-" } else { &c.to }) }, if c.download > 0 { format!("  {}", gb(c.download)) } else { String::new() }, if c.delete_first && c.kind != "keep" { "  NO ROOM FOR OLD AND NEW: the old one is deleted first. If the download stops, it is missing until you go on." } else { "" }); }
     println!("Free afterwards: about {:.2} GB", plan.room_after as f64 / 1e9);
     if !plan.problem.is_empty() { return Err(plan.problem) }
     if plan.changes.iter().all(|c| c.kind == "keep") && update::begun(&f).is_empty() { println!("Everything is up to date."); return Ok(()) }
