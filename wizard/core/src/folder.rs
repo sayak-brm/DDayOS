@@ -246,8 +246,18 @@ impl Lists {
     pub fn expect(&mut self, name: &str, sha: &str) { if !self.allows(name, sha) { self.next.entry(fold(name)).or_insert_with(|| (name.into(), vec![])).1.push(sha.into()); } }
     pub fn list(&mut self, name: &str, sha: &str) { let k = fold(name); self.next.remove(&k); self.unleave(|_, d| fold(d) == k); self.sums.insert(k, (name.into(), sha.into())); }
     pub fn forget(&mut self, name: &str) { self.sums.remove(&fold(name)); self.next.remove(&fold(name)); }
+    /// The same for a document or a model, with all that is to be said about it: after a power cut it may be there already, and the release that
+    /// brought it may be gone. In manifest.json "coming", until it is listed.
+    pub fn expect_item(&mut self, i: &crate::release::Item) { self.expect(&i.dest, &i.sha256); self.manifest["coming"] = item(i); }
+    /// This content from `next` is what is really there. An item keeps its id, as a plan may name it.
+    pub fn arrived(&mut self, name: &str, sha: &str, size: u64) {
+        let new = self.manifest["coming"].clone(); let new = if new["sha256"] == json!(sha) && new["dest"].as_str().is_some_and(|d| fold(d) == fold(name)) { new } else { json!({"sha256": sha, "size": size}) };
+        let old = self.sha(name).unwrap_or("").to_string();
+        for i in self.manifest["items"].as_array_mut().into_iter().flatten().filter(|i| i["dest"].as_str().is_some_and(|d| fold(d) == fold(name)) && i["sha256"] == json!(old)) { for (k, v) in new.as_object().into_iter().flatten().filter(|(k, _)| *k != "id") { i[k] = v.clone(); } }
+        self.list(name, sha);
+    }
     pub fn put_item(&mut self, i: &crate::release::Item) {
-        let v = item(i);
+        let v = item(i); if let Some(m) = self.manifest.as_object_mut() { m.shift_remove("coming"); }
         if let Some(a) = self.manifest["items"].as_array_mut() { a.retain(|x| x["id"] == json!(i.id) || x["dest"].as_str().is_none_or(|d| fold(d) != fold(&i.dest))); match a.iter_mut().find(|x| x["id"] == json!(i.id)) { Some(x) => *x = v, None => a.push(v) } }
         self.list(&i.dest, &i.sha256);
     }

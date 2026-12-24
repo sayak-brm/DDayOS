@@ -285,8 +285,9 @@ fn work(job: &Job, plan: &UpdatePlan, root: PathBuf, stick: &folder::Volume, ope
     if do_programs && programs.delete_first && !one_by_one { return Err(less.into()) }
     let ids = now.changes.iter().filter(|c| c.kind != "remove").map(|c| c.id.clone()).collect();
     now.changes.retain(|c| ["add", "replace", "remove"].contains(&c.kind.as_str()));
-    if now.changes.is_empty() && !do_programs && !do_boot { if folder::begun(&root) { let mut l = Lists::read(&root)?; if let Some(m) = l.manifest.as_object_mut() { m.shift_remove("update"); } if !stick.still() { return Err(GONE.into()) } l.next.clear(); l.save(&root)?; } if folder::unfinished(&root) { if !stick.still() { return Err(GONE.into()) } folder::end_stage(&root)?; } (j.tell)(Progress { phase: "done", done: 0, total: 0, what: String::new() }); return Ok(()) }
+    let nothing = now.changes.is_empty() && !do_programs && !do_boot;
     let mut w = Run { j, lists: Lists::read(&root)?, root, stick, ids, agreed: HashMap::new(), one_by_one, done: Cell::new(0), total: Cell::new(0) };
+    if nothing { if folder::begun(&w.root) { w.settle()?; w.close()?; } if folder::unfinished(&w.root) { w.here()?; folder::end_stage(&w.root)?; } (j.tell)(Progress { phase: "done", done: 0, total: 0, what: String::new() }); return Ok(()) }
     for n in &damaged { w.agree(n)?; }
 
     // ---- on the PC only
@@ -333,6 +334,7 @@ fn work(job: &Job, plan: &UpdatePlan, root: PathBuf, stick: &folder::Volume, ope
     w.halt()?;
     if Lists::read(&w.root)? != w.lists { return Err("Another program changed the lists on this stick meanwhile. Nothing was changed. Look at the stick again, then start the update once more.".into()) }
     folder::begin_stage(&w.root, &|p| needed.iter().any(|n| n == p))?;
+    w.settle()?;
     w.lists.manifest["update"] = json!(wanted); w.lists.manifest["signed"] = json!(r.signed());
     if !w.lists.manifest["boot"].is_object() { let v = w.lists.versions().1; w.lists.manifest["boot"] = json!({"version": v}); } // from here on programs and boot partition may differ
     if do_programs && w.lists.versions().0 == r.version { w.lists.manifest["release"] = json!(""); } // a repair that stops is to be done again
@@ -357,9 +359,7 @@ fn work(job: &Job, plan: &UpdatePlan, root: PathBuf, stick: &folder::Volume, ope
     }
     let lost: Vec<&str> = w.lists.sums.values().filter(|s| !matches!(place(&w.root, &s.0), Ok((_, Here::File(_))))).map(|s| s.0.as_str()).collect();
     if !lost.is_empty() { w.note(&format!("These files are listed but not on the stick: {}.", some(&lost))); }
-    if let Some(m) = w.lists.manifest.as_object_mut() { m.shift_remove("update"); }
-    w.lists.next.clear();
-    w.save()?;
+    w.close()?;
     w.here()?; folder::end_stage(&w.root)?;
     (j.tell)(Progress { phase: "done", done: w.total.get(), total: w.total.get(), what: String::new() });
     Ok(())
@@ -379,6 +379,15 @@ fn image(j: &Job, files: &[PathBuf], f: &mut dyn FnMut(&[u8]) -> Res<()>) -> Res
 
 impl Run<'_> {
     fn stopped(&self) -> bool { self.j.stop.load(SeqCst) }
+    /// The last run may have been cut off right after a file took its place. What is really there goes into the lists first: the next steps may not
+    /// touch that file at all, and this release may not know it.
+    fn settle(&mut self) -> Res<()> {
+        for (name, sums) in self.lists.next.values().cloned().collect::<Vec<_>>() { let (p, Here::File(n)) = place(&self.root, &name)? else { continue };
+            if let Some(h) = self.content(&p, &name, n)? && sums.contains(&h) && self.lists.sha(&name) != Some(h.as_str()) { self.lists.arrived(&name, &h, n); } }
+        Ok(())
+    }
+    /// Nothing is under way any more.
+    fn close(&mut self) -> Res<()> { if let Some(m) = self.lists.manifest.as_object_mut() { m.shift_remove("update"); m.shift_remove("coming"); } self.lists.next.clear(); self.save() }
     /// Call it right before every change: may it go on, and is it still the same stick?
     fn halt(&self) -> Res<()> { if self.stopped() { Err(STOPPED.into()) } else { self.here() } }
     fn here(&self) -> Res<()> { if self.stick.still() { Ok(()) } else { Err(GONE.into()) } }
@@ -547,7 +556,7 @@ impl Run<'_> {
                         // The lists come first. Nothing there: a cut leaves a listed file missing, never an unlisted one that takes up room.
                         // Something there: both contents are ours, whichever is there after a cut.
                         let before = self.lists.clone();
-                        if now.is_none() { self.lists.put_item(i) } else { self.lists.expect(&i.dest, &i.sha256) }
+                        if now.is_none() { self.lists.put_item(i) } else { self.lists.expect_item(i) }
                         self.save()?;
                         match self.again(&i.dest, &i.sha256, i.size, listed, &now, true)? { Do::Write(_) => self.put(&staged, &i.dest)?, Do::Keep => {}, Do::Leave => { self.lists = before; self.save()?; return leave(self, &i.dest) } }
                     }

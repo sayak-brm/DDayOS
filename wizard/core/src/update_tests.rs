@@ -582,3 +582,14 @@ fn a_part_that_is_too_long_is_begun_anew() {
 /// `folder::sync` does nothing in tests, so here is once what it relies on: a file opened only for adding can be flushed, on Windows too.
 #[test]
 fn a_file_opened_for_adding_can_be_flushed() { let p = std::env::temp_dir().join(format!("ddwiz-{}", hex(&crate::random::<4>()))); let mut f = File::options().read(true).append(true).create(true).open(&p).unwrap(); f.write_all(b"abc").unwrap(); let r = f.sync_all(); drop(f); let _ = fs::remove_file(&p); r.unwrap(); }
+/// The power fails right after a model took its place. The next release does not have that model any more, and the person keeps it.
+#[test]
+fn what_arrived_before_a_power_cut_is_listed_as_it_is() {
+    let n = "models/model.gguf"; for next in [true, false] { let mut met = 0;
+        for cut in 0..60 { let mut l = lab("grub"); folder::CUT.set(Some(cut)); let r = l.go(&l.plan(WANT), 0).0; folder::CUT.set(None); if r.is_ok() { break }
+            if !(Lists::read(&l.stick).unwrap().sha(n) == Some(&sha(&data(2, 200_000))) && l.read(n).is_some_and(|b| b == data(4, 250_000))) { continue } met += 1;
+            if next { let mut items = l.rel.items.clone(); items.retain(|i| i.id != "model"); l.release("0.3.0", NEW, items, &boot_image(6)); }
+            let p = l.go_on(WANT); if next { assert!(kinds(&p).contains(&("keep", "model"))); } let (r, seen) = l.go(&p, 0); r.unwrap(); assert!(notes(&seen).is_empty(), "{:?}", notes(&seen)); l.finished(if next { "0.3.0" } else { "0.2.0" });
+            let f = look(&l.stick).unwrap(); let m = f.items.iter().find(|i| i.id == "model").unwrap(); assert_eq!((m.version.as_str(), m.size), ("2", 250_000)); let s = l.read("manifest.json").unwrap(); let s = String::from_utf8(s).unwrap(); assert!(!s.contains("\"coming\"") && !s.contains("\"next\"")); }
+        assert!(met > 0); }
+}
