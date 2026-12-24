@@ -37,9 +37,14 @@ pub struct Release {
     pub maps: String, pub world_mb: u64,
 }
 
+/// The key in the text of a .pub file. Only the older kind of minisign (Ed25519, begins with RW) can be read.
+fn key_in(text_of_file: &str) -> Res<minisign_verify::PublicKey> {
+    let line = text_of_file.lines().map(str::trim).find(|l| !l.is_empty() && !l.starts_with("untrusted comment")).ok_or("This wizard was built without a key.")?;
+    minisign_verify::PublicKey::from_base64(line).map_err(text("The key in this wizard is damaged"))
+}
+
 pub fn read(list: &[u8], signature: &str, key: &str) -> Res<Release> {
-    let line = key.lines().map(str::trim).find(|l| !l.is_empty() && !l.starts_with("untrusted comment")).ok_or("This wizard was built without a key.")?;
-    let key = minisign_verify::PublicKey::from_base64(line).map_err(text("The key in this wizard is damaged"))?;
+    let key = key_in(key)?;
     let sig = minisign_verify::Signature::decode(signature).map_err(text("The signature of the release list is damaged"))?;
     key.verify(list, &sig, false).map_err(|_| "The release list is not signed by the DDayOS project. Nothing from it is used.".to_string())?;
     let r: Release = serde_json::from_slice(list).map_err(text("The release list cannot be read"))?;
@@ -54,6 +59,12 @@ mod tests {
     use super::*;
     // made with minisign and a throwaway key, for this test only
     const LIST: &str = include_str!("../tests/list.json"); const SIG: &str = include_str!("../tests/list.json.minisig"); const PUB: &str = include_str!("../tests/list.pub");
+    #[test]
+    fn the_key_in_the_project_can_be_read() {
+        key_in(KEY).unwrap();
+        // what minisign 2.0 makes without -E begins with U0; anything of another kind must not pass
+        assert!(key_in("untrusted comment: x\nU0RZDBUINJ2lZksMU8roWeRxp4jg4C5RYpsdQgPuzsrUps0DUs78YiRu").is_err());
+    }
     #[test]
     fn only_the_signed_list_is_taken() {
         let r = read(LIST.as_bytes(), SIG, PUB).unwrap(); assert_eq!(r.version, "test");

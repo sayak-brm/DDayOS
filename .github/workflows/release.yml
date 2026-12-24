@@ -13,6 +13,8 @@ jobs:
         with: { persist-credentials: false }
       - run: |
           if grep -q 'TEST KEY' wizard/release-key.pub; then echo "::error::wizard/release-key.pub still holds the test key. See RELEASING.md."; exit 1; fi
+          # minisign 2.0 makes another kind of key by default, which the wizard cannot read
+          grep -v '^untrusted comment' wizard/release-key.pub | tr -d '\r' | grep -Eqx 'RW[A-Za-z0-9+/]{54}' || { echo "::error::wizard/release-key.pub is not an Ed25519 key of minisign: it must start with RW. Make it with minisign -G -E, see RELEASING.md."; exit 1; }
           [ "v$(grep -m1 '^version' wizard/app/Cargo.toml | cut -d'"' -f2)" = "$GITHUB_REF_NAME" ] || { echo "::error::The tag and the version in wizard/app/Cargo.toml differ."; exit 1; }
   wizard:
     needs: key

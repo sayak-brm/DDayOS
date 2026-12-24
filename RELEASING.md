@@ -4,13 +4,21 @@ For the project owner. GitHub builds everything; only you can sign it.
 
 ## Once, before the first release
 
-1. On a computer you trust, install [minisign](https://jedisct1.github.io/minisign/) and make the key. Choose a strong passphrase:
+You make two keys on the same day: the **release key** signs every release, and the **backup key** stays in a drawer. It is needed only if the release key is lost or stolen.
+
+1. On a computer you trust, best one started from a Linux stick with the network off, get [minisign](https://jedisct1.github.io/minisign/) and look at its version: `minisign -v`.
+2. Make both keys, with **two different** strong passphrases:
    ```
-   minisign -G -p release-key.pub -s ddayos-release.key
+   minisign -G -E -p release-key.pub -s ddayos-release.key
+   minisign -G -E -p backup-key.pub -s ddayos-backup.key
    ```
-2. Keep `ddayos-release.key` offline, with a copy in a second safe place. It must never be in this repository, on GitHub or in a chat.
-   If it is lost, wizards already handed out cannot use new releases. If it is stolen, someone else could sign one.
-3. Replace `wizard/release-key.pub` with your `release-key.pub` and commit it. Until then the wizard shows “Test build”, and the release workflow stops.
+   minisign 0.12 and older do not know `-E`. Leave it out there; they only make the right kind of key.
+   With minisign 2.0 and newer it must be there. Without it you get a new kind of key (SLH-DSA), which the wizard cannot read.
+3. Look into both `.pub` files. The second line must start with **`RW`**. Any other beginning, such as `U0`, is the wrong kind: delete the pair and make it again with `-E`.
+4. Try both: sign any small file with each key and check it with `minisign -Vm FILE -p release-key.pub`. The signature must be in `FILE.minisig`. A `FILE.minisig2` means the wrong kind of key; giving it another name does not help.
+5. Copy each `.key` file to two USB sticks of its own. Keep the backup key in another building. Write both passphrases on paper, apart from the sticks: without its passphrase a key is lost.
+   The `.key` files must never be in this repository, on GitHub or in a chat.
+6. Put your `release-key.pub` in the place of `wizard/release-key.pub` and commit it. Until then the wizard shows “Test build”, and the release workflow stops.
 
 ## Each release
 
@@ -20,7 +28,7 @@ For the project owner. GitHub builds everything; only you can sign it.
    ```
    minisign -Sm release.json -s ddayos-release.key
    ```
-4. Upload `release.json.minisig` to the draft.
+4. Upload `release.json.minisig` to the draft. It must have exactly this name.
 5. Try the wizard from the draft on a real stick: put all files of the draft into one folder and start it with `--base FOLDER`.
 6. Publish the draft. The wizard always uses the newest published release.
 
