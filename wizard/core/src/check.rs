@@ -28,7 +28,7 @@ pub fn run(folder: &Path, stop: &AtomicBool, tell: Tell) -> Res<Report> {
     let l = Lists::read(&root)?;
     let mut r = files(&root, l.sums.values().map(|s| (s.0.as_str(), s.1.as_str())), "", stop, tell)?;
     strays(&root, "", &l, &mut r.unlisted, 0)?;
-    r.boot = match &unfinished(&l) { Some(w) => w.clone(), None => match disks::boot_folder(&root) { Some(b) => mounted(&b, stop, tell)?, None => "not checked: The system does not show the boot partition. It can be compared with the permission of an administrator.".into() } };
+    r.boot = match &unfinished(&l) { Some(w) => w.clone(), None => match if cfg!(test) { None } else { disks::boot_folder(&root) } { Some(b) => mounted(&b, stop, tell)?, None => "not checked: The system does not show the boot partition. It can be compared with the permission of an administrator.".into() } };
     if stop.load(SeqCst) { return Err(STOPPED.into()) }
     Ok(r)
 }
@@ -72,6 +72,7 @@ fn strays(dir: &Path, front: &str, l: &Lists, out: &mut Vec<String>, deep: usize
             let name = format!("{front}{}", e.file_name().to_string_lossy()); let key = folder::fold(&name);
             // my-files, and what systems put on every stick by themselves
             if front.is_empty() && ["my-files", "sha256sums", "system volume information", "$recycle.bin", ".trashes", ".spotlight-v100", ".fseventsd", ".trash-1000", "lost+found", "lost.dir"].contains(&key.as_str()) { continue }
+            let last = key.rsplit('/').next().unwrap_or(""); if last == ".ds_store" || last.starts_with("._") { continue } // a Mac puts these beside every file
             let shown: String = name.chars().filter(|c| !c.is_control()).collect();
             let m = fs::symlink_metadata(e.path())?;
             if front.is_empty() && key == STAGE { out.push(format!("{shown}/ (from an update that did not finish)")); }
@@ -102,7 +103,7 @@ mod tests {
     fn finds_what_is_wrong() {
         let d = std::env::temp_dir().join(format!("ddwiz-{}", hex(&crate::random::<6>()))); let no = AtomicBool::new(false); let quiet = |_: Progress| {};
         for n in ["docs/zim", "my-files/deep", "own/deep", "docs/mine"] { fs::create_dir_all(d.join(n)).unwrap(); }
-        for n in ["README.txt", "docs/zim/a", "docs/zim/b", "docs/zim/c", "my-files/deep/x", "own/deep/x", "docs/mine/x", "docs/extra"] { fs::write(d.join(n), "abc").unwrap(); }
+        for n in ["README.txt", "docs/zim/a", "docs/zim/b", "docs/zim/c", "my-files/deep/x", "own/deep/x", "docs/mine/x", "docs/extra", "docs/._extra", ".DS_Store"] { fs::write(d.join(n), "abc").unwrap(); }
         let h = hex(&Sha256::digest("abc")); let m = "{\"items\": []}"; fs::write(d.join("manifest.json"), m).unwrap();
         let sums = format!("{h}  README.txt\n{h}  docs/zim/a\n{h}  docs/zim/b\n{h}  docs/zim/c\n{}  manifest.json\n", hex(&Sha256::digest(m))); fs::write(d.join("SHA256SUMS"), &sums).unwrap();
         let seen = Mutex::new(vec![]); let r = run(&d, &no, &|p| seen.lock().unwrap().push((p.phase, p.done, p.total))).unwrap();

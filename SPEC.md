@@ -307,10 +307,13 @@ The build never touches a real drive. Writing a stick is a **separate command** 
 
 **Update**
 
+Built into the wizard (`ddayos-stick update` and `check`).
+
 - **Docs, programs:** copy the new file beside the old one, verify, then swap. Fits in the margin.
-- **Large model:** delete first, then copy. The margin cannot hold two. The small model keeps working meanwhile.
-- **Live system:** verify the new image on partition 1, then replace the one on partition 2 from another PC. No automatic rollback at 32 GB.
-- The manifest is signed with a key kept off the stick. No automatic updates and no phoning home.
+- **Large model:** delete first, then copy, only when there is no room for both. The plan says so before it starts. The small model keeps working meanwhile.
+- **Live system:** verify the new image on the PC, then replace the one on partition 2, as the last step. If that is cut off, the stick starts no PC until the update is run again; the files on it stay usable. No automatic rollback at 32 GB.
+- Only files in the stick's own list are replaced, and only if they are unchanged. `my-files/`, other files and the saved data are never touched. An update that stopped goes on where it was.
+- The release list is signed with a key kept off the stick. No automatic updates and no phoning home.
 - Rhythm: security rebuild every 3 months if the stick is used online, docs every 6 to 12 months.
 
 ## 13. Test plan
@@ -337,7 +340,7 @@ The build never touches a real drive. Writing a stick is a **separate command** 
 | 2 | *Built and tested on Windows.* Host program: one interface, model choice by RAM and GPU, docs search in chat, remote services, key vault | Keys and GPU tests pass |
 | 3 | *Built and tested on Windows; no Mac.* Sandbox: C11 programs written, compiled and run | Sandbox tests pass on all three systems |
 | 4 | *Image file built and booted in a VM.* Bootable stick: layout, Secure Boot, saved data | Boot and power loss tests pass |
-| 5 | *Recovery tools tested; update command not built.* Recovery tools, update command, licence bundle | Recovery and update tests pass |
+| 5 | *Recovery tools tested; update command built and tested on image files, not on a real stick.* Recovery tools, update command, licence bundle | Recovery and update tests pass |
 
 Milestone 0 can run alongside 1. Each milestone is usable without the next.
 
