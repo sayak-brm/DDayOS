@@ -139,6 +139,8 @@ class Fetch(unittest.TestCase):
         t = self.go(); self.assertIn("1 Debian source packages with 2 files, 1 other files", t); self.assertEqual(os.listdir(self.d), ["sources.json"]); self.assertEqual(len(self.asked), 1); self.go(); self.assertEqual(len(self.asked), 1, "the list is kept")
     def test_download(self):
         self.go(download=True); self.assertEqual(sorted(os.listdir(os.path.join(self.d, "debian", "a_1%3a1"))), ["a_1.dsc", "a_1.tar.xz"]); self.assertEqual(os.listdir(os.path.join(self.d, "other")), ["k.tgz"])
+    def test_file_known_under_another_name(self):
+        u = next(iter(self.web)); self.web[u] = self.web[u].replace(b'"a_1.tar.xz"', b'"other_9.tar.xz"'); self.go(download=True); self.assertEqual(sorted(os.listdir(os.path.join(self.d, "debian", "a_1%3a1"))), ["a_1.dsc", "a_1.tar.xz"])
     def test_damaged_download(self):
         k = next(u for u in self.web if self.web[u] == b"the source"); self.web[k] = b"something else"
         with self.assertRaises(SystemExit) as c: self.go(download=True)

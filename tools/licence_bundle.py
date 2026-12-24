@@ -181,9 +181,9 @@ def sources_md(parts, src, where=""):
     for p in parts:
         if p.get("sources"): t += [f"- **{p['name']}** {p['version']} ({p['licence']}):"] + [f"  - {s['url']}" for s in p["sources"]]
     done = {s for p in parts for s in [p["name"]] if p.get("sources")}
-    t += [f"- {p['name']} {p['version']}: {p['source']} ({p['licence']})" for p in parts if p["name"] not in done and p["source"]]
+    t += [f"- {' '.join(filter(None, (p['name'], p['version'])))}: {p['source']} ({p['licence']})" for p in parts if p["name"] not in done and p["source"]]
     if src:
-        t += ["", "## Debian packages", "", "Every package was taken unchanged from Debian. Each line is one source package, and what was built from it.", ""]
+        t += ["", "## Debian packages", "", "The packages come unchanged from Debian; our settings are in `image/` of the DDayOS source. Each line is one source package, and what was built from it.", ""]
         t += [f"- [{n} {v}]({debian_page(n, v)}): {', '.join(b)}" for (n, v), b in src.items()]
     return "\n".join(t) + "\n"
 
@@ -222,13 +222,16 @@ def save(f, path):
         if f.get(kind) and digest(path + ".part", kind) != f[kind]: raise SystemExit(f"checksum mismatch: {f['url']}")
     os.replace(path + ".part", path)
 def check_dsc(folder):
-    """The .dsc file of a Debian source names the others with their sha256."""
+    """The .dsc file of a Debian source names the others with their sha256. The snapshot site may know the same file under another name: put that right."""
+    have = {digest(os.path.join(folder, n), "sha256"): n for n in os.listdir(folder)}
     for d in os.listdir(folder):
         if d.endswith(".dsc"):
             with open(os.path.join(folder, d), encoding="utf8", errors="replace") as f: t = f.read()
             m = re.search(r"^Checksums-Sha256:\s*\n((?: .*\n?)+)", t, re.M)
             for want, _, n in (l.split() for l in (m[1].splitlines() if m else [])):
-                if digest(os.path.join(folder, os.path.basename(n)), "sha256") != want: raise SystemExit(f"checksum mismatch: {n} in {folder}")
+                n = os.path.basename(n)
+                if want not in have: raise SystemExit(f"checksum mismatch: {n} in {folder}")
+                if have[want] != n: os.replace(os.path.join(folder, have[want]), os.path.join(folder, n))
 def fetch_sources(dest, src, parts, download):
     os.makedirs(dest, exist_ok=True); cache = os.path.join(dest, "sources.json"); known = {}
     if os.path.exists(cache): known = {(s["name"], s["version"]): s["files"] for s in load(cache)["debian"] if s["files"]}

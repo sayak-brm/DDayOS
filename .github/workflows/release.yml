@@ -34,7 +34,9 @@ jobs:
         env: { SOURCES_IN: "Copies of all these source files are in ddayos-sources.tar.00, .01 and so on of the same release. To join them: cat ddayos-sources.tar.* > ddayos-sources.tar" }
       - name: Source code of the free programs, beside the programs (docs/LICENCES.md says why). About 6 GB
         run: |
-          rm -rf work/image; python3 tools/licence_bundle.py work/folder --live work/live --fetch-sources work/sources --download | tail -3
+          set -o pipefail; rm -rf work/image
+          python3 tools/licence_bundle.py work/folder --live work/live --fetch-sources work/sources --download > sources.log || { tail -20 sources.log; exit 1; }
+          tail -3 sources.log
           tar -C work -cf - sources | split -b 1900M -d - out/ddayos-sources.tar.; ls -l out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: base, path: out/*, compression-level: 0, if-no-files-found: error }
