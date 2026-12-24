@@ -44,9 +44,10 @@ jobs:
         if: matrix.name != 'macos'
         working-directory: wizard
         run: |
-          # the helper without its window must refuse and end, not hang
-          p=target/release/ddayos-wizard; [ -e $p ] || p=$p.exe
-          code=0; timeout 20 $p --helper 1 word || code=$?; [ "$code" = 3 ]
+          # the helper without its window must refuse and end, not hang: first the old way (port and word), then a right order with nobody there
+          p=target/release/ddayos-wizard; d=/dev/sdzz; [ -e $p ] || { p=$p.exe; d='\\.\PhysicalDrive63'; }
+          code=0; timeout 20 $p --helper 1 word || code=$?; [ "$code" = 2 ]
+          code=0; timeout 20 $p --helper boot-partition-only "$d" serial=1 bytes=512 00000000000000000000000000000000 none < /dev/null || code=$?; [ "$code" = 3 ]
       - name: Collect
         run: |
           mkdir out; b="wizard/target/${{ matrix.target && format('{0}/', matrix.target) }}release"

@@ -5,7 +5,7 @@ use wizard_core::{check, disks, fetch::*, gpt, helper, make, release, seen, targ
 
 const HELP: &str = "ddayos-stick list
 ddayos-stick make --stick ID --serial SERIAL [options]      ERASES the stick
-ddayos-stick make --image FILE --size BYTES [options]       writes an ordinary file instead
+ddayos-stick make --image FILE --size BYTES [options]       writes an ordinary file instead. A file that is there and is something else: only with --overwrite
 options: --preset lite|standard|full   --region NAME (again for more)   --menu grub|limine   --only ITEM (again; instead of the preset's)
          --no-world  --zoom N  --saved MIB  --base ADDRESS-OR-FOLDER  --key PUBLIC-KEY-FILE  --cache FOLDER
 
@@ -18,6 +18,7 @@ ddayos-stick update --folder F [--stick ID --serial SERIAL] [--add ITEM] [--remo
 
 For make, check and update:
 --key PUBLIC-KEY-FILE  releases of somebody else, signed with this key
+--cache FOLDER         where downloads wait; otherwise in your own cache folder, under ddayos-wizard
 --allow-older          take a release that is older than this wizard or than one used before. A stick is never updated to an older one
 --settings FOLDER      where the wizard remembers which releases it has used; otherwise in your settings folder, under ddayos-wizard";
 fn main() {
@@ -45,7 +46,7 @@ fn newest(one: One, net: &Net) -> Result<(Base, release::Release), String> {
     for n in &rel.notes { println!("NOTE: {n}"); }
     Ok((base, rel))
 }
-fn cache(one: One) -> Result<PathBuf, String> { let c = one("--cache").map_or_else(|| std::env::temp_dir().join("ddayos-wizard"), PathBuf::from); std::fs::create_dir_all(&c).map_err(|e| e.to_string())?; Ok(c) }
+fn cache(one: One) -> Result<PathBuf, String> { let Some(c) = one("--cache").map(PathBuf::from) else { return cache_dir(None) }; std::fs::create_dir_all(&c).map_err(|e| format!("{}: {e}", c.display()))?; Ok(c) }
 /// One line for each step, and one every ten seconds.
 fn teller() -> impl Fn(make::Progress) + Sync {
     let last = std::sync::Mutex::new((String::new(), std::time::Instant::now()));
@@ -67,7 +68,7 @@ fn drive(one: One, folder: &std::path::Path) -> Result<Option<disks::Stick>, Str
 /// For tests: the boot partition in the image file of a stick.
 fn image(one: One) -> Result<Option<(Box<dyn Target>, String)>, String> {
     let Some(f) = one("--image") else { return Ok(None) };
-    let size = std::fs::metadata(&f).map_err(|e| format!("{f}: {e}"))?.len(); let t = FileTarget::open(f.as_ref(), size).map_err(|e| e.to_string())?;
+    let t = FileTarget::existing(f.as_ref()).map_err(|e| format!("{f}: {e}"))?;
     let (at, n) = gpt::boot_part(&t)?; let l = gpt::limine_on(&t).map_err(|e| e.to_string())?;
     Ok(Some((Box::new(Window::new(t, at, n).map_err(|e| e.to_string())?), l)))
 }
@@ -128,7 +129,7 @@ type Go<'a> = &'a dyn Fn(&dyn wizard_core::target::Target, &str) -> Result<(), S
 fn run(one: &dyn Fn(&str) -> Option<String>, go: Go) -> Result<(), String> {
     if let Some(f) = one("--image") {
         let size = one("--size").and_then(|s| s.parse().ok()).ok_or("--size needs a number of bytes")?;
-        return go(&FileTarget::open(f.as_ref(), size).map_err(|e| e.to_string())?, &f)
+        return go(&FileTarget::make(f.as_ref(), size, std::env::args().any(|a| a == "--overwrite")).map_err(|e| e.to_string())?, &f)
     }
     let (id, serial) = (one("--stick").ok_or("Say which stick: see  ddayos-stick list")?, one("--serial").ok_or("Give the serial number too")?);
     let s = disks::list()?.into_iter().find(|s| s.id == id && s.serial == serial).ok_or("There is no such stick.")?;

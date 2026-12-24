@@ -43,12 +43,12 @@ fn work<F>(window: AppHandle, app: &Arc<App>, f: F) -> Res<()> where F: FnOnce(&
     let a = app.clone();
     if a.busy.swap(true, SeqCst) { return Err("It is already working.".into()) }
     a.stop.store(false, SeqCst);
-    let cache = window.path().app_cache_dir().unwrap_or_else(|_| std::env::temp_dir().join("ddayos-wizard"));
+    let cache = window.path().app_cache_dir().ok();
     std::thread::spawn(move || {
         let _awake = awake();
         let last = Mutex::new((String::new(), std::time::Instant::now()));
         let tell = |p: make::Progress| { let mut l = last.lock().unwrap(); let key = format!("{}{}", p.phase, if p.total == 0 { p.what.as_str() } else { "" }); if l.0 != key || l.1.elapsed().as_millis() > 200 { let _ = window.emit("progress", &p); *l = (key, std::time::Instant::now()); } };
-        let r = f(&a, cache, &tell);
+        let r = cache_dir(cache).and_then(|c| f(&a, c, &tell));
         a.busy.store(false, SeqCst);
         let _ = match r { Ok(v) => window.emit("done", v), Err(e) => window.emit("failed", json!({"message": e, "stopped": e == STOPPED})) };
     });

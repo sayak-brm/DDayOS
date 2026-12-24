@@ -84,7 +84,7 @@ fn read(f: &Path) -> Copy {
     match std::fs::File::open(f).and_then(|h| h.take((1 << 20) + 1).read_to_end(&mut b)) { Ok(n) if n <= 1 << 20 => Book::parse(&b), Err(e) if e.kind() == ErrorKind::NotFound => Copy::Missing, _ => Copy::Broken }
 }
 /// Beside the old file, then in its place: whoever reads it finds the old one or the new one, never half of one.
-fn write(f: &Path, b: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write(f: &Path, b: &[u8]) -> std::io::Result<()> {
     let t = f.with_extension(format!("{}.tmp", hex(&crate::random::<4>())));
     let r = std::fs::File::options().write(true).create_new(true).open(&t).and_then(|mut h| { h.write_all(b)?; h.sync_all() }).and_then(|()| std::fs::rename(&t, f));
     if r.is_err() { let _ = std::fs::remove_file(&t); }

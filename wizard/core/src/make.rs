@@ -16,7 +16,8 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
 use std::time::Instant;
 
-const MARK_AT: u64 = 1024 * 512; // in the empty space before the first partition
+pub(crate) const MARK_AT: u64 = 1024 * 512; // in the empty space before the first partition
+pub(crate) const MARK: &str = "DDayOS stick in progress";
 const WORLD_ZOOM: u8 = 8;
 const CHUNK: usize = 4 << 20;
 
@@ -225,7 +226,7 @@ pub fn run(j: &Job, sel: &Selection, t: &dyn Target, stick: &str) -> Res<()> {
     let plan = sha(format!("{list:?}{}", old.seed).as_bytes());
 
     // Is this the stick we were working on? Then its marker is still there.
-    let mut mark = vec![0u8; 4096]; let m = format!("DDayOS stick in progress {plan}"); mark[..m.len()].copy_from_slice(m.as_bytes());
+    let mut mark = vec![0u8; 4096]; let m = format!("{MARK} {plan}"); mark[..m.len()].copy_from_slice(m.as_bytes());
     let mut b = vec![0u8; 4096];
     let going_on = old.plan == plan && old.boot | old.meta | !old.items.is_empty() | !old.maps.is_empty() && t.read(MARK_AT, &mut b).is_ok() && b == mark;
     if !going_on {
@@ -240,7 +241,7 @@ pub fn run(j: &Job, sel: &Selection, t: &dyn Target, stick: &str) -> Res<()> {
         t.write(MARK_AT, &mark).map_err(&e)?;
     }
     let journal = Mutex::new(old);
-    let save = || -> Res<()> { let _ = t.flush(); let b = serde_json::to_vec(&*journal.lock().unwrap()).map_err(|e| e.to_string())?; let p = j.journal.with_extension("new"); std::fs::write(&p, b).and_then(|_| std::fs::rename(&p, &j.journal)).map_err(text("The progress could not be noted on this PC")) };
+    let save = || -> Res<()> { t.flush().map_err(text("Writing to the stick failed"))?; let b = serde_json::to_vec(&*journal.lock().unwrap()).map_err(|e| e.to_string())?; crate::seen::write(&j.journal, &b).map_err(text("The progress could not be noted on this PC")) };
     save()?;
 
     // ---- write

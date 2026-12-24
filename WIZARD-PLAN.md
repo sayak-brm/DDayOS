@@ -87,7 +87,7 @@ Works by keyboard and screen reader, dark by default, in the DDayOS look.
 
 Looked at and not chosen: egui (small, but the design would be built twice), Qt (large, more licence work), Electron (over 100 MB), PowerShell or Python windows (weak on one system or the other).
 
-**Two programs.** The window runs without administrator rights. A small helper does the disk work and is the only part that asks for them. It accepts a short, fixed list of commands, and repeats every safety check itself.
+**Two programs.** The window runs without administrator rights. A small helper does the disk work and is the only part that asks for them. It accepts a short, fixed list of commands, and repeats every safety check itself. What the person agrees to (erase the whole stick, or only the boot partition; which drive, serial number and size) stands on its command line and cannot be changed afterwards. The two prove themselves to each other before anything is opened; how, and what this cannot stop, is at the top of `wizard/core/src/helper.rs`.
 
 ## 5. What the building PC needs
 
@@ -125,7 +125,7 @@ What this needs from the project: a build of the base pack for each release, a s
 The same rules as `write-image.ps1` and `write-image.sh`, now in the helper:
 
 - Only removable USB drives. Never the system disk, a boot disk or a disk with a page file.
-- Disk number **and** serial number must match, checked again right before the first write.
+- Disk number **and** serial number must match, checked again right before the first write, on the drive as it was opened. The old partition table stays until then.
 - No serial number, or two sticks with the same one: refused until the others are unplugged.
 - The stick is at least as large as the plan. Over 2 TB is refused.
 - The user confirms by typing. No “do not ask again”.
