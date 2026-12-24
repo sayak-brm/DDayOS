@@ -195,3 +195,10 @@ fn only_our_own_appimage_is_started_as_root() {
 }
 #[cfg(target_os = "linux")]
 fn me_now() -> std::path::PathBuf { super::me().unwrap() }
+/// The real start, only where it raises no question: as root. This test program knows nothing of "--helper" and ends at once, and that must be noticed.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_helper_that_ends_at_once_is_noticed() {
+    if unsafe { libc::geteuid() } != 0 { return }
+    let t = Instant::now(); let e = start_with(&stick(), Part::Look, &wire::elevate).err().unwrap(); assert!(e.starts_with("Permission was not given"), "{e}"); assert!(t.elapsed().as_secs() < 20);
+}
