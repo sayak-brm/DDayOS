@@ -26,4 +26,6 @@ For the project owner. GitHub builds everything; only you can sign it.
 6. Try the wizard from the draft on a real stick: put all files of the draft into one folder and start it with `--base FOLDER`.
 7. Publish the draft. The wizard always uses the newest published release.
 
+**Before 23 March 2027:** GitHub's `ubuntu-22.04`, which builds the wizard for Linux, goes away. The plan is written in `.github/workflows/wizard.yml`.
+
 GitHub takes less than 2 GiB for one file. The boot system is about 1.6 GB now; `tools/make_release.py` cuts anything above 1.9 GB into parts, and the wizard joins them.
