@@ -97,13 +97,15 @@ fn update(one: One, all: &dyn Fn(&str) -> Vec<String>, has: &dyn Fn(&str) -> boo
     let mut plan = update::plan(&found, &rel, &wanted)?;
     for c in &mut plan.changes { if (c.id == "boot" || c.id == "programs") && has("--repair") { c.kind = c.id.clone(); } if c.id == "boot" && has("--no-boot") { c.kind = "keep".into(); } }
     println!("\nTo DDayOS {}:", rel.version);
-    for c in &plan.changes { println!("  {:8} {}  {}{}{}", c.kind, c.title, if c.kind == "keep" { c.from.clone() } else { format!("{} -> {}", if c.from.is_empty() { "-" } else { &c.from }, if c.to.is_empty() { "-" } else { &c.to }) }, if c.download > 0 { format!("  {}", gb(c.download)) } else { String::new() }, if c.delete_first && c.kind != "keep" { "  NO ROOM FOR OLD AND NEW: the old one is deleted first. If the download stops, it is missing until you go on." } else { "" }); }
+    for c in &plan.changes { println!("  {:8} {}  {}{}{}", c.kind, c.title, if c.kind == "keep" { c.from.clone() } else { format!("{} -> {}", if c.from.is_empty() { "-" } else { &c.from }, if c.to.is_empty() { "-" } else { &c.to }) }, if c.download > 0 { format!("  {}", gb(c.download)) } else { String::new() }, if c.delete_first && c.kind != "keep" { "  NO ROOM FOR OLD AND NEW: the old one is deleted first. If the download stops, it is missing until you go on." } else { "" });
+        for n in &c.damaged { println!("             damaged or changed, and {}: {n}", if c.kind == "remove" { "deleted now" } else { "replaced now" }); } }
     println!("Free afterwards: about {:.2} GB", plan.room_after as f64 / 1e9);
     if !plan.problem.is_empty() { return Err(plan.problem) }
     if plan.changes.iter().all(|c| c.kind == "keep") { if !found.unfinished { println!("Everything is up to date."); return Ok(()) } println!("Nothing of this changes. What the last update left on the stick is tidied up{}.", if found.waiting > 0 { format!(", {} of downloads", gb(found.waiting)) } else { String::new() }); }
     if has("--dry-run") { println!("Only a look: nothing was changed."); return Ok(()) }
     let boot = plan.changes.iter().any(|c| c.kind == "boot"); if boot && let Some(e) = no_drive { return Err(e) }
     if let Some(s) = stick.as_ref().filter(|_| boot) { println!("The boot partition of this drive is written last: {} {} serial {} {}. Do not pull it out then.", s.id, s.name, s.serial, gb(s.size)); }
+    if plan.changes.iter().any(|c| c.kind != "keep" && !c.damaged.is_empty()) { println!("If you changed one of the files marked as damaged or changed yourself, copy it into my-files first: what is in it now will be lost."); }
     println!("Your own files stay as they are. Type  yes  to go on:");
     let mut l = String::new(); std::io::stdin().read_line(&mut l).map_err(|e| e.to_string())?;
     if l.trim() != "yes" { return Err("Nothing was changed.".into()) }

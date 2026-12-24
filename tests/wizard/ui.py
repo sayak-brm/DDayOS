@@ -186,6 +186,10 @@ with sync_playwright() as p:
         g = page(found={**same, "begun": begun, "unfinished": True, "waiting": 3 * 10**10, "free": 4 * 10**10, "items": [on("zimgit-knots_en_2024-08")]}); g.check("[value=update]"); nxt(g, "Stick"); nxt(g, "On it now"); ready(g); t = g.inner_text("#screen"); check("what waits on the stick is not called free", "10.0 GB, and 30.0 GB more" in t and "did not finish" in t, t[:400]); nxt(g, "Contents"); nxt(g, "Changes"); g.wait_for_selector("text=30.0 GB of its downloads"); shot(g, "35-tidy-up") if begun else None; nxt(g, "Update")
         check("the tidying is started, with a plan that changes nothing", all(c["kind"] == "keep" for c in calls(g, "start_update")[0]["plan"]["changes"])); emit(g, "done"); to(g, "Done"); check("and it claims no more than that", title(g) == "The stick is tidied up"); g.close()
 
+    # ---- a repair names every file whose present content is lost
+    g = page(found=same); g.check("[value=check]"); nxt(g, "Stick"); nxt(g, "Check"); emit(g, "done", {**GOOD, "damaged": ["START-HERE.html", "guides/<b>water</b>.html"]}); to(g, "Report"); g.click("#next"); to(g, "On it now"); nxt(g, "Contents"); nxt(g, "Changes"); g.wait_for_selector(".paths"); t = g.inner_text("#screen")
+    check("the files a repair replaces are named before it starts", "START-HERE.html" in t and "guides/<b>water</b>.html" in t and "2 files are damaged" in t and "my-files first" in t, t[:500]); shot(g, "36-repair-names"); g.close()
+
     # ---- another stick comes into the place of the first one: its choices and its damage do not count for the new one
     A, B = ONE[0], {**ONE[0], "serial": "CC22DD33", "name": "Second stick"}; few = {**same, "volume": "a", "items": same["items"][:2]}; many = {**same, "volume": "b"}; knots = "zimgit-knots_en_2024-08"
     def swap(g, s): g.evaluate("s => { fake.F.sticks = [s]; }", s); until(g, "s => stick?.serial === s", s["serial"])
