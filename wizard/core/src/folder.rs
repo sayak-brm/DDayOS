@@ -307,7 +307,7 @@ pub fn begin_stage(root: &Path, needed: &dyn Fn(&Path) -> bool) -> Res<()> {
 pub fn end_stage(root: &Path) -> Res<()> {
     let own = open_stage(root).map_or(vec![], |s| s.0);
     // the lists first: left behind, they would count more than the real ones
-    for p in own.iter().filter(|p| p.ends_with(NEWEST)).chain(own.iter().filter(|p| !p.ends_with(NEWEST))) { rm(p).map_err(|e| format!("The update is done and right, but the folder {STAGE} on the stick could not be emptied: {e}. Start the update once more, it ends there."))?; }
+    for p in own.iter().filter(|p| p.ends_with(NEWEST)).chain(own.iter().filter(|p| !p.ends_with(NEWEST))) { rm(p).map_err(|e| format!("Everything that was to be on the stick is there and right, but the folder {STAGE} on it could not be emptied: {e}. Start the update once more: it then only tidies up."))?; }
     let _ = fs::remove_dir(root.join(STAGE)); settle(root); Ok(())
 }
 /// Is something of ours in the staging folder?

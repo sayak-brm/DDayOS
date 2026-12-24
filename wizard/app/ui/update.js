@@ -31,9 +31,9 @@ async function present(s) {
   if (found.changed?.length && !repair?.tried) warn(`Since the check, ${count(found.changed.length, "file was", "files were")} changed or replaced: ${some(found.changed)}. What the check said about ${found.changed.length === 1 ? "it" : "them"} does not count any more. Check the stick again to be sure.`);
   const start = compare(found), now = [...had.items.keys()];
   if (!pick) pick = start; else pick.items = [...new Set([...pick.items, ...now.filter(i => !shown?.items.has(i))])].filter(i => item(i) || had.items.has(i)); // looked at again: what came meanwhile stays, what nobody has any more cannot
-  shown = { volume: found.volume, items: new Set([...now, ...(shown?.items || [])]) }; if (found.begun?.length) s.append(el("p", { className: "warn", textContent: "The last update of this stick did not finish. Its choices are ticked in the next step, so you can go on with it." }));
+  shown = { volume: found.volume, items: new Set([...now, ...(shown?.items || [])]) }; if (found.begun?.length) s.append(el("p", { className: "warn", textContent: "The last update of this stick did not finish. Its choices are ticked in the next step, so you can go on with it." })); else if (found.unfinished) s.append(el("p", { className: "warn", textContent: "The last update of this stick did not finish. Go on to the step “Changes” to end it." }));
   const newer = [...had.items.values()].filter(i => item(i.wanted) && i.size && (i.id !== i.wanted || i.version !== item(i.wanted).version)).length, same = found.version === rel.version;
-  wait.replaceWith(facts(["Stick", `${stick.name}, ${gb(stick.size)}, serial number ${stick.serial}`], ["DDayOS", `${found.version || "version not known"}${found.made ? `, made ${day(found.made)}` : ""}`], ["Newest release", same ? "The same as on the stick" : rel.version], ["Newer editions", newer ? `for ${count(newer, "part", "parts")}` : "none"], ["Boot menu", { grub: "GRUB", limine: "Limine" }[found.menu] || "not known"], ["Free", gb(found.free)]));
+  wait.replaceWith(facts(["Stick", `${stick.name}, ${gb(stick.size)}, serial number ${stick.serial}`], ["DDayOS", `${found.version || "version not known"}${found.made ? `, made ${day(found.made)}` : ""}`], ["Newest release", same ? "The same as on the stick" : rel.version], ["Newer editions", newer ? `for ${count(newer, "part", "parts")}` : "none"], ["Boot menu", { grub: "GRUB", limine: "Limine" }[found.menu] || "not known"], ["Free", found.waiting ? `${gb(found.free - found.waiting)}, and ${gb(found.waiting)} more when the last update is ended` : gb(found.free)]));
   const row = (title, small, size) => el("div", { className: "row" }, el("div", {}, title, small && el("small", { textContent: small })), el("span", { textContent: gb(size) }));
   const group = (title, l, rows, open) => l.length && s.append(el("details", { open }, el("summary", {}, title, el("span", { textContent: `${l.length}, ${gb(l.reduce((a, x) => a + x.size, 0))}` })), el("div", { className: "in" }, rows)));
   const all = [...had.items.values()];
@@ -53,6 +53,10 @@ async function changes(s) {
   if (turn !== mine) return;
   for (const c of plan.changes) if (c.kind === "keep" && c.id === "boot" && repair?.boot) { c.kind = c.id; c.download = rel.boot.parts.reduce((a, p) => a + p.size, 0); plan.download += c.download; }
   const work = plan.changes.filter(c => c.kind !== "keep"), keep = plan.changes.filter(c => c.kind === "keep"), first = work.filter(c => c.delete_first && c.kind !== "remove");
+  if (!work.length && !plan.problem && found.unfinished) {
+    wait.textContent = "Nothing is added, replaced or deleted."; $("next").textContent = "Tidy up the stick"; $("next").disabled = false; onNext = () => begin("start_update", { plan, stick });
+    s.append(el("p", { textContent: `The last update of this stick did not finish${found.waiting ? `, and ${gb(found.waiting)} of its downloads are still there. With these choices they are not needed` : ""}. “Tidy up the stick” removes what it left. Your own files stay.` })); return;
+  }
   if (!work.length && !plan.problem) {
     wait.textContent = "Nothing. This stick already has all of it, in the newest editions."; $("next").textContent = "Check the stick";
     $("next").disabled = false; onNext = () => begin("start_check", { stick }, "check"); return;
@@ -70,7 +74,9 @@ async function changes(s) {
 }
 const remarks = () => said.length ? [el("h2", { textContent: "Please note" }), el("ul", { className: "remarks" }, said.map(t => el("li", { textContent: t })))] : [];
 function updated(s) {
-  s.append(el("h1", { textContent: said.length ? "The update is done" : "The stick is up to date" }), el("p", { className: "lead", textContent: (said.length ? "Not everything went as planned. Read the notes below. " : "") + "Everything new was read back from the stick and is right. Eject it the usual way before you pull it out." }), el("p", { textContent: "Your own files and the encrypted area were not touched. To test the parts that did not change as well, check the whole stick." }), ...remarks());
+  const tidied = plan?.changes.every(c => c.kind === "keep");
+  if (tidied) s.append(el("h1", { textContent: "The stick is tidied up" }), el("p", { className: "lead", textContent: "What the last update left is gone. Nothing else was changed. Eject the stick the usual way before you pull it out." }), ...remarks());
+  else s.append(el("h1", { textContent: said.length ? "The update is done" : "The stick is up to date" }), el("p", { className: "lead", textContent: (said.length ? "Not everything went as planned. Read the notes below. " : "") + "Everything new was read back from the stick and is right. Eject it the usual way before you pull it out." }), el("p", { textContent: "Your own files and the encrypted area were not touched. To test the parts that did not change as well, check the whole stick." }), ...remarks());
   const b = el("button", { type: "button", textContent: "Check the whole stick", onclick: () => begin("start_check", { stick }, "check") });
   s.append(el("div", { className: "file" }, b)); $("next").textContent = "Back to the start"; onNext = restart;
 }

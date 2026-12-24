@@ -58,6 +58,9 @@ pub struct Found {
     #[serde(default)] pub damaged: Vec<String>,
     /// Files that a check called damaged and that somebody touched since. They are not in `damaged`: nobody knows what is in them now.
     #[serde(default)] pub changed: Vec<String>,
+    /// An update did not finish and left something behind, and how many bytes of downloads wait there; `free` counts them as free. Then a plan is worth
+    /// running even if nothing in it changes: it tidies up. `begun` alone does not say this, as it can be an empty list.
+    #[serde(default)] pub unfinished: bool, #[serde(default)] pub waiting: u64,
     /// Which stick this is and what is on it (`folder::mark`), its volume alone, and serial number and size of the drive. The plan keeps the first and
     /// the last, and is carried out only where they still fit.
     #[serde(default)] pub mark: String, #[serde(default)] pub volume: String, #[serde(default)] pub drive: String,
@@ -126,7 +129,7 @@ pub fn look(folder: &Path) -> Res<Found> {
     Ok(Found { version: if p.is_empty() || b.is_empty() { String::new() } else if order(&p, &b) == Some(Ordering::Less) { p } else { b }, made,
         items, lost, damaged: vec![],
         maps: l.maps().into_iter().map(|(title, date, file)| HaveMap { title, date, size: size(&file) }).collect(),
-        free: folder::free(&root)? + folder::waiting(&root), menu: l.menu(), folder: folder.display().to_string(), signed: l.signed(), changed: vec![], mark: folder::mark(&root, &l), volume: folder::volume(&root), drive: String::new() })
+        free: folder::free(&root)? + folder::waiting(&root), menu: l.menu(), folder: folder.display().to_string(), signed: l.signed(), changed: vec![], unfinished: folder::unfinished(&root), waiting: folder::waiting(&root), mark: folder::mark(&root, &l), volume: folder::volume(&root), drive: String::new() })
 }
 /// What an update that did not finish was to put on this stick. Empty when there is none.
 pub fn begun(folder: &Path) -> Vec<String> {
@@ -282,7 +285,7 @@ fn work(job: &Job, plan: &UpdatePlan, root: PathBuf, stick: &folder::Volume, ope
     if do_programs && programs.delete_first && !one_by_one { return Err(less.into()) }
     let ids = now.changes.iter().filter(|c| c.kind != "remove").map(|c| c.id.clone()).collect();
     now.changes.retain(|c| ["add", "replace", "remove"].contains(&c.kind.as_str()));
-    if now.changes.is_empty() && !do_programs && !do_boot { if folder::begun(&root) { let mut l = Lists::read(&root)?; if let Some(m) = l.manifest.as_object_mut() { m.shift_remove("update"); } if !stick.still() { return Err(GONE.into()) } l.next.clear(); l.save(&root)?; folder::end_stage(&root)?; } (j.tell)(Progress { phase: "done", done: 0, total: 0, what: String::new() }); return Ok(()) }
+    if now.changes.is_empty() && !do_programs && !do_boot { if folder::begun(&root) { let mut l = Lists::read(&root)?; if let Some(m) = l.manifest.as_object_mut() { m.shift_remove("update"); } if !stick.still() { return Err(GONE.into()) } l.next.clear(); l.save(&root)?; } if folder::unfinished(&root) { if !stick.still() { return Err(GONE.into()) } folder::end_stage(&root)?; } (j.tell)(Progress { phase: "done", done: 0, total: 0, what: String::new() }); return Ok(()) }
     let mut w = Run { j, lists: Lists::read(&root)?, root, stick, ids, agreed: HashMap::new(), one_by_one, done: Cell::new(0), total: Cell::new(0) };
     for n in &damaged { w.agree(n)?; }
 

@@ -562,3 +562,14 @@ fn a_damaged_file_with_another_number_is_still_repaired() {
     let done = AtomicBool::new(false); let (r, seen) = l.go_while(&p, &no_boot, &|p| if p.phase == "update" && p.done > 5 << 20 && !done.swap(true, SeqCst) { let t = fs::metadata(&at).unwrap().modified().unwrap(); let c = l.dir.join("copy"); fs::copy(&at, &c).unwrap(); let f = File::options().write(true).open(&c).unwrap(); f.set_modified(t).unwrap(); drop(f); fs::rename(&c, &at).unwrap(); });
     r.unwrap(); assert!(done.load(SeqCst)); assert!(notes(&seen).is_empty(), "{:?}", notes(&seen)); l.finished("0.2.0"); assert!(l.read(n).unwrap() == data(4, 9 << 20));
 }
+/// A document was being added, and that was stopped. The person takes its tick away again: nothing is left to change, but the parts have to go.
+#[test]
+fn a_download_that_is_taken_back_leaves_nothing() {
+    let mut l = updated(); let i = l.item("big", "1", "docs/zim/big.zim", &data(7, 40 << 20)); l.rel.items.push(i); let mut w = WANT_NEW.to_vec(); w.push("big"); let p = l.plan(&w); assert!(!look(&l.stick).unwrap().unfinished);
+    let stop = AtomicBool::new(false); let base = Base::Dir(l.dir.clone()); let tell = |p: Progress| if p.phase == "update" && p.done >= 32 << 20 { stop.store(true, SeqCst) };
+    assert_eq!(run_on(&Job { net: &l.net, base: &base, release: &l.rel, cache: l.dir.clone(), journal: l.dir.join("j"), stop: &stop, tell: &tell }, &p, &l.stick, &no_boot).unwrap_err(), STOPPED);
+    let f = look(&l.stick).unwrap(); assert!(f.unfinished && f.waiting >= 32 << 20, "{f:?}"); let p = l.plan(WANT_NEW); assert!(all_keep(&p)); l.go_with(&p, 0, &no_boot).0.unwrap(); let f = look(&l.stick).unwrap(); assert!(!f.unfinished && f.waiting == 0); l.finished("0.2.0");
+    // only parts without lists, or lists that name nothing: the same
+    let root = folder::root(&l.stick).unwrap(); folder::begin_stage(&root, &|_| true).unwrap(); fs::write(folder::staged(&root, "docs/zim/big.zim", &"a".repeat(64)), b"left").unwrap(); assert!(begun(&l.stick).is_empty() && look(&l.stick).unwrap().unfinished); l.go_with(&l.plan(WANT_NEW), 0, &no_boot).0.unwrap(); l.finished("0.2.0");
+    folder::begin_stage(&root, &|_| true).unwrap(); Lists::read(&root).unwrap().save(&root).unwrap(); assert!(begun(&l.stick).is_empty() && look(&l.stick).unwrap().unfinished); l.go_with(&l.plan(WANT_NEW), 0, &no_boot).0.unwrap(); l.finished("0.2.0");
+}
