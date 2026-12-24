@@ -240,7 +240,7 @@ pub fn run(j: &Job, sel: &Selection, t: &dyn Target, stick: &str) -> Res<()> {
         t.write(MARK_AT, &mark).map_err(&e)?;
     }
     let journal = Mutex::new(old);
-    let save = || -> Res<()> { let _ = t.flush(); let b = serde_json::to_vec(&*journal.lock().unwrap()).map_err(|e| e.to_string())?; let p = j.journal.with_extension("new"); std::fs::write(&p, b).and_then(|_| std::fs::rename(&p, &j.journal)).map_err(text("The progress could not be noted on this PC")) };
+    let save = || -> Res<()> { t.flush().map_err(text("Writing to the stick failed"))?; let b = serde_json::to_vec(&*journal.lock().unwrap()).map_err(|e| e.to_string())?; let p = j.journal.with_extension("new"); std::fs::write(&p, b).and_then(|_| std::fs::rename(&p, &j.journal)).map_err(text("The progress could not be noted on this PC")) };
     save()?;
 
     // ---- write

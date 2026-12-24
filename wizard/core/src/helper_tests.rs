@@ -28,7 +28,7 @@ fn line() -> (Wire, Wire) {
     let mut run = begin(&mut d, &a, move |mut w, _| { w.write_all(b"\n").unwrap(); tx.send(w).unwrap() }).unwrap(); run.alive = Box::new(|| true);
     let mut w = loop { if let Some(w) = d.look(&run).unwrap() { break w } }; w.read_exact(&mut [0]).unwrap(); (w, rx.recv().unwrap())
 }
-fn remote(t: Arc<Mem>) -> (Remote, std::thread::JoinHandle<()>) { let (a, mut b) = line(); let size = t.size(); (Remote { s: Mutex::new(a), size }, std::thread::spawn(move || { let _ = serve(&mut b, &t); })) }
+fn remote(t: Arc<Mem>) -> (Remote, std::thread::JoinHandle<()>) { let (a, mut b) = line(); let size = t.size(); (Remote::new(a, size), std::thread::spawn(move || { let _ = serve(&mut b, &t); })) }
 
 #[test]
 fn blocks_go_there_and_back() {
@@ -151,4 +151,29 @@ fn the_way_of_macos() {
     d.who = me; let c = wire_macos::reach(&way).unwrap(); let mut s = d.look(&none).unwrap().unwrap(); let h = std::thread::spawn(move || answer(c, &Order::new(Part::Look, &stick()), &proof("w"), &|_| Err("no stick".into())));
     assert_eq!(read_line(&mut s).unwrap(), json!({"helper": 2})); send_line(&mut s, &json!({"word": "w"})).unwrap(); assert_eq!(read_line(&mut s).unwrap(), json!({"error": "no stick"})); assert_eq!(h.join().unwrap(), 4);
     drop(d); assert!(!std::path::Path::new(&way).exists()); assert!(wire_macos::reach("s").is_err());
+}
+
+/// A flush took longer than the window waits: the late answer must not be taken for the answer to the next request.
+#[test]
+fn after_an_error_the_line_is_dead() {
+    let t = Arc::new(Mem(Mutex::new(vec![0; 1 << 20]), AtomicUsize::new(0), Duration::from_millis(1500))); let (r, h) = remote(t); r.patience(Duration::from_millis(500));
+    let d: Vec<u8> = (0..4096u32).map(|i| (i % 251) as u8).collect(); r.write(0, &d).unwrap(); let e = r.flush().unwrap_err().to_string(); assert!(e.contains("did not answer"), "{e}");
+    std::thread::sleep(Duration::from_millis(1500)); let mut b = vec![0; 4096]; for _ in 0..3 { assert!(r.read(0, &mut b).is_err()); assert!(r.write(0, &d).is_err()); assert!(r.flush().is_err()); assert!(r.finish().is_err()); } assert!(b.iter().all(|x| *x == 0));
+    h.join().unwrap(); // and the helper has ended, although the window is still there
+}
+#[test]
+fn odd_answers_end_the_line() {
+    let long = [&[1u8][..], &5000u32.to_le_bytes(), &[0; 5000]].concat(); let cut = [&[1u8][..], &50u32.to_le_bytes(), b"half"].concat();
+    for says in [vec![7], long, cut, vec![]] {
+        let (a, mut b) = line(); let h = std::thread::spawn(move || { let mut q = [0; 13]; b.read_exact(&mut q).unwrap(); let _ = b.write_all(&says); if says.len() > 9 { let _ = b.write_all(&[0; 600]); } });
+        let r = Remote::new(a, 1 << 20); assert!(r.read(0, &mut [0; 512]).is_err()); h.join().unwrap(); assert!(r.read(0, &mut [0; 512]).is_err());
+    }
+    // a refusal is an answer like any other: it goes on
+    let (r, h) = remote(mem(4096)); let r = Remote { size: 1 << 20, ..r }; assert!(r.read(4096, &mut [0; 512]).unwrap_err().to_string().contains("bad place")); r.read(0, &mut [0; 512]).unwrap(); drop(r); h.join().unwrap();
+}
+#[test]
+fn the_helper_flushes_in_portions() {
+    let t = mem(1 << 20); let (r, h) = remote(t.clone()); let d = vec![1; 1 << 20];
+    for _ in 0..100 { r.write(0, &d).unwrap(); } assert_eq!(t.1.load(SeqCst), 3); r.flush().unwrap(); assert_eq!(t.1.load(SeqCst), 4);
+    for _ in 0..31 { r.write(0, &d).unwrap(); } assert_eq!(t.1.load(SeqCst), 4); r.write(0, &d).unwrap(); assert_eq!(t.1.load(SeqCst), 5); drop(r); h.join().unwrap();
 }

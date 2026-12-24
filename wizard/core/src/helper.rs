@@ -34,6 +34,8 @@ use wire::{Door, Wire};
 
 const MOST: usize = 8 << 20;
 const LINE: usize = 4096;
+/// The helper brings what was written onto the stick after so many bytes. Otherwise gigabytes gather in memory and one flush takes minutes.
+const PORTION: usize = 32 << 20;
 
 /// What the helper may do, in the words the person sees.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -90,16 +92,16 @@ fn answer(mut s: Wire, order: &Order, sum: &str, open: Open) -> i32 {
 }
 /// Requests: one letter, place (8 bytes), length (4 bytes), data for a write. Answer: 0 and data, or 1 and a sentence.
 fn serve(s: &mut Wire, t: &dyn Target) -> io::Result<()> {
-    let mut buf = vec![0u8; MOST];
+    let mut buf = vec![0u8; MOST]; let mut waiting = 0;
     loop {
         let mut h = [0u8; 13];
         s.read_exact(&mut h)?;
         let (at, len) = (u64::from_le_bytes(h[1..9].try_into().unwrap()), u32::from_le_bytes(h[9..13].try_into().unwrap()) as usize);
         if len > MOST { return Err(io::ErrorKind::InvalidData.into()) }
         let r = match h[0] {
-            b'W' => { s.read_exact(&mut buf[..len])?; t.write(at, &buf[..len]).map(|_| 0) }
+            b'W' => { s.read_exact(&mut buf[..len])?; t.write(at, &buf[..len]).and_then(|()| { waiting += len; if waiting >= PORTION { waiting = 0; t.flush()?; } Ok(0) }) }
             b'R' => t.read(at, &mut buf[..len]).map(|_| len),
-            b'F' => t.flush().map(|_| 0),
+            b'F' => { waiting = 0; t.flush().map(|_| 0) }
             b'E' => t.finish().map(|_| 0),
             _ => return Err(io::ErrorKind::InvalidData.into()),
         };
@@ -107,21 +109,29 @@ fn serve(s: &mut Wire, t: &dyn Target) -> io::Result<()> {
     }
 }
 
-/// So long the window waits for one answer.
-const PATIENCE: Duration = Duration::from_secs(120);
-/// The window's side: a stick reached through the helper.
-pub struct Remote { s: Mutex<Wire>, size: u64 }
+/// So long the window waits for one answer. A helper that ended is noticed at once; this is only for one that hangs. `PORTION` keeps a flush far below it.
+const PATIENCE: Duration = Duration::from_secs(300);
+/// The window's side: a stick reached through the helper. After any error of the line it is closed for good: a late answer would be
+/// taken for the answer to the next request.
+pub struct Remote { s: Mutex<Option<Wire>>, size: u64 }
 impl Remote {
+    fn new(s: Wire, size: u64) -> Remote { s.patience(Some(PATIENCE)); Remote { s: Mutex::new(Some(s)), size } }
+    #[cfg(test)] fn patience(&self, t: Duration) { self.s.lock().unwrap().as_ref().unwrap().patience(Some(t)) }
     fn call(&self, op: u8, at: u64, len: usize, data: &[u8], into: &mut [u8]) -> io::Result<()> {
-        let mut s = self.s.lock().unwrap();
-        let gone = |_| io::Error::other("the helper program ended. Was the stick pulled out?");
+        let mut g = self.s.lock().unwrap();
+        let gone = || io::Error::other("the helper program ended. Was the stick pulled out?");
+        let r = Self::ask(g.as_mut().ok_or_else(gone)?, op, at, len, data, into);
+        match r { Ok(None) => Ok(()), Ok(Some(m)) => Err(io::Error::other(m)), Err(e) => { *g = None; Err(if matches!(e.kind(), io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock) { io::Error::other("the stick did not answer for a long time. Pull it out, plug it in again and start again") } else { gone() }) } }
+    }
+    /// One request and its answer: nothing, or the sentence of a refusal. An error: nobody knows any more what comes next on the line.
+    fn ask(s: &mut Wire, op: u8, at: u64, len: usize, data: &[u8], into: &mut [u8]) -> io::Result<Option<String>> {
         let mut h = [0u8; 13]; h[0] = op; h[1..9].copy_from_slice(&at.to_le_bytes()); h[9..].copy_from_slice(&(len as u32).to_le_bytes());
-        s.write_all(&h).map_err(gone)?; s.write_all(data).map_err(gone)?;
-        let mut c = [0u8; 1]; s.read_exact(&mut c).map_err(gone)?;
-        if c[0] == 0 { return s.read_exact(into).map_err(gone) }
-        let mut n = [0u8; 4]; s.read_exact(&mut n).map_err(gone)?;
-        let mut m = vec![0u8; (u32::from_le_bytes(n) as usize).min(4096)]; s.read_exact(&mut m).map_err(gone)?;
-        Err(io::Error::other(String::from_utf8_lossy(&m).into_owned()))
+        s.write_all(&h)?; s.write_all(data)?;
+        let mut c = [0u8; 1]; s.read_exact(&mut c)?;
+        match c[0] { 0 => { s.read_exact(into)?; return Ok(None) } 1 => {} _ => return Err(io::ErrorKind::InvalidData.into()) }
+        let mut n = [0u8; 4]; s.read_exact(&mut n)?; let n = u32::from_le_bytes(n) as usize; if n > LINE { return Err(io::ErrorKind::InvalidData.into()) }
+        let mut m = vec![0u8; n]; s.read_exact(&mut m)?;
+        Ok(Some(String::from_utf8_lossy(&m).into_owned()))
     }
 }
 impl Target for Remote {
@@ -161,7 +171,7 @@ fn start_with(stick: &disks::Stick, part: Part, start: Start) -> Res<(Remote, St
     let a = read_line(&mut s).map_err(text("The helper ended"))?;
     if let Some(e) = a["error"].as_str() { return Err(e.into()) }
     let size = a["size"].as_u64().filter(|n| a["ok"] == json!(true) && if part == Part::Whole { *n == stick.size } else { (512..=stick.size).contains(n) }).ok_or("The helper gave an odd answer.")?;
-    Ok((Remote { s: Mutex::new(s), size }, a["limine"].as_str().unwrap_or("").into()))
+    Ok((Remote::new(s, size), a["limine"].as_str().unwrap_or("").into()))
 }
 
 fn me() -> Res<std::path::PathBuf> { std::env::var_os("APPIMAGE").map(Into::into).map_or_else(|| std::env::current_exe().map_err(|e| e.to_string()), Ok) }
