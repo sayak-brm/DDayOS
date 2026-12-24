@@ -54,12 +54,14 @@ pub fn good_id(id: &str) -> bool {
     let (start, ok): (&str, fn(&u8) -> bool) = if cfg!(windows) { ("\\\\.\\PhysicalDrive", u8::is_ascii_digit) } else if cfg!(target_os = "macos") { ("disk", u8::is_ascii_digit) } else { ("/dev/", u8::is_ascii_alphanumeric) };
     id.strip_prefix(start).is_some_and(|n| (1..=if cfg!(target_os = "linux") { 32 } else { 3 }).contains(&n.len()) && n.as_bytes().iter().all(ok))
 }
-/// Look again, and open the stick only if exactly this one is still there and nothing speaks against it.
+const OTHER: &str = "A different drive is in that place now. Nothing was written.";
+/// Look again, and open the stick only if exactly this one is still there and nothing speaks against it. Each system then makes sure that
+/// what it has opened is this stick, as it may be swapped between looking and opening.
 pub fn open(id: &str, serial: &str, size: u64) -> Res<Box<dyn Target>> { system::open(&same(id, serial, size)?) }
 fn same(id: &str, serial: &str, size: u64) -> Res<Stick> {
     if !good_id(id) { return Err("Odd drive name. Nothing was written.".into()) }
     let s = list()?.into_iter().find(|s| s.id == id).ok_or("The stick is no longer there. Nothing was written.")?;
-    if serial.is_empty() || s.serial != serial || s.size != size { return Err("A different drive is in that place now. Nothing was written.".into()) }
+    if serial.is_empty() || s.serial != serial || s.size != size { return Err(OTHER.into()) }
     if !s.problem.is_empty() { return Err(format!("{} Nothing was written.", s.problem)) }
     Ok(s)
 }
@@ -70,7 +72,12 @@ pub fn open_boot(id: &str, serial: &str, size: u64, write: bool) -> Res<(Box<dyn
     let disk = system::peek(&s)?;
     let (start, len) = crate::gpt::boot_part(&*disk)?;
     let limine = crate::gpt::limine_on(&*disk).map_err(crate::text("Reading from the stick failed"))?;
-    Ok((if write { system::open_part(&s, start, len)? } else { Box::new(Window::new(disk, start, len).map_err(|e| e.to_string())?) }, limine))
+    Ok((if write {
+        let part = system::open_part(&s, start, len)?;
+        // held now: is it still the place the table names?
+        if crate::gpt::boot_part(&*system::peek(&s)?)? != (start, len) { return Err(OTHER.into()) }
+        part
+    } else { Box::new(Window::new(disk, start, len).map_err(|e| e.to_string())?) }, limine))
 }
 /// Do both paths lead to the same folder?
 pub fn same_folder(a: &std::path::Path, b: &std::path::Path) -> bool { matches!((std::fs::canonicalize(a), std::fs::canonicalize(b)), (Ok(a), Ok(b)) if a == b) }

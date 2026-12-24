@@ -65,6 +65,15 @@ struct Raw { file: File, size: u64 }
 const BLKRRPART: libc::c_ulong = 0x125F;
 const BLKFLSBUF: libc::c_ulong = 0x1261;
 
+/// A name can go to another stick between looking and opening. The kernel does not give the number of an open drive to another one,
+/// so: is the name still this open drive, does it have this size, and is the drive of that name the right one by all rules?
+fn still(mut file: File, path: &str, s: &Stick, size: u64) -> Res<File> {
+    if !is_at(&file, path) || io::Seek::seek(&mut file, io::SeekFrom::End(0)).ok() != Some(size) { return Err(super::OTHER.into()) }
+    super::same(&s.id, &s.serial, s.size)?; Ok(file)
+}
+fn is_at(file: &File, path: &str) -> bool { use std::os::unix::fs::{FileTypeExt, MetadataExt}; matches!((file.metadata(), std::fs::metadata(path)), (Ok(a), Ok(b)) if a.file_type().is_block_device() == b.file_type().is_block_device() && (a.dev(), a.ino(), a.rdev()) == (b.dev(), b.ino(), b.rdev())) }
+#[test] fn an_open_drive_is_known_again() { let f = File::open("/dev/null").unwrap(); assert!(is_at(&f, "/dev/null")); assert!(!is_at(&f, "/dev/zero")); assert!(!is_at(&f, "/dev/sdzz")); assert!(still(f, "/dev/null", &Stick { id: "/dev/null".into(), ..Default::default() }, 0).is_err()); }
+
 pub fn open(s: &Stick) -> Res<Box<dyn Target>> {
     // Unmount whatever the desktop mounted by itself.
     let mounts = std::fs::read_to_string("/proc/self/mounts").unwrap_or_default();
@@ -74,13 +83,13 @@ pub fn open(s: &Stick) -> Res<Box<dyn Target>> {
     }
     // O_EXCL: the kernel refuses if anything still uses the drive
     let file = File::options().read(true).write(true).custom_flags(libc::O_EXCL).open(&s.id).map_err(|e| match e.raw_os_error() { Some(libc::EBUSY) => "The stick is in use by another program. Close it and try again. Nothing was written.".to_string(), _ => format!("The stick could not be opened: {e}") })?;
-    Ok(Box::new(Raw { file, size: s.size }))
+    Ok(Box::new(Raw { file: still(file, &s.id, s, s.size)?, size: s.size }))
 }
 /// The whole drive, only for reading. Nothing is unmounted.
 pub fn peek(s: &Stick) -> Res<Box<dyn Target>> {
     let file = File::open(&s.id).map_err(|e| format!("The stick could not be opened: {e}"))?;
     unsafe { libc::ioctl(file.as_raw_fd(), BLKFLSBUF as _, 0) }; // the drive and its partitions are remembered apart: forget what was read before an update
-    Ok(Box::new(Raw { file, size: s.size }))
+    Ok(Box::new(Raw { file: still(file, &s.id, s, s.size)?, size: s.size }))
 }
 /// One partition through its own device: the kernel keeps everything else out of reach, and the other partitions stay mounted.
 pub fn open_part(s: &Stick, start: u64, len: u64) -> Res<Box<dyn Target>> {
@@ -92,7 +101,7 @@ pub fn open_part(s: &Stick, start: u64, len: u64) -> Res<Box<dyn Target>> {
     let busy = "The boot partition is in use by another program. Close it and try again. The boot partition was not changed.";
     for m in std::fs::read_to_string("/proc/self/mounts").unwrap_or_default().lines().filter_map(|l| l.split(' ').next()).filter(|d| *d == dev) { if !Command::new("umount").arg(m).status().is_ok_and(|s| s.success()) { return Err(busy.into()) } }
     let file = File::options().read(true).write(true).custom_flags(libc::O_EXCL).open(&dev).map_err(|e| if e.raw_os_error() == Some(libc::EBUSY) { busy.into() } else { format!("The boot partition could not be opened: {e}") })?;
-    Ok(Box::new(Part(Raw { file, size: len })))
+    Ok(Box::new(Part(Raw { file: still(file, &dev, s, len)?, size: len })))
 }
 struct Part(Raw);
 impl Target for Part {

@@ -51,7 +51,14 @@ pub fn find() -> Res<Vec<Found>> {
     Ok(out)
 }
 struct Raw { file: File, size: u64, id: String }
-pub fn peek(s: &Stick) -> Res<Box<dyn Target>> { Ok(Box::new(Raw { file: File::open(format!("/dev/r{}", s.id)).map_err(|e| format!("The stick could not be opened: {e}"))?, size: s.size, id: s.id.clone() })) }
+/// A name can go to another stick between looking and opening. An open drive keeps its name, so: has it this size, and is the drive of that name the right one?
+fn still(file: File, s: &Stick, size: u64) -> Res<File> {
+    let (mut block, mut count) = (0u32, 0u64); let fd = std::os::fd::AsRawFd::as_raw_fd(&file);
+    let ok = unsafe { libc::ioctl(fd, 0x4004_6418, &mut block) == 0 && libc::ioctl(fd, 0x4008_6419, &mut count) == 0 }; // DKIOCGETBLOCKSIZE, DKIOCGETBLOCKCOUNT
+    if !ok || count.checked_mul(block as u64) != Some(size) { return Err(super::OTHER.into()) }
+    super::same(&s.id, &s.serial, s.size)?; Ok(file)
+}
+pub fn peek(s: &Stick) -> Res<Box<dyn Target>> { Ok(Box::new(Raw { file: still(File::open(format!("/dev/r{}", s.id)).map_err(|e| format!("The stick could not be opened: {e}"))?, s, s.size)?, size: s.size, id: s.id.clone() })) }
 /// The boot partition through the drive, behind a window. Only that partition is unmounted.
 pub fn open_part(s: &Stick, start: u64, len: u64) -> Res<Box<dyn Target>> {
     if !s.id.strip_prefix("disk").is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit())) { return Err("Odd drive name.".into()) }
@@ -60,13 +67,13 @@ pub fn open_part(s: &Stick, start: u64, len: u64) -> Res<Box<dyn Target>> {
     let part = ids.iter().find(|id| diskutil(&["info", "-plist", id]).is_ok_and(|i| i.as_dictionary().is_some_and(|i| i.get("PartitionMapPartitionOffset").and_then(|v| v.as_unsigned_integer()) == Some(start) && i.get("Size").or(i.get("TotalSize")).and_then(|v| v.as_unsigned_integer()) == Some(len)))).ok_or("The system does not show the boot partition.")?;
     if !Command::new("/usr/sbin/diskutil").args(["unmount", part]).status().is_ok_and(|s| s.success()) { return Err("The boot partition is in use by another program. Close it and try again. The boot partition was not changed.".into()) }
     let file = File::options().read(true).write(true).open(format!("/dev/r{part}")).map_err(|e| format!("The boot partition could not be opened: {e}. macOS may ask you to allow access to removable volumes."))?;
-    Ok(Box::new(Window::new(Raw { file, size: len, id: s.id.clone() }, 0, len).map_err(|e| e.to_string())?))
+    Ok(Box::new(Window::new(Raw { file: still(file, s, len)?, size: len, id: s.id.clone() }, 0, len).map_err(|e| e.to_string())?))
 }
 pub fn open(s: &Stick) -> Res<Box<dyn Target>> {
     if !s.id.strip_prefix("disk").is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit())) { return Err("Odd drive name.".into()) }
     if !Command::new("/usr/sbin/diskutil").args(["unmountDisk", &s.id]).status().is_ok_and(|s| s.success()) { return Err("The stick is in use by another program. Close it and try again. Nothing was written.".into()) }
     let file = File::options().read(true).write(true).open(format!("/dev/r{}", s.id)).map_err(|e| format!("The stick could not be opened: {e}. macOS may ask you to allow access to removable volumes."))?;
-    Ok(Box::new(Raw { file, size: s.size, id: s.id.clone() }))
+    Ok(Box::new(Raw { file: still(file, s, s.size)?, size: s.size, id: s.id.clone() }))
 }
 impl Target for Raw {
     fn size(&self) -> u64 { self.size }
