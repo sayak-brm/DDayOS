@@ -305,3 +305,87 @@ Try means: start llama.cpp on the card in its own process, with the time limits 
 3. **Try Mesa 26.1.6 from backports** (`mesa-vulkan-drivers`, `libgl1-mesa-dri` and what they need) on one real PC with an RTX 2000 to 4000 card, against 25.0.7. It also changes the AMD and Intel drivers, so those need the boot tests again. [Backports](https://backports.debian.org/) are tested less than stable.
 4. Leave the kernel at 6.12. The backports kernel would add RTX 5000 cards, but changes often. Perhaps later as a second boot entry.
 5. Still open: a measurement on a real PC. The RTX 3090 PC used so far, started from the stick, would answer it.
+
+## 5. The other open points in the spec
+
+### 5a. The certificates that expired in 2026, and PCs that refuse the stick
+
+**Answer: the expiry itself breaks nothing. But two groups of PCs refuse our stick with Secure Boot on, and one of them is growing.**
+
+| What the PC trusts | Our stick (Debian's shim 16.1, signed twice) |
+|---|---|
+| 2011 certificate only (older PCs, never updated) | Starts, **except on some PCs with faulty firmware** (below) |
+| 2011 and 2023 | Starts, with the same exception |
+| 2023 third-party certificate only | Starts |
+| **Only Windows' own certificates** | **Refused** until the owner switches on the third-party certificate. Our Hyper-V test showed exactly this |
+
+**What the sources say**
+
+- **The certificate for Linux loaders ended on 27 June 2026.** [Microsoft](https://techcommunity.microsoft.com/blog/LinuxandOpenSourceBlog/what-it-teams-need-to-know-about-linux-secure-boot-certificates-expiring-in-2026/4530725): "Expiration alone does not stop anything from booting", because the firmware does not look at the date. "There is also no current plan to revoke" it.
+- Since 26 June Microsoft [signs only with the 2023 certificate](https://techcommunity.microsoft.com/blog/hardware-dev-center/signing-with-the-new-2023-microsoft-uefi-certificates-what-submitters-need-to-kn/4455787).
+  **We conclude:** a future Debian shim made after that date can carry only the 2023 signature, and then old PCs without an update will refuse new DDayOS releases. Keep the shim 16.1 files.
+- Debian 13 has the shim with both signatures since [version 1.51~1+deb13u1 of 22 June 2026](https://metadata.ftp-master.debian.org/changelogs/main/s/shim-signed/stable_changelog). This fits what we measured on our own file.
+
+**Group 1: faulty firmware that cannot handle two signatures.** This is new and touches us directly.
+
+| PC | Report |
+|---|---|
+| Asus K551 / S551 laptop | [Debian bug 1138983](https://bugs.debian.org/1138983), June 2026 |
+| Lenovo ThinkCentre M73, also with the last firmware | [Debian bug 1142417](https://bugs.debian.org/1142417), July to November 2026: "Secure Boot Violation. Invalid signature detected" |
+| An HP business PC (model not read) | [Proxmox forum](https://forum.proxmox.com/threads/secure-boot-violation-invalid-signature-detected-after-upgrading-to-proxmox-9-2.183779/), 2026 |
+
+- On both Debian machines, the shim with **one** signature started, with either certificate. Debian keeps those single files in its [source package](https://sources.debian.org/src/shim-signed/1.51~1+deb13u1/): `shimx64.efi.signed.MS-2011` and `.MS-2023`.
+- Debian has [thought about](https://bugs.debian.org/1139248) choosing by itself, but does nothing until more PCs are reported. It also keeps a list of such PCs; its wiki did not let us read the page by program.
+- **We conclude:** these look like PCs from about 2013 to 2018, the very ones people keep as spare PCs. How many there are is not known.
+
+**Group 2: PCs that ship without trust for the third-party certificate**
+
+- "Secured-core" PCs: Microsoft [requires](https://learn.microsoft.com/en-us/windows-hardware/design/device-experiences/oem-highly-secure-11) "3rd party UEFI CA not trusted by default, with BIOS option for enabling trust". [Lenovo ThinkPads since 2022](https://www.theregister.com/2022/07/11/lenovo_secured_core/) are the best known.
+- **New:** for PCs sold with Windows 11 25H2 or later, Microsoft's [guide for makers](https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/windows-secure-boot-key-creation-and-management-guidance) (1.6) names **only** "Windows UEFI CA 2023" as the normal content. The third-party certificates are an "alternative configuration" that makers "may" use for PCs meant to support Linux.
+  **We conclude:** more and more new PCs will refuse the stick at first. What each maker really does was not found.
+- Some PCs have [no such certificate built in at all](https://docs.matrix42.com/en_US/3604148_computer-does-not-boot-with-secure-boot-enabled), so there is no switch. There the owner must add the certificate by hand or switch Secure Boot off.
+
+**What to change**
+
+1. **Put the shim with one signature on the stick as well**, as a second start file in its own folder with its own copy of GRUB, for example `EFI/one-signature/`. Many PCs can start a chosen file from their firmware menu. Better: let the wizard ask "Did the PC say *Invalid signature*?" and swap the main file for the 2011 one.
+2. README, "Boot from it": explain the two messages. "Invalid signature" on an **old** PC: use the other start file. On a **new** PC: switch on the third-party certificate. The name differs by maker, for example "Allow Microsoft 3rd Party UEFI CA" (Lenovo) or "Enable MS UEFI CA key" (HP), from [this list](https://docs.matrix42.com/en_US/3604148_computer-does-not-boot-with-secure-boot-enabled).
+3. Warn about BitLocker there: changing these settings can make Windows ask for the recovery key. Look it up first.
+4. Test plan: add one PC from before 2018 and one sold in 2026.
+5. Record the shim version of every release. Watch for the first Debian shim with only the 2023 signature.
+
+### 5b. Memtest86+ with Secure Boot
+
+**Answer: it does not start while Secure Boot is on. And our boot menu has no memory test at all, although the spec lists one.**
+
+- Debian: [bug 1032375](https://bugs.debian.org/1032375), "bad shim signature", open since 2023. The [request for a signature review](https://github.com/rhboot/shim-review/issues/314) is still open too. Debian 13 has version 7.20.
+- The makers: "Memtest86+ v9.00 and newer are signed, [but not by Microsoft yet](https://www.memtest.org/)". Their notes for [9.10 of 3 December 2026](https://github.com/memtest86plus/memtest86plus/releases/tag/v9.10) say that talks with Microsoft go on.
+- In our files: `memtest86+` is in `image/packages.list`, but `image/grub.cfg` has no entry for it, and the image is built with `--memtest none`. So the package is on the stick and cannot be started.
+
+**What to change:** add a menu entry that GRUB shows only when Secure Boot is off (it already knows, by `$lockdown`), and otherwise a line that says why it is missing. Limine can start it too. If that is not worth the work, remove the package. When Microsoft signs it, take the new version.
+
+### 5c. More than one partition on a stick in older Windows
+
+**Answer: yes, older Windows shows only the first one. Windows 10 since version 1703 (April 2017) shows all.** Our order, with the data first, is right.
+
+- [Günter Born, 2017](https://borncity.com/win/2017/04/22/windows-10-version-1703-usb-stick-multi-partition-support/): "In Windows versions prior to Version 1703, only the first partition will be recognized". No page by Microsoft was found. One [forum report](https://www.elevenforum.com/t/windows-11-only-allowing-access-to-first-partition-on-usb-sticks.18333/) says Windows 11 shows only the first, others there disagree.
+- **We conclude** for today's Windows: it may give the boot partition a letter, and may offer to format the encrypted one, which it cannot read. The test plan already asks for that. **Not settled by reading:** whether our partition types prevent it.
+
+### 5d. Intel Macs
+
+**Answer: older ones probably yes; those with Apple's T2 chip only after changing two settings, and then with a USB keyboard and mouse.** Nobody has tried it with DDayOS.
+
+| Mac | Start from the stick |
+|---|---|
+| Intel, before the T2 chip (roughly up to 2017) | No Secure Boot check. Hold [**Option**](https://support.apple.com/en-us/102603) while switching on and pick the stick. We conclude it should start; Wi-Fi may be missing |
+| Intel with T2 ([list by Apple](https://support.apple.com/en-us/103265): MacBook Pro and Air 2018 to 2020, Mac mini 2018, iMac 2020, iMac Pro, Mac Pro 2019) | Off by default. In [Startup Security Utility](https://support.apple.com/en-us/102522) set "No Security" and allow external media |
+| Apple silicon | No |
+
+- On T2 Macs, the T2 Linux project says that Apple's check refuses ["even shim-signed GRUB"](https://wiki.t2linux.org/guides/preinstall/), and that ordinary Linux images need "an external USB keyboard and mouse".
+- **What to change:** the table in the spec (done) and one line in the README. Do not promise it before a test.
+
+### 5e. Not settled
+
+| Point in the spec | Why |
+|---|---|
+| Unpacked program sizes, size of our host program for each system, file system overhead (section 3) | Can be measured in any finished build. This worktree has none |
+| Licence questions (sections 9 and 10) | With a colleague |
