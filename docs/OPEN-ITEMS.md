@@ -68,3 +68,120 @@ Notes:
 3. Tauri has a [place for a signing command](https://tauri.app/distribute/sign/windows/), so the installer and the program inside it are both signed.
 4. After the first signed build, repeat the USB test with the Defender rule on, and write the result into MEASUREMENTS.md. Until then do not promise that signing solves it.
 5. README: say that Smart App Control blocks unsigned programs without a "run anyway".
+
+## 2. The key that signs releases
+
+### Answer
+
+- **Fix before making the key: the command in RELEASING.md makes a key that our wizard cannot read.** Since version 2.0.0 (5 December 2026) minisign makes a new kind of key by default. Add `-E`.
+- **Keep minisign and an ordinary key file with a passphrase, made and used on a computer without network.** Add a **second key, the backup key**, made on the same day and stored somewhere else. No hardware key, no splitting.
+- **Going back to an old signed list is not handled.** The wizard accepts any list the key has ever signed, however old.
+- **Changing the key is not handled.** The wizard has exactly one key built in. Lost key: old wizards never see a new release. Stolen key: nothing can tell them.
+- Both gaps are cheap to close **before the first release**, and awkward afterwards. The design is below.
+
+### The new minisign
+
+**Source:** the [release notes of 2.0.0](https://github.com/jedisct1/minisign/releases/tag/2.0.0): "New key pairs now use SLH-DSA", signatures go into `.minisig2`, and "`minisign -G -E` creates a new Ed25519 key pair". The newest is 2.0.1 of 8 December 2026.
+
+**Checked in our code:** the wizard locks `minisign-verify` 0.2.5. Its source knows only the old kind (Ed25519) and returns `UnsupportedAlgorithm` for others. Support for the new kind came with 0.3; [0.3.2 is from 10 December 2026](https://crates.io/crates/minisign-verify/versions).
+So a key made by following RELEASING.md with today's minisign ends in "The key in this wizard is damaged". `cargo test` would not notice, because its test uses its own old key. The file name would be wrong too: the wizard asks for `release.json.minisig`.
+
+**We conclude:** stay with Ed25519 for now. The new kind protects against future quantum computers, which is no danger to a list that is replaced every few months. The new crate version is only two weeks old.
+
+| minisign | Make the key | Sign |
+|---|---|---|
+| 2.0 or newer | `minisign -G -E -p ... -s ...` | `minisign -Sm release.json -s KEYFILE` |
+| 0.12 or older (does not know `-E`) | `minisign -G -p ... -s ...` | the same |
+
+Check in both cases: the public key must start with **`RW`**. `U0` is the new kind and will not work.
+
+### How to keep the key
+
+| Way | Theft | Loss | Work for each release | Verdict |
+|---|---|---|---|---|
+| **Key file with a passphrase, on a PC without network** | Needs the file and the passphrase | Covered by copies | Carry one small file there and back | **Choose this** |
+| Hardware key (YubiKey) | Best: [the key cannot be read out](https://docs.yubico.com/hardware/yubikey/yk-tech-manual/yk5-intro.html) | For that very reason no copy. Needs a second one | Plug in, touch | minisign has no support. A [request from 2021](https://github.com/jedisct1/minisign/issues/100) ended with a prototype. We would need another signature format |
+| Key split into parts (for example any 2 of 3) | One part is useless | One part may be lost | All parts come together on one PC each time | Too much for one person. Useful for a team |
+| **Two whole keys: one for releases, one for backup** | The backup key can replace a stolen release key | The backup key can replace a lost one | None. The backup key stays in the drawer | **Add this** |
+
+The PC without network can be any PC started from a DDayOS or Debian stick with the network cable out and Wi-Fi off. Then nothing of the key stays on that PC.
+
+### What the wizard checks today
+
+From `wizard/core/src/release.rs` and `wizard/app/src/main.rs`:
+
+| Case | Handled? | Why |
+|---|---|---|
+| Changed list, wrong key, missing signature | **Yes** | Refused, with tests |
+| Old signature style | **Yes** | `verify(..., false)` refuses it |
+| Changed or damaged pack | **Yes** | Checksums come from the signed list |
+| **An older list with its real signature** | **No** | `version` is shown but never compared. Nothing is remembered from last time |
+| Someone keeps serving the same old list and hides new ones | **No** | The list has no date |
+| **New key** | **No** | One `KEY`, built in when compiling |
+| Stolen key | **No** | No way to cancel it |
+
+How bad is it? The list comes over HTTPS from GitHub, so a stranger on the network cannot swap it. An attacker needs the project's GitHub account, or must give someone a folder to use with `--base`. Then an old release with known holes goes through as good. Not urgent, but real.
+
+### Design A: no way back
+
+1. `release.json` gets two required fields: `"serial": 12` (a whole number, one higher for each release) and `"made": "2027-01-15"`.
+   `tools/make_release.py` writes them. The release workflow stops if the serial is not higher than that of the last published release.
+2. The wizard has the serial of its own release built in (`LEAST`). A lower one is refused: "This release is older than your wizard."
+3. The wizard remembers the highest serial it has accepted, **together with the key that signed it**, in its settings folder. Lower than that: refused, with both dates shown. The same number is fine.
+4. An older release on purpose is possible only with `--allow-older` on the command line, never by a button.
+5. If the list is over 12 months old by the PC's clock, the wizard says so and goes on. It is a warning only, because a wrong clock must not lock anyone out.
+6. `manifest.json` on the stick keeps the serial. When "update a stick" is built, it compares with that too.
+
+Why the key is remembered with the number: a thief could sign a list with a gigantic number, and then every honest later release would look old. After a key change, counting starts again. [The Update Framework](https://theupdateframework.github.io/specification/latest/) (5.3) has the same rule for the same reason.
+
+### Design B: changing the key
+
+Two public keys are built into the wizard: `release-key.pub` signs every release, `backup-key.pub` signs only a **key notice**.
+
+```json
+{ "format": 1, "number": 1, "made": "2027-06-01",
+  "release_key": "RW... the new release key",
+  "reason": "The first key was lost." }
+```
+
+1. The notice is `keys.json` with `keys.json.minisig`, signed by the **backup key**. It exists only after a change, and is then part of every later release.
+2. The wizard asks for `keys.json` first. Not there: use the newest notice it has stored, or else its built-in key.
+3. There: it must be signed by the built-in backup key, and `number` must not be lower than the one stored or built in. Then its `release_key` **replaces** the release key. The old one is no longer accepted.
+4. If `keys.json` is there but wrong, stop. Never fall back to the old key.
+5. Then check `release.json` with the key found this way, and apply design A.
+6. The next wizard has the new release key and the notice number built in.
+
+| What happened | What the owner does | Old wizards |
+|---|---|---|
+| Release key lost | Make a new one, sign a notice with the backup key | Go on working |
+| Release key stolen | The same, at once. Delete bad releases, write a security notice on the project page | Refuse the thief's lists as soon as they have seen the notice |
+| Backup key lost | Make a new backup key, put it into the next wizard | Go on working, but cannot take a later key change |
+| Backup key stolen, or both keys lost | New wizard with two new keys, and tell people to download it | Must be replaced |
+
+**What this cannot do:** a wizard that has never seen the notice, and is given a folder or a hijacked page without it, still trusts the stolen key. Only a new wizard helps then. A code-signed wizard (section 1) makes that swap safer.
+
+**Tests to write:** older serial, same serial, serial older than the wizard, old list over 12 months, notice signed by the release key (refuse), notice with a lower number (refuse), old key after a notice (refuse), huge serial followed by a key change (accept), damaged notice (refuse).
+
+### Step by step for the owner
+
+Nothing here has been done. No key was made.
+
+1. Get minisign for the offline PC and check its version with `minisign -v`.
+2. Start a PC from a Linux stick. No cable, Wi-Fi off.
+3. Make both keys, with **two different** strong passphrases:
+   ```
+   minisign -G -E -p release-key.pub -s ddayos-release.key
+   minisign -G -E -p backup-key.pub  -s ddayos-backup.key
+   ```
+4. Look into both `.pub` files. The second line must start with `RW`.
+5. Try them: sign any small file with each key, and check it with `minisign -Vm FILE -p release-key.pub`.
+6. Copy `ddayos-release.key` to two USB sticks, and `ddayos-backup.key` to two other ones. Keep the backup key in **another building**.
+7. Write both passphrases on paper, apart from the sticks. Without its passphrase a key is lost.
+8. Carry only the two `.pub` files to the normal PC and put them into the repository.
+9. Once a year: read both sticks of each key, and sign a test file with each.
+
+### What to change in the project
+
+1. RELEASING.md, step 1: add `-E`, the `RW` check and the second key. **Do this before the owner makes a key.**
+2. The `key` job in `release.yml`: also stop if the key does not start with `RW`.
+3. Designs A and B in the wizard. The fields must be in the format of the **first** release, because older wizards cannot be taught later.
