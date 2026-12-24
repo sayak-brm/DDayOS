@@ -89,7 +89,7 @@ CUDA builds are left out. The Windows one needs about 0.6 GiB of downloads, and 
 
 ## 4. Layout and access
 
-GPT partition table, in this order (older Windows versions may show only the first partition of a removable stick [U]):
+GPT partition table, in this order. Windows before version 10 1703 (April 2017) [shows only the first partition](https://borncity.com/win/2017/04/22/windows-10-version-1703-usb-stick-multi-partition-support/) of a removable stick, so the data comes first:
 
 | # | Format | Size | Holds |
 |---|---|---|---|
@@ -121,7 +121,7 @@ DDAYOS/
 | ZIM docs, by kiwix-serve in the browser | Yes | Yes | Yes | Yes |
 | Local chat (llama.cpp) | Yes | Yes | No: no current official build | Yes |
 | Remote API chat, sandboxed programs | Yes | Yes | Yes | Yes |
-| Boot from the stick | Yes | No | [U] | Yes |
+| Boot from the stick | Yes | No | Not tried. Before the T2 chip: probably. With [T2](https://support.apple.com/en-us/103265) (2018 to 2020): only after [allowing it](https://support.apple.com/en-us/102522), and [with a USB keyboard](https://wiki.t2linux.org/guides/preinstall/) | Yes |
 
 This table is the target. Each "Yes" must pass the test plan before we claim it.
 
@@ -136,10 +136,11 @@ This table is the target. Each "Yes" must pass the test plan before we claim it.
 - **Secure Boot stays on.** We use Debian's own signed shim, GRUB and kernel, unchanged. Debian says disabling Secure Boot
   ["is not required when running standard kernels provided by Debian"](https://wiki.debian.org/SecureBoot).
 - Debian 13 ships shim 16.1. The shim in our trial image carries [both the 2011 and 2023](https://wiki.debian.org/SecureBoot/CAChanges) Microsoft signatures (checked). It booted to the login screen in a virtual machine with Secure Boot firmware; no real PC was tried.
-- Some PCs need "Allow Microsoft 3rd-party UEFI CA" switched on in firmware settings.
+- The 2011 certificate ended on 27 June 2026. [That stops no PC from starting](https://techcommunity.microsoft.com/blog/LinuxandOpenSourceBlog/what-it-teams-need-to-know-about-linux-secure-boot-certificates-expiring-in-2026/4530725). But a few older PCs with faulty firmware [refuse a shim with two signatures](https://bugs.debian.org/1139248) ("Invalid signature"); a copy with one signature starts there. Not on the stick yet.
+- Some PCs need "Allow Microsoft 3rd-party UEFI CA" switched on in firmware settings: [Secured-core PCs](https://learn.microsoft.com/en-us/windows-hardware/design/device-experiences/oem-highly-secure-11), and probably more and more PCs [sold with Windows 11 25H2 or later](https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/windows-secure-boot-key-creation-and-management-guidance). Details: [open items, 5a](docs/OPEN-ITEMS.md#5-the-other-open-points-in-the-spec).
 - **Two boot menus.** Debian's signed shim and GRUB always start first on UEFI. If the stick was made with Limine and Secure Boot is off, GRUB hands over to Limine; PCs without UEFI start Limine from the first sector and a small partition in the gap before the data. Limine has no Microsoft signature, and signing it with an own key would mean enrolling that key on every PC. The choice is one sector, `live/bootmenu.cfg`.
 - Ventoy is not used: it needs a [key enrolled once on every PC](https://www.ventoy.net/en/doc_secure.html), and by default it then lets unsigned files boot.
-- Boot menu: **normal (nothing saved)**, **with saved data (asks for passphrase)**, **safe graphics, CPU only**, **memory test** (Secure Boot support [U]).
+- Boot menu: **normal (nothing saved)**, **with saved data (asks for passphrase)**, **safe graphics, CPU only**, **memory test** (not in the menu yet; [Memtest86+ does not start with Secure Boot on](https://bugs.debian.org/1032375)).
 - Saved data uses live-boot's [LUKS persistence](https://live-team.pages.debian.net/live-manual/html/live-manual/customizing-run-time-behaviours.en.html). Only the home folder and network settings are saved, not the whole system.
 
 ## 5. Documents
@@ -190,7 +191,7 @@ Load one model at a time, with `--load-mode none`, so model data is not re-read 
 4. Always offer a "CPU only" switch (`--device none`).
 
 - **Plugged in:** uses the PC's own GPU driver. This is the best case for NVIDIA cards such as the RTX 3090.
-- **Booted:** uses Debian's open Mesa drivers. AMD and Intel are expected to work. NVIDIA uses the open NVK driver, whose speed with llama.cpp is [U].
+- **Booted:** uses Debian's open Mesa drivers. AMD and Intel are expected to work. NVIDIA uses the open NVK driver: published tests of newer versions reach about half the speed of NVIDIA's own, less when reading long text. Debian 13's version covers RTX 2000 to 4000 and GTX 1600; other cards use the processor. Not measured by us ([details](docs/OPEN-ITEMS.md#4-nvidia-cards-when-booted-the-open-nvk-driver)).
   NVIDIA's own driver is left out: as an out-of-tree module it would need a key enrolled on every Secure Boot PC.
 
 ## 7. Remote AI services and keys
