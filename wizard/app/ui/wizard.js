@@ -198,7 +198,13 @@ const limine = () => dialog("Before you choose Limine", [
   el("p", { textContent: "With either menu, the DDayOS system file itself is not signature-checked at start." })], [["Use Limine", true], ["Keep GRUB", false, true]]);
 
 // ---- check and erase
-function review(s) {
+async function review(s) {
+  // what will be erased is read once more: something may have come onto the stick since it was chosen, or another one is there
+  const mine = turn; $("next").textContent = "Erase and make"; $("next").disabled = true; let now = null, no = "";
+  try { now = (await invoke("sticks")).find(x => x.id === stick.id && drive(x) === drive(stick)); no = now ? now.problem : "This stick is not in its place any more. Plug it in and try again, or go back and choose another one."; } catch (e) { no = String(e); }
+  if (turn !== mine) return;
+  if (no) { const p = el("p", { className: "bad", textContent: no }); p.setAttribute("role", "alert"); s.append(el("h1", { textContent: "Is this right?" }), p); $("next").textContent = "Try again"; $("next").disabled = false; onNext = () => go(review); return; }
+  take(now);
   const maps = pick.regions.map(regionName), down = rel.boot.parts.concat(rel.pack.parts).reduce((a, p) => a + p.size, 0) + pick.items.reduce((a, i) => a + item(i).size, 0) + mapSize();
   const priv = pick.items.filter(i => item(i).private).length, want = stick.serial.slice(-4), type = el("input", { autocomplete: "off", spellcheck: false, size: 8 }); type.id = "confirm";
   const dl = (...r) => el("dl", {}, r.flatMap(([a, b]) => [el("dt", { textContent: a }), el("dd", { textContent: b })]));

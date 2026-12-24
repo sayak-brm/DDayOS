@@ -67,6 +67,8 @@ fn start(window: AppHandle, app: State<'_, Arc<App>>, selection: make::Selection
         let job = make::Job { net: &a.net, base: &a.base, release: &rel, journal: cache.join("progress.json"), cache, stop: &a.stop, tell };
         if let Some((f, size)) = &a.image { return make::run(&job, &selection, &FileTarget::open(f, *size).map_err(|e| e.to_string())?, &f.display().to_string()).map(|_| Value::Null) }
         let now = still(&stick)?;
+        // the yes to erasing was for what the window showed
+        if now.holds != stick.holds { return Err(format!("What is on this stick changed since you confirmed that it may be erased. On it now: {}. Nothing was written. Look at it, then confirm again.", if now.holds.is_empty() { "it looks empty" } else { &now.holds })) }
         tell(make::Progress { phase: "ask", done: 0, total: 0, what: "Waiting for your permission to write to the stick".into() });
         make::run(&job, &selection, &helper::open(&now)?, &now.serial).map(|_| Value::Null)
     })

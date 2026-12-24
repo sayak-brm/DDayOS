@@ -190,6 +190,10 @@ with sync_playwright() as p:
     g = page(found=same); g.check("[value=check]"); nxt(g, "Stick"); nxt(g, "Check"); emit(g, "done", {**GOOD, "damaged": ["START-HERE.html", "guides/<b>water</b>.html"]}); to(g, "Report"); g.click("#next"); to(g, "On it now"); nxt(g, "Contents"); nxt(g, "Changes"); g.wait_for_selector(".paths"); t = g.inner_text("#screen")
     check("the files a repair replaces are named before it starts", "START-HERE.html" in t and "guides/<b>water</b>.html" in t and "2 files are damaged" in t and "my-files first" in t, t[:500]); shot(g, "36-repair-names"); g.close()
 
+    # ---- the page before erasing shows what is on the stick now, not what was there when it was chosen
+    g = page(); nxt(g, "Stick"); nxt(g, "Preset"); nxt(g, "Contents"); g.evaluate("fake.F.sticks = [{ ...fake.F.sticks[0], holds: 'PHOTOS (exFAT)' }]"); nxt(g, "Check"); g.wait_for_selector("#confirm"); check("what came onto the stick meanwhile is shown before it is erased", "PHOTOS" in g.inner_text("#screen")); g.fill("#confirm", "bb11"); nxt(g, "Make"); check("and the yes is for that", calls(g, "start")[0]["stick"]["holds"] == "PHOTOS (exFAT)")
+    emit(g, "failed", {"message": "x", "stopped": False}); to(g, "Done"); g.evaluate("s => { fake.F.sticks = [s]; }", {**ONE[0], "serial": "CC22DD33"}); g.click("#next"); to(g, "Check"); g.wait_for_selector(".bad"); check("another stick in its place cannot be erased", "not in its place any more" in g.inner_text(".bad") and not g.locator("#confirm").count()); shot(g, "37-gone"); g.close()
+
     # ---- another stick comes into the place of the first one: its choices and its damage do not count for the new one
     A, B = ONE[0], {**ONE[0], "serial": "CC22DD33", "name": "Second stick"}; few = {**same, "volume": "a", "items": same["items"][:2]}; many = {**same, "volume": "b"}; knots = "zimgit-knots_en_2024-08"
     def swap(g, s): g.evaluate("s => { fake.F.sticks = [s]; }", s); until(g, "s => stick?.serial === s", s["serial"])
