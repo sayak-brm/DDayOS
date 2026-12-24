@@ -1,6 +1,6 @@
 # Open items, answered by reading
 
-Desk research, 24 and 25 December 2026. Every web page below was read on those days. Nothing was bought, signed up for or tested.
+Desk research. Every web page below was read on 24 December 2026, except where the text says so. Nothing was bought, signed up for or tested.
 "**Source:**" is what a page says. "**We conclude**" is our own reasoning. The owner's choices are collected in [DECISIONS-NEEDED.md](DECISIONS-NEEDED.md).
 
 ## 1. Code signing on Windows (and macOS)
@@ -34,7 +34,7 @@ Desk research, 24 and 25 December 2026. Every web page below was read on those d
 
 | Option | Individual in India? | Price | Identity check and time | SmartScreen | USB rule, Smart App Control | From GitHub |
 |---|---|---|---|---|---|---|
-| **Certum Open Source, cloud** | **Appears so.** No country list found; passport accepted | [49 euros](https://shop.certum.eu/open-source-code-signing-on-simplysign.html), 1 year | [Automatic check, or photos with a passport](https://support.certum.eu/en/code-signing-required-documents/), plus the address of a public project that names the person. The shop says 1 to 5 days | Trust grows | Helps | No official way. People [type the one-time code by script](https://engineered.at/articles/how-to-automate-signing-your-windows-app-with-certum-s-simplysign-app). Signing by hand on the owner's PC is simple |
+| **Certum Open Source, cloud** | **Appears so.** No country list found; passport accepted | [49 euros](https://shop.certum.eu/open-source-code-signing-on-simplysign.html), 1 year | [Automatic check, or photos with a passport](https://support.certum.eu/en/code-signing-required-documents/), plus the address of a public project that names the person. [1 to 5 days](https://www.certum.eu/en/cert_offer_code_signing/) | Trust grows | Helps | No official way. People [type the one-time code by script](https://engineered.at/articles/how-to-automate-signing-your-windows-app-with-certum-s-simplysign-app). Signing by hand on the owner's PC is simple |
 | Certum Standard, cloud | Appears so | [209 euros](https://shop.certum.eu/standard-code-signing-in-the-cloud.html) | As above, no project needed | Trust grows | Helps | As above |
 | **SSL.com IV** | **Yes**, India is accepted | [$129 a year](https://www.ssl.com/products/software-integrity/code-signing/iv/), plus cloud signing [$20 a month or $180 a year](https://www.ssl.com/guide/esigner-pricing-for-code-signing/), or a USB token for $379 | Government ID, 2 working days | Trust grows | Helps | Yes, official |
 | [SignPath Foundation](https://signpath.org/terms) | Yes, it is about the project and not the person | Free | The project must already be released. Time not stated | Shows "SignPath Foundation" as publisher | Helps, but **only for programs we build ourselves** | Yes, that is how it works. Each release is approved by hand |
@@ -49,13 +49,13 @@ Notes:
 - **One certificate now lasts at most about 15 months** (Certum: [459 days, from 27 February 2026](https://shop.certum.eu/standard-code-signing-in-the-cloud.html)). Files signed **with a timestamp** stay valid afterwards. When renewing, keep the same name in it: that [helps trust carry over](https://textslashplain.com/2024/11/15/best-practices-for-smartscreen-apprep/).
 - All these keys must live in special hardware or in the seller's cloud, so there is no key file to copy.
 - **The certificate shows the owner's legal name to everyone.** Certum writes "Open Source Developer" and the person's name. That is a privacy choice, and only SignPath and possibly the Store avoid it.
-- **Certum does not allow commercial use** of the open source kind. Certum gives no worldwide list, so whether India is accepted is not confirmed. Ask their support before paying.
+- **Certum does not allow commercial use** of the open source kind: such a certificate ["will be revoked"](https://support.certum.eu/en/code-signing-required-documents/). So no selling of sticks with it. Certum gives no worldwide list, so whether India is accepted is not confirmed. Ask their support before paying.
 - **SignPath's terms do not fit the whole stick.** They say "only sign software artifacts built from their own source code". `ddayos.exe` and the wizard fit. `llama-server.exe` and its libraries are built by llama.cpp, whose release workflow [does not sign them](https://github.com/ggml-org/llama.cpp/blob/master/.github/workflows/release.yml), so they would stay blocked by the USB rule.
 - **A disk writing tool can be in the Store.** Rufus is [there](https://apps.microsoft.com/detail/9pc3h3v7q9ch), and its [package file](https://github.com/pbatard/rufus/blob/master/res/appstore/RufusAppxManifest.xml) asks for the `allowElevation` permission. Microsoft reviews that permission, so approval is not certain. A good second step, because it removes the warning completely.
 
 ### macOS in short
 
-- Without Apple's check ("notarisation"), a downloaded program only starts after the user goes to [System Settings, Privacy & Security, Open Anyway](https://support.apple.com/en-us/102445). An Apple engineer confirms that [the old way by Control-click ended with macOS 15](https://developer.apple.com/forums/thread/768376).
+- Without Apple's check ("notarisation"), a downloaded program only starts after the user goes to [System Settings, Privacy & Security, Open Anyway](https://support.apple.com/en-us/102445). According to an Apple engineer, [the old way by Control-click ended with macOS 15](https://developer.apple.com/forums/thread/768376) (seen only as a search excerpt, the page did not open for us).
 - Notarisation needs the Apple Developer Program: [99 USD a year](https://developer.apple.com/programs/enroll/), open to individuals. GitHub's Mac machines can do it.
 - **We conclude:** wait. No Mac has run DDayOS yet, so pay only after someone has tested it on one.
 
@@ -130,7 +130,7 @@ How bad is it? The list comes over HTTPS from GitHub, so a stranger on the netwo
 3. The wizard remembers the highest serial it has accepted, **together with the key that signed it**, in its settings folder. Lower than that: refused, with both dates shown. The same number is fine.
 4. An older release on purpose is possible only with `--allow-older` on the command line, never by a button.
 5. If the list is over 12 months old by the PC's clock, the wizard says so and goes on. It is a warning only, because a wrong clock must not lock anyone out.
-6. `manifest.json` on the stick keeps the serial. When "update a stick" is built, it compares with that too.
+6. `manifest.json` on the stick keeps the serial. "Update a stick" (being built now on the branch `wizard-update`) should compare with it, and refuse to go back.
 
 Why the key is remembered with the number: a thief could sign a list with a gigantic number, and then every honest later release would look old. After a key change, counting starts again. [The Update Framework](https://theupdateframework.github.io/specification/latest/) (5.3) has the same rule for the same reason.
 
@@ -224,7 +224,7 @@ Assumed: every user takes the base pack (2 GB) **or** one country at zoom 14 (ab
 | Service | Storage | 100 | 1,000 | 10,000 | Remarks |
 |---|---|---|---|---|---|
 | **GitHub releases** | 0 | **0** | **0** | **0** | Under 2 GiB for one file, so not for the map |
-| **Cloudflare R2** | [$0.0185 per GB from 1 January 2027](https://developers.cloudflare.com/r2/pricing/) ($0.015 before), 10 GB free | **$2.42** | **$2.42** | **$2.42 to 15** | Downloads free. 10 million reads a month free, then $0.36 per million. Zoom 14 only: about **$1.11** |
+| **Cloudflare R2** | [$0.0185 per GB from 1 January 2027](https://developers.cloudflare.com/r2/pricing/) ($0.015 before), 10 GB free | **$2.42** | **$2.42** | **$2.42 to 17** | Downloads free. 10 million reads a month free, then $0.36 per million. Zoom 14 only: about **$1.11** |
 | Backblaze B2 | [$6.95 per TB](https://www.backblaze.com/cloud-storage/pricing), 10 GB free | $0.91 | $17 | $197 | Downloads free up to 3 times what is stored, then $0.01 per GB |
 | Hetzner Object Storage | [6.49 euros, 1 TB of each included](https://www.hetzner.com/storage/object-storage/) | 6.49 | 7.49 | 25.49 euros | 1 euro for each further TB. Servers in Europe |
 | bunny.net | [$0.01 per GB](https://bunny.net/pricing/storage/) | $2.40 | $11 | $101 | [Volume network](https://bunny.net/pricing/) at $0.005 per GB. Their Asian standard network costs $0.03 per GB |
