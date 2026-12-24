@@ -5,9 +5,58 @@ An offline toolkit on a 32 GB USB stick: Wikipedia's top articles, medical and s
 - **Plugged in:** open it on a running Windows or Linux PC. Nothing is installed.
 - **Booted:** start a PC from it into a small Debian desktop with the same files, everyday programs, compilers and disk recovery tools. Secure Boot stays on.
 
-**Status: early.** It works on Windows 11 and Linux and boots in virtual machines. It has not been booted on a real PC yet, and the macOS programs have never been run. See [MEASUREMENTS.md](MEASUREMENTS.md) for what was tested and [SPEC.md](SPEC.md) for the design.
+![The chat answers from the emergency cards and the library](docs/screenshots/chat.webp)
 
-> The chat can be wrong. Check medical and safety answers in the documents. This is not a replacement for emergency services.
+**Status: early.** It works on Windows 11 and Linux and boots in virtual machines. It has not been booted on a real PC yet, and nothing has been run on a Mac. See [MEASUREMENTS.md](MEASUREMENTS.md) for what was tested and [SPEC.md](SPEC.md) for the design.
+
+> The chat can be wrong. Check medical and safety answers on the emergency cards or in the documents. This is not a replacement for emergency services.
+
+| | |
+|---|---|
+| ![Map with streets, parks and hospitals](docs/screenshots/map.webp) **Maps** of the world, and street maps of the countries you choose | ![Emergency cards](docs/screenshots/cards.webp) **Emergency pages** that open without starting anything |
+| ![Boot menu](docs/screenshots/boot-grub.webp) **Boot menu**, with Secure Boot on | ![Desktop](docs/screenshots/desktop.webp) **Desktop** with everyday programs, compilers and rescue tools |
+
+On a narrow window or a small screen:
+
+<img src="docs/screenshots/chat-phone.webp" width="24%" alt="Chat, narrow"> <img src="docs/screenshots/map-phone.webp" width="24%" alt="Map, narrow"> <img src="docs/screenshots/cards-phone.webp" width="24%" alt="Cards, narrow"> <img src="docs/screenshots/emergency-phone.webp" width="24%" alt="Emergency pages, narrow">
+
+## Make a stick with the wizard
+
+![The wizard: what goes on the stick](docs/screenshots/wizard-contents.webp)
+
+Get it from the [releases page](https://github.com/sayak-brm/DDayOS/releases). **There is no release yet**; until then, build the stick yourself as described below.
+
+1. Start the wizard and choose your stick. Only USB sticks are offered, never a hard disk or the drive of the running system.
+2. Pick a preset: **lite** for 16 GB, **standard** for 32 GB, **full** for 64 GB and more. Then change what you like: models, documents, countries. A bar shows what still fits.
+3. Confirm with the last 4 characters of the stick's serial number. **Everything on the stick is erased.**
+4. It downloads straight onto the stick, reads everything back, and can go on after a break.
+
+It needs about 3 GB of free space and no Docker. Windows 10 and 11, Linux, and macOS (never tried on a real Mac). It only uses a list of files that the project has signed.
+
+If Windows stops it with **Controlled folder access**, the wizard says so before it changes anything, and tells you what you can choose. It never changes security settings itself.
+
+## Boot menu: GRUB or Limine
+
+| PC | GRUB (default) | Limine |
+|---|---|---|
+| UEFI, Secure Boot on | starts, GRUB menu | starts, but with the **GRUB menu** |
+| UEFI, Secure Boot off | starts, GRUB menu | starts, Limine menu |
+| Old PC without UEFI (before about 2012) | **does not start** | starts, Limine menu |
+
+What is checked when the PC starts:
+
+| | Secure Boot on (always GRUB) | Secure Boot off, GRUB | Limine |
+|---|---|---|---|
+| Boot loader and kernel come from Debian | yes, by signature | no | no |
+| Kernel and start file are undamaged | kernel only | no | yes, by checksum. This finds damage, not someone who changes the stick on purpose |
+| The DDayOS system file | no | no | no |
+
+Limine has no signature that PCs with Secure Boot accept. So a stick with Limine still begins with Debian's signed loader, which hands over to Limine only when Secure Boot is off.
+**Do not switch Secure Boot off just for the menu.** Windows with BitLocker may then ask for the recovery key.
+
+<img src="docs/screenshots/boot-limine.webp" width="49%" alt="Limine boot menu"> <img src="docs/screenshots/wizard-limine.webp" width="49%" alt="The wizard explains Limine before you choose it">
+
+# Build it yourself
 
 This repository holds scripts, not a finished stick. They download every part from its publisher and check it against [manifest.lock](manifest.lock).
 
@@ -71,7 +120,7 @@ Use Windows PowerShell.
 
 ## Stick size
 
-Sticks hold up to 7.5% less than the label says, so `build.py image` makes an image of 92.5% of it: 29.6 GB for a 32 GB stick. `--stick lite` (14.8 GB) and `--stick full` (59.2 GB) set the other sizes. They change only the size, not what goes in: for lite you must leave out models and documents yourself. The builder stops if the contents would leave less than 2 GiB free. A wizard that does all this is planned: [WIZARD-PLAN.md](WIZARD-PLAN.md).
+Sticks hold up to 7.5% less than the label says, so `build.py image` makes an image of 92.5% of it: 29.6 GB for a 32 GB stick. `--stick lite` (14.8 GB) and `--stick full` (59.2 GB) set the other sizes. They also choose the contents, from [presets.json](presets.json): give the same `--stick` to `folder` and `image`. The builder stops if less than 2 GiB would stay free. `--menu limine` chooses the other boot menu.
 
 ## Without booting: just the folder
 
@@ -97,13 +146,15 @@ It is optional because nobody has run it on a Mac yet. If you do, please open an
 
 Pick the USB stick in the PC's boot menu, often F12, F11, F9 or Esc right after switching on.
 
+- See [above](#boot-menu-grub-or-limine) for GRUB and Limine.
 - If the PC refuses it, turn on **"Allow Microsoft 3rd-party UEFI CA"** in the firmware settings. Secure Boot can stay on.
-- PCs without UEFI (roughly before 2012) and Apple silicon Macs cannot boot it.
+- PCs without UEFI (roughly before 2012) need the Limine menu. Apple silicon Macs cannot boot it.
 - Internal disks are never mounted by themselves. Nothing is saved unless you set up the encrypted saved area and pick it in the boot menu.
 
 ## If something is blocked on Windows
 
 - **SmartScreen:** the programs are not signed. Choose *More info*, then *Run anyway*, if you built the stick yourself.
+- **Controlled folder access** (Windows Security, ransomware protection) can forbid writing to the stick. `write-image.ps1` finds out before it changes anything and says what you can do. It never changes the setting.
 - **Microsoft Defender** can have a rule against unsigned programs from USB. The documents still work. Do not work around this on a PC that is not yours.
 
 ## Try it in a virtual machine
@@ -122,6 +173,8 @@ Pick the USB stick in the PC's boot menu, often F12, F11, F9 or Esc right after 
 |---|---|
 | `build.py` | Runs every build step |
 | `manifest.lock` | Every download: address, version, size, SHA-256, licence |
+| `wizard/` | The wizard (Rust and Tauri): `core/` does the work, `app/` is the window. [RELEASING.md](RELEASING.md) says how the owner makes a release |
+| `presets.json` | What lite, standard and full contain, and the names shown in the wizard |
 | `host/` | The `ddayos` program (Rust): interface, model choice, document search, remote services, key vault, sandbox |
 | `guides/` | Emergency cards, radio, checklists, supplies, psychological first aid, phrasebook and quick references |
 | `stick/` | Start scripts and licence texts that go on the stick |

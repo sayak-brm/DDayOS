@@ -219,8 +219,36 @@ The saved-data step failed once in between, because the test typed before the ne
 
 **Found only by looking at pictures of the desktop,** with all checks green: web pages opened in the word processor. Fixed, and now checked.
 
+## Wizard and boot menus (24 December 2026)
+
+**Boot menus** (QEMU, small images, each started on three kinds of PC):
+
+| Made with | UEFI, Secure Boot on | UEFI, Secure Boot off | No UEFI |
+|---|---|---|---|
+| GRUB (default) | GRUB, kernel locked down | GRUB | does not start |
+| Limine | GRUB, kernel locked down | Limine | Limine |
+
+With one byte of the kernel changed, Limine stops and says that the checksum is wrong.
+
+**A full Standard stick, made by the wizard's core.** 24 GB from the publishers with India's street map, stopped three times and continued, once with a newer version of the wizard. Then all boot steps with Secure Boot: 108 checks, all pass. The large model was ready after 86 s and wrote 6.7 tokens per second.
+Tools that know nothing of the wizard agree on a smaller stick: `sgdisk -v`, `fsck.exfat` before and after writing new files, `sha256sum -c` over all files. It boots on all three kinds of PC.
+
+**Choosing the stick** (`wizard/tests/usb-test.sh`: a virtual PC with real USB drives, 20 checks, all pass). It writes the one plain stick, and refuses a USB hard disk, two sticks with one serial number, the running system, a wrong serial number and a stick in use. The other drives are unchanged afterwards.
+The first run failed: `lsblk` lists partitions in two forms, and the wizard read only one, so it did not recognise the running system. The kernel's lock would still have stopped the writing. Fixed, with a test for both forms.
+
+| Wizard | Built | Run |
+|---|---|---|
+| Windows 11 | program and installer | Window clicked through by a script, one whole stick into a file. **Never written to a real stick on Windows** |
+| Linux | AppImage and `.deb` | Window opens on Debian 13 and Ubuntu 22.04. The core writes USB drives in the virtual PC. The question for the password (pkexec) was not tried |
+| macOS | compiled for both kinds of Mac, without packages | never |
+| GitHub workflows | written | never |
+
+**Downloads.** Tests cover broken, short, refused and changed answers. Kiwix mirrors were slow that day (0.06 to 1.2 MB/s here), so the wizard now measures the mirrors and stays with the fastest.
+
+**Controlled folder access** of Microsoft Defender stopped `write-image.ps1` on a real PC, after the stick had already been emptied. Both writers now test writing first and explain the choices. The new check itself has not met that setting yet.
+
 ## Not proven yet
 
 - Any real PC booted from the stick, the open NVIDIA driver, and a Mac (the Mac programs build but were never run).
-- `tools/write-image.*` on a real stick. They were tested on ordinary files and a simulated drive.
+- `tools/write-image.*` and the wizard on a real stick. They were tested on ordinary files and simulated drives.
 - Speeds on a quiet PC.
