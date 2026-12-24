@@ -51,15 +51,29 @@ None of these files are in this repository. `build.py` fetches them from their p
 | beard-shelters-shacks-shanties | 1914, Project Gutenberg 28255 | under 1 | Public domain in the USA (1914); Project Gutenberg licence inside |
 | Map data | build date in `docs/maps/maps.json` | 540 for the world, up to 8,000 for a country | ODbL 1.0, © OpenStreetMap contributors, in the Protomaps basemap layout |
 | Debian 13 live system (`image/packages.list`) | current at build time | 1,560 | Many. Each package's file is in `/usr/share/doc` on the booted system. Includes `non-free-firmware` |
+| Limine | 12.12.0 | 1 | BSD-2-Clause; `boot/limine/LICENSE` on the boot partition |
 | Rust libraries in the `ddayos` program | `host/Cargo.lock` | | Permissive; texts in `stick/licenses/rust-libraries.txt` |
 
 `stick/docs/cards/water.txt` is taken from US EPA publication 816-F-15-003, which may be freely used for non-commercial, scientific and educational purposes.
+
+Only in the presets lite or full:
+
+| Part | Version | MiB | Licence |
+|---|---|---|---|
+| lfm2.5-1.2b | LiquidAI 8ed28802 | 697 | LFM Open License 1.0: companies with yearly revenue of 10 million dollars or more need their own agreement |
+| wikipedia_en_top1m_nopic_2026-11 | 2026-11 | 22,201 | CC BY-SA 4.0 |
+| wikipedia_en_medicine_maxi_2026-10 | 2026-10 | 1,778 | CC BY-SA 4.0 |
+| gardening and ham.stackexchange.com | 2026-10 | 963 | CC-BY-SA |
+| appropedia_en_all_maxi_2026-02 | 2026-02 | 555 | CC BY-SA 4.0 (stated on the site) |
+
+The wizard is built with [Tauri](https://tauri.app/) and other Rust libraries (MIT or Apache-2.0), and [zstd](https://github.com/facebook/zstd) (BSD-3-Clause). Versions: `wizard/Cargo.lock`.
 
 ## In this repository
 
 | Part | From | Licence |
 |---|---|---|
 | `guides/survival/` | Adapted from [survival-station](https://github.com/survivalstation-kit/survival-station) at commit f8854a78 | MIT, `stick/licenses/survival-station-MIT.txt` |
+| `wizard/core/src/upcase.bin` | The letter table of the exFAT specification, as every exFAT drive has it | Published by Microsoft for implementers |
 | `host/ui/sans.woff2`, `mono.woff2` | Atkinson Hyperlegible Next and Mono, reduced to Latin letters | OFL-1.1 |
 | `stick/apps/shared/map/places.json` | Towns above 15,000 people from [GeoNames](https://www.geonames.org/) | CC BY 4.0 |
 | `tools/regions.json` | Country outlines from [Natural Earth](https://www.naturalearthdata.com/) 5.1.2, as half-degree cells. They choose what to download and say nothing about borders | Public domain |

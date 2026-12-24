@@ -1,0 +1,49 @@
+# Builds everything for a release and puts it into a DRAFT release, which only the owner sees.
+# Then the owner signs release.json on their own computer, uploads release.json.minisig and publishes the draft. See RELEASING.md.
+# No secret key is ever here.
+name: release
+on:
+  push: { tags: ["v*"] }
+permissions: { contents: read }
+jobs:
+  key:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: |
+          if grep -q 'TEST KEY' wizard/release-key.pub; then echo "::error::wizard/release-key.pub still holds the test key. See RELEASING.md."; exit 1; fi
+          [ "v$(grep -m1 '^version' wizard/app/Cargo.toml | cut -d'"' -f2)" = "$GITHUB_REF_NAME" ] || { echo "::error::The tag and the version in wizard/app/Cargo.toml differ."; exit 1; }
+  wizard:
+    needs: key
+    uses: ./.github/workflows/wizard.yml
+  base:
+    needs: key
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Make room
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; df -h /
+      - run: python3 build.py host
+      - run: python3 build.py live
+      - run: python3 build.py folder --preset none
+      - run: python3 build.py image --stick lite --preset none --menu limine --name release
+      - run: sudo apt-get install -y zstd && sudo chown -R "$USER" work && python3 tools/make_release.py work/image/release.img work/folder out "${GITHUB_REF_NAME#v}" work/live/esp/live/filesystem.packages
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: base, path: out/*, compression-level: 0, if-no-files-found: error }
+  draft:
+    needs: [wizard, base]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { path: all, merge-multiple: true }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          cd all; find . -size +2047M | grep . && { echo "::error::GitHub takes less than 2 GiB for one file."; exit 1; }
+          sha256sum -- * > SHA256SUMS.txt; cat SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "DDayOS ${GITHUB_REF_NAME#v}" --notes-file ../.github/release-notes.md -- *

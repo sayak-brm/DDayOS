@@ -1,0 +1,1 @@
+{"format":1,"version":"test","boot":{"parts":[],"raw_size":0,"raw_sha256":""},"boot_mib":1,"bootmenu_at":0,"limine":{"mbr":"","stage2":"x","stage2_at":0},"pack":{"parts":[],"raw_size":0,"raw_sha256":""},"groups":[],"items":[],"presets":[],"regions":{},"maps":"","world_mb":0}

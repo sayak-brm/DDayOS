@@ -1,0 +1,442 @@
+{
+ "groups": [
+  {
+   "id": "models",
+   "title": "Chat models",
+   "note": "Each runs on its own. DDayOS picks the best one for the PC. Leave all out for a library without a chat."
+  },
+  {
+   "id": "general",
+   "title": "Encyclopedia",
+   "note": "One of the two is enough."
+  },
+  {
+   "id": "medical",
+   "title": "Medicine",
+   "note": "One Wikipedia set is enough."
+  },
+  {
+   "id": "survival",
+   "title": "Survival and how-to",
+   "note": "The emergency cards, radio page, checklists and phrasebook are always included."
+  },
+  {
+   "id": "computer",
+   "title": "Computers and Linux",
+   "note": ""
+  },
+  {
+   "id": "languages",
+   "title": "Manuals of the programming languages",
+   "note": "Only for languages the DDayOS system has. Search them in the library."
+  },
+  {
+   "id": "guides",
+   "title": "PDF guides",
+   "note": "Open without starting anything."
+  }
+ ],
+ "titles": {
+  "qwen3.5-4b": {
+   "group": "models",
+   "title": "Qwen3.5-4B, for PCs with 8 GB of memory"
+  },
+  "inkling-2-mini": {
+   "group": "models",
+   "title": "Inkling-2-Mini, for PCs with 16 GB"
+  },
+  "lfm2.5-1.2b": {
+   "group": "models",
+   "title": "LFM2.5-1.2B, small and fast, for PCs with 6 GB"
+  },
+  "wikipedia_en_top_nopic_2026-12": {
+   "group": "general",
+   "title": "Wikipedia, the 50,000 top articles"
+  },
+  "wikipedia_en_top1m_nopic_2026-11": {
+   "group": "general",
+   "title": "Wikipedia, a million articles"
+  },
+  "wikipedia_en_medicine_nopic_2026-10": {
+   "group": "medical",
+   "title": "Wikipedia's medical articles"
+  },
+  "wikipedia_en_medicine_maxi_2026-10": {
+   "group": "medical",
+   "title": "Wikipedia's medical articles, with pictures"
+  },
+  "nhs.uk_en_medicines_2026-09b": {
+   "group": "medical",
+   "title": "NHS medicines A to Z"
+  },
+  "irp.fas.org_en_military-medicine_2026-10": {
+   "group": "medical",
+   "title": "Military medicine handbooks"
+  },
+  "zimgit-medicine_en_2024-08": {
+   "group": "medical",
+   "title": "Medicine guides"
+  },
+  "zimgit-post-disaster_en_2024-05": {
+   "group": "survival",
+   "title": "After a disaster"
+  },
+  "zimgit-water_en_2024-08": {
+   "group": "survival",
+   "title": "Water"
+  },
+  "zimgit-food-preparation_en_2025-04": {
+   "group": "survival",
+   "title": "Preparing food"
+  },
+  "zimgit-knots_en_2024-08": {
+   "group": "survival",
+   "title": "Knots"
+  },
+  "cd3wdproject.org_en_all_2026-11": {
+   "group": "survival",
+   "title": "Village technology library (CD3WD)"
+  },
+  "gardening.stackexchange.com_en_all_2026-10": {
+   "group": "survival",
+   "title": "Gardening questions and answers"
+  },
+  "appropedia_en_all_maxi_2026-02": {
+   "group": "survival",
+   "title": "Appropedia, simple technology"
+  },
+  "ham.stackexchange.com_en_all_2026-10": {
+   "group": "survival",
+   "title": "Ham radio questions and answers"
+  },
+  "unix.stackexchange.com_en_all_2026-10": {
+   "group": "computer",
+   "title": "Unix and Linux questions and answers"
+  },
+  "archlinux_en_all_maxi_2026-10": {
+   "group": "computer",
+   "title": "Arch Linux wiki"
+  },
+  "owasp.org_en_cheatsheetseries_2026-12a": {
+   "group": "computer",
+   "title": "OWASP security sheets"
+  },
+  "opendatastructures.org_en_all_2026-05": {
+   "group": "computer",
+   "title": "Open Data Structures, a textbook"
+  },
+  "epa-emergency-water": {
+   "group": "guides",
+   "title": "Make water safe (US EPA)"
+  },
+  "fema-are-you-ready": {
+   "group": "guides",
+   "title": "Are You Ready? (US FEMA)"
+  },
+  "army-survival-manual": {
+   "group": "guides",
+   "title": "Army survival manual"
+  },
+  "army-map-reading": {
+   "group": "guides",
+   "title": "Map reading"
+  },
+  "army-how-to-find-your-way": {
+   "group": "guides",
+   "title": "How to find your way"
+  },
+  "army-cold-weather-survival": {
+   "group": "guides",
+   "title": "Cold weather"
+  },
+  "army-carpentry": {
+   "group": "guides",
+   "title": "Carpentry"
+  },
+  "army-concrete-masonry": {
+   "group": "guides",
+   "title": "Concrete and masonry"
+  },
+  "fema-protection-in-the-nuclear-age": {
+   "group": "guides",
+   "title": "Protection in the nuclear age"
+  },
+  "usgs-plants-ground-water": {
+   "group": "guides",
+   "title": "Plants as signs of water"
+  },
+  "fema-emergency-supply-list": {
+   "group": "guides",
+   "title": "Emergency supply list"
+  },
+  "epa-giardia-water": {
+   "group": "guides",
+   "title": "Giardia in water"
+  },
+  "gsa-child-care-emergency-toolbox": {
+   "group": "guides",
+   "title": "Child care in emergencies"
+  },
+  "beard-shelters-shacks-shanties": {
+   "group": "guides",
+   "title": "Shelters, shacks and shanties"
+  },
+  "devdocs_en_bash_2026-10": {
+   "group": "languages",
+   "title": "Bash"
+  },
+  "devdocs_en_c_2026-10": {
+   "group": "languages",
+   "title": "C: c"
+  },
+  "devdocs_en_cpp_2026-10": {
+   "group": "languages",
+   "title": "C++"
+  },
+  "devdocs_en_css_2026-10": {
+   "group": "languages",
+   "title": "Web pages (Firefox): css"
+  },
+  "devdocs_en_dom_2026-11": {
+   "group": "languages",
+   "title": "Web pages (Firefox): dom"
+  },
+  "devdocs_en_gcc_2026-10": {
+   "group": "languages",
+   "title": "C: gcc"
+  },
+  "devdocs_en_git_2026-10": {
+   "group": "languages",
+   "title": "Git"
+  },
+  "devdocs_en_gnu-make_2026-10": {
+   "group": "languages",
+   "title": "C: gnu-make"
+  },
+  "devdocs_en_html_2026-10": {
+   "group": "languages",
+   "title": "Web pages (Firefox): html"
+  },
+  "devdocs_en_http_2026-10": {
+   "group": "languages",
+   "title": "Web pages (Firefox): http"
+  },
+  "devdocs_en_javascript_2026-10": {
+   "group": "languages",
+   "title": "JavaScript (Node.js): javascript"
+  },
+  "devdocs_en_jq_2026-10": {
+   "group": "languages",
+   "title": "jq"
+  },
+  "devdocs_en_lua_2026-11": {
+   "group": "languages",
+   "title": "Lua"
+  },
+  "devdocs_en_man_2026-10": {
+   "group": "languages",
+   "title": "Linux manual pages"
+  },
+  "devdocs_en_node_2026-08": {
+   "group": "languages",
+   "title": "JavaScript (Node.js): node"
+  },
+  "devdocs_en_perl_2026-10": {
+   "group": "languages",
+   "title": "Perl"
+  },
+  "devdocs_en_python_2026-10": {
+   "group": "languages",
+   "title": "Python"
+  },
+  "devdocs_en_sqlite_2026-10": {
+   "group": "languages",
+   "title": "SQL (SQLite)"
+  },
+  "devdocs_en_tcl-tk_2026-10": {
+   "group": "languages",
+   "title": "Tcl"
+  }
+ },
+ "presets": [
+  {
+   "id": "lite",
+   "title": "Lite",
+   "note": "For 16 GB sticks and PCs with 6 GB of memory. One small chat model, top articles, medicine and survival.",
+   "stick_gb": 16,
+   "saved_mib": 1024,
+   "zoom": 13,
+   "items": [
+    "epa-emergency-water",
+    "fema-are-you-ready",
+    "devdocs_en_bash_2026-10",
+    "devdocs_en_c_2026-10",
+    "devdocs_en_cpp_2026-10",
+    "devdocs_en_css_2026-10",
+    "devdocs_en_dom_2026-11",
+    "devdocs_en_gcc_2026-10",
+    "devdocs_en_git_2026-10",
+    "devdocs_en_gnu-make_2026-10",
+    "devdocs_en_html_2026-10",
+    "devdocs_en_http_2026-10",
+    "devdocs_en_javascript_2026-10",
+    "devdocs_en_jq_2026-10",
+    "devdocs_en_lua_2026-11",
+    "devdocs_en_man_2026-10",
+    "devdocs_en_node_2026-08",
+    "devdocs_en_perl_2026-10",
+    "devdocs_en_python_2026-10",
+    "devdocs_en_sqlite_2026-10",
+    "devdocs_en_tcl-tk_2026-10",
+    "army-survival-manual",
+    "army-map-reading",
+    "army-how-to-find-your-way",
+    "army-cold-weather-survival",
+    "army-carpentry",
+    "army-concrete-masonry",
+    "fema-protection-in-the-nuclear-age",
+    "usgs-plants-ground-water",
+    "fema-emergency-supply-list",
+    "epa-giardia-water",
+    "gsa-child-care-emergency-toolbox",
+    "beard-shelters-shacks-shanties",
+    "nhs.uk_en_medicines_2026-09b",
+    "irp.fas.org_en_military-medicine_2026-10",
+    "zimgit-medicine_en_2024-08",
+    "zimgit-post-disaster_en_2024-05",
+    "zimgit-water_en_2024-08",
+    "zimgit-food-preparation_en_2025-04",
+    "zimgit-knots_en_2024-08",
+    "cd3wdproject.org_en_all_2026-11",
+    "archlinux_en_all_maxi_2026-10",
+    "owasp.org_en_cheatsheetseries_2026-12a",
+    "opendatastructures.org_en_all_2026-05",
+    "lfm2.5-1.2b",
+    "wikipedia_en_top_nopic_2026-12",
+    "wikipedia_en_medicine_nopic_2026-10"
+   ]
+  },
+  {
+   "id": "standard",
+   "title": "Standard",
+   "note": "For 32 GB sticks. Two chat models, for PCs with 8 and 16 GB of memory. Adds Linux questions.",
+   "stick_gb": 32,
+   "saved_mib": 2048,
+   "zoom": 14,
+   "items": [
+    "epa-emergency-water",
+    "fema-are-you-ready",
+    "devdocs_en_bash_2026-10",
+    "devdocs_en_c_2026-10",
+    "devdocs_en_cpp_2026-10",
+    "devdocs_en_css_2026-10",
+    "devdocs_en_dom_2026-11",
+    "devdocs_en_gcc_2026-10",
+    "devdocs_en_git_2026-10",
+    "devdocs_en_gnu-make_2026-10",
+    "devdocs_en_html_2026-10",
+    "devdocs_en_http_2026-10",
+    "devdocs_en_javascript_2026-10",
+    "devdocs_en_jq_2026-10",
+    "devdocs_en_lua_2026-11",
+    "devdocs_en_man_2026-10",
+    "devdocs_en_node_2026-08",
+    "devdocs_en_perl_2026-10",
+    "devdocs_en_python_2026-10",
+    "devdocs_en_sqlite_2026-10",
+    "devdocs_en_tcl-tk_2026-10",
+    "army-survival-manual",
+    "army-map-reading",
+    "army-how-to-find-your-way",
+    "army-cold-weather-survival",
+    "army-carpentry",
+    "army-concrete-masonry",
+    "fema-protection-in-the-nuclear-age",
+    "usgs-plants-ground-water",
+    "fema-emergency-supply-list",
+    "epa-giardia-water",
+    "gsa-child-care-emergency-toolbox",
+    "beard-shelters-shacks-shanties",
+    "nhs.uk_en_medicines_2026-09b",
+    "irp.fas.org_en_military-medicine_2026-10",
+    "zimgit-medicine_en_2024-08",
+    "zimgit-post-disaster_en_2024-05",
+    "zimgit-water_en_2024-08",
+    "zimgit-food-preparation_en_2025-04",
+    "zimgit-knots_en_2024-08",
+    "cd3wdproject.org_en_all_2026-11",
+    "archlinux_en_all_maxi_2026-10",
+    "owasp.org_en_cheatsheetseries_2026-12a",
+    "opendatastructures.org_en_all_2026-05",
+    "qwen3.5-4b",
+    "inkling-2-mini",
+    "wikipedia_en_top_nopic_2026-12",
+    "wikipedia_en_medicine_nopic_2026-10",
+    "unix.stackexchange.com_en_all_2026-10"
+   ]
+  },
+  {
+   "id": "full",
+   "title": "Full",
+   "note": "For 64 GB sticks and larger. All chat models, a million Wikipedia articles, medicine with pictures, gardening and radio.",
+   "stick_gb": 64,
+   "saved_mib": 8192,
+   "zoom": 14,
+   "items": [
+    "epa-emergency-water",
+    "fema-are-you-ready",
+    "devdocs_en_bash_2026-10",
+    "devdocs_en_c_2026-10",
+    "devdocs_en_cpp_2026-10",
+    "devdocs_en_css_2026-10",
+    "devdocs_en_dom_2026-11",
+    "devdocs_en_gcc_2026-10",
+    "devdocs_en_git_2026-10",
+    "devdocs_en_gnu-make_2026-10",
+    "devdocs_en_html_2026-10",
+    "devdocs_en_http_2026-10",
+    "devdocs_en_javascript_2026-10",
+    "devdocs_en_jq_2026-10",
+    "devdocs_en_lua_2026-11",
+    "devdocs_en_man_2026-10",
+    "devdocs_en_node_2026-08",
+    "devdocs_en_perl_2026-10",
+    "devdocs_en_python_2026-10",
+    "devdocs_en_sqlite_2026-10",
+    "devdocs_en_tcl-tk_2026-10",
+    "army-survival-manual",
+    "army-map-reading",
+    "army-how-to-find-your-way",
+    "army-cold-weather-survival",
+    "army-carpentry",
+    "army-concrete-masonry",
+    "fema-protection-in-the-nuclear-age",
+    "usgs-plants-ground-water",
+    "fema-emergency-supply-list",
+    "epa-giardia-water",
+    "gsa-child-care-emergency-toolbox",
+    "beard-shelters-shacks-shanties",
+    "nhs.uk_en_medicines_2026-09b",
+    "irp.fas.org_en_military-medicine_2026-10",
+    "zimgit-medicine_en_2024-08",
+    "zimgit-post-disaster_en_2024-05",
+    "zimgit-water_en_2024-08",
+    "zimgit-food-preparation_en_2025-04",
+    "zimgit-knots_en_2024-08",
+    "cd3wdproject.org_en_all_2026-11",
+    "archlinux_en_all_maxi_2026-10",
+    "owasp.org_en_cheatsheetseries_2026-12a",
+    "opendatastructures.org_en_all_2026-05",
+    "lfm2.5-1.2b",
+    "qwen3.5-4b",
+    "inkling-2-mini",
+    "wikipedia_en_top1m_nopic_2026-11",
+    "wikipedia_en_medicine_maxi_2026-10",
+    "unix.stackexchange.com_en_all_2026-10",
+    "gardening.stackexchange.com_en_all_2026-10",
+    "ham.stackexchange.com_en_all_2026-10",
+    "appropedia_en_all_maxi_2026-02"
+   ]
+  }
+ ]
+}

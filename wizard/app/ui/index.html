@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DDayOS Wizard</title><link rel="stylesheet" href="shared/base.css"><link rel="stylesheet" href="wizard.css"></head>
+<body>
+<div class="frame">
+<nav class="rail" aria-label="Steps">
+  <span class="brand"><svg viewBox="0 0 64 64" aria-hidden="true"><path fill-rule="evenodd" d="M14 10h10a2 2 0 0 1 2 2v40a2 2 0 0 1-2 2H14a2 2 0 0 1-2-2V12a2 2 0 0 1 2-2zM16 19v8h6v-8zM16 37v8h6v-8z"/><path d="M31 10a22 22 0 0 1 0 44z"/></svg>DDayOS</span>
+  <ol id="steps"></ol>
+</nav>
+<div class="pane">
+  <p id="test" hidden></p>
+  <main id="screen" tabindex="-1"></main>
+  <footer id="foot">
+    <div id="space" hidden><div class="bar"><i id="fill"></i></div><p id="sum" role="status"></p></div>
+    <div class="acts"><button id="back" type="button">Back</button><button id="next" type="button" class="main">Next</button></div>
+  </footer>
+</div>
+</div>
+<dialog id="ask"></dialog>
+<script src="wizard.js"></script>
+</body>
+</html>

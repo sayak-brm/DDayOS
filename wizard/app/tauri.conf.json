@@ -1,0 +1,65 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "DDayOS Wizard",
+  "identifier": "io.github.sayak-brm.ddayos-wizard",
+  "build": {
+    "frontendDist": "ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "title": "DDayOS Wizard",
+        "width": 1040,
+        "height": 760,
+        "minWidth": 420,
+        "minHeight": 520,
+        "theme": "Dark",
+        "backgroundColor": "#0e1412"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis",
+      "appimage",
+      "deb",
+      "dmg",
+      "app"
+    ],
+    "category": "Utility",
+    "copyright": "MIT licence",
+    "publisher": "DDayOS project",
+    "shortDescription": "Makes a DDayOS USB stick",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      },
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      }
+    },
+    "linux": {
+      "deb": {
+        "depends": [
+          "pkexec | policykit-1",
+          "util-linux"
+        ]
+      }
+    },
+    "macOS": {
+      "signingIdentity": "-"
+    }
+  }
+}

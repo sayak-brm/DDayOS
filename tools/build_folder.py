@@ -1,5 +1,5 @@
 """Build the DDayOS milestone 1 folder from manifest.lock. Writes only to the folder given; never touches a drive.
-usage: build_folder.py CACHE_DIR OUT_DIR [--download] [--host HOST_DIR]   HOST_DIR/<win-x64|linux-x64|mac-arm64|mac-x64>/ddayos[.exe], built by build-host-*.sh
+usage: build_folder.py CACHE_DIR OUT_DIR [--download] [--host HOST_DIR] [--preset lite|standard|full|none]   HOST_DIR/<win-x64|linux-x64|mac-arm64|mac-x64>/ddayos[.exe], built by build-host-*.sh
 Every input is checked against its sha256 before use. Any mismatch stops the build."""
 import hashlib, io, json, os, re, shutil, sys, tarfile, time, urllib.error, urllib.request, zipfile
 from concurrent.futures import ThreadPoolExecutor
@@ -80,6 +80,9 @@ def parts(path, dest, want):
     if left: raise SystemExit(f"{path} lacks {sorted(left)}")
 def main():
     cache, out = sys.argv[1:3]; lock = json.load(open(os.path.join(REPO, "manifest.lock"), encoding="utf8"))
+    want = sys.argv[sys.argv.index("--preset") + 1] if "--preset" in sys.argv else "standard"   # none: only programs and pages, for the wizard's base pack
+    chosen = {"none": []} | {p["id"]: p["items"] for p in json.load(open(os.path.join(REPO, "presets.json"), encoding="utf8"))["presets"]}
+    lock["items"] = [i for i in lock["items"] if i["kind"] not in ("zim", "model", "file") or i["id"] in chosen[want]]
     def fetch(i):
         p = os.path.join(cache, i["cache"])
         if i["kind"] == "zim" and not os.path.exists(p): p = os.path.join(out, i["dest"])   # already moved into place
@@ -97,7 +100,7 @@ def main():
     shutil.copytree(os.path.join(REPO, "stick"), out, dirs_exist_ok=True); os.makedirs(os.path.join(out, "my-files"), exist_ok=True)
     make_guides.make(out); known_zims = {os.path.basename(i["dest"]) for i in lock["items"] if i["kind"] == "zim"}
     for n in os.listdir(os.path.join(out, "docs", "zim")) if os.path.isdir(os.path.join(out, "docs", "zim")) else []:
-        if n.endswith(".zim") and n not in known_zims: raise SystemExit(f"docs/zim/{n} is not in manifest.lock (left from an older build?). Move it away and run this again.")
+        if n.endswith(".zim") and n not in known_zims: raise SystemExit(f"docs/zim/{n} is not part of this preset (left from an older build?). Move it away and run this again.")
     here = {i["id"] for i, _ in got}
     for i in lock["items"]:
         if i["id"] not in here:   # leave its link out of the start page

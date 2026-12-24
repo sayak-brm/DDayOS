@@ -1,6 +1,14 @@
 # DDayOS stick wizard: plan
 
-Status: plan only, nothing built. Sizes are measured (24 December 2026) unless marked *estimate*. GB is 10^9 bytes, as on a stick's label.
+Status: **version 1 is built** (`wizard/`), not released. This page is the plan it follows. Where it turned out differently:
+
+- The wizard writes the exFAT partition itself instead of asking the system to format it. So all three systems make the same stick, no drive letter or mounting is involved, and everything can be tested on an ordinary file.
+- The helper with administrator rights only reads and writes blocks on one checked stick. Laying out, downloading and checking happen without rights.
+- A macOS program is built as well. It was only compiled, never run.
+- The boot menu can be chosen: GRUB (default) or Limine, with a warning.
+- Not in version 1: updating or checking an existing stick, drawing a map area with the mouse, saving a selection as a file.
+
+Sizes are measured (24 December 2026) unless marked *estimate*. GB is 10^9 bytes, as on a stick's label.
 
 ## 1. Recommendation in short
 

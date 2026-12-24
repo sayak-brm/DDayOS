@@ -1,0 +1,43 @@
+//! Where a stick is written: a real stick through the helper, or an ordinary file for tests.
+use std::fs::File;
+use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::path::Path;
+use std::sync::Mutex;
+
+/// Offsets and lengths are always multiples of 512.
+pub trait Target: Send + Sync {
+    fn size(&self) -> u64;
+    fn read(&self, at: u64, buf: &mut [u8]) -> io::Result<()>;
+    fn write(&self, at: u64, data: &[u8]) -> io::Result<()>;
+    /// Everything written so far is really on the stick, and later reads come from it, not from memory.
+    fn flush(&self) -> io::Result<()>;
+    /// Done: let the system look at the new partitions.
+    fn finish(&self) -> io::Result<()>;
+}
+
+pub struct FileTarget { file: Mutex<File>, size: u64 }
+impl FileTarget {
+    /// An existing file of the same size is kept, so that a broken-off run can go on.
+    pub fn open(path: &Path, size: u64) -> io::Result<FileTarget> {
+        let file = File::options().read(true).write(true).create(true).truncate(false).open(path)?;
+        if file.metadata()?.len() != size { file.set_len(0)?;
+            #[cfg(windows)] unsafe { // a sparse file, or Windows would first fill it with zeros
+                use std::os::windows::io::AsRawHandle; let mut n = 0u32;
+                windows_sys::Win32::System::IO::DeviceIoControl(file.as_raw_handle() as _, 0x0009_00C4, std::ptr::null(), 0, std::ptr::null_mut(), 0, &mut n, std::ptr::null_mut());
+            }
+            file.set_len(size)?; }
+        Ok(FileTarget { file: Mutex::new(file), size })
+    }
+}
+impl Target for FileTarget {
+    fn size(&self) -> u64 { self.size }
+    fn read(&self, at: u64, buf: &mut [u8]) -> io::Result<()> { check(at, buf.len(), self.size)?; let mut f = self.file.lock().unwrap(); f.seek(SeekFrom::Start(at))?; f.read_exact(buf) }
+    fn write(&self, at: u64, data: &[u8]) -> io::Result<()> { check(at, data.len(), self.size)?; let mut f = self.file.lock().unwrap(); f.seek(SeekFrom::Start(at))?; f.write_all(data) }
+    fn flush(&self) -> io::Result<()> { self.file.lock().unwrap().sync_data() }
+    fn finish(&self) -> io::Result<()> { self.file.lock().unwrap().sync_all() }
+}
+
+pub fn check(at: u64, len: usize, size: u64) -> io::Result<()> {
+    let end = at.checked_add(len as u64);
+    if at % 512 == 0 && len % 512 == 0 && end.is_some_and(|e| e <= size) { Ok(()) } else { Err(io::Error::new(io::ErrorKind::InvalidInput, format!("bad place on the stick: {at} + {len}"))) }
+}

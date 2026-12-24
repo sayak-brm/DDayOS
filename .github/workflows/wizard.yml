@@ -1,0 +1,54 @@
+# Tests the wizard and builds it for Windows, Linux and macOS. Publishes nothing.
+name: wizard
+on:
+  push: { branches: [main], paths: ["wizard/**", "host/ui/**", "tools/regions.json", "presets.json", "manifest.lock", ".github/workflows/wizard.yml"] }
+  pull_request: { paths: ["wizard/**", "host/ui/**", ".github/workflows/wizard.yml"] }
+  workflow_dispatch:
+  workflow_call:
+permissions: { contents: read }
+env: { CARGO_TERM_COLOR: always, TAURI_CLI: "2.13.1" }
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, name: windows, bundles: nsis, target: "" }
+          - { os: ubuntu-22.04, name: linux, bundles: "appimage,deb", target: "" }   # the oldest one, so that the program also runs on older systems
+          - { os: macos-latest, name: macos, bundles: dmg, target: universal-apple-darwin }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22 }
+      - if: matrix.name == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev patchelf
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - if: matrix.name == 'macos'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - name: Tests
+        working-directory: wizard
+        run: cargo test --locked && cargo build --locked --release && ./target/release/ddayos-stick list
+      - name: Programs
+        working-directory: wizard/app
+        run: npx -y "@tauri-apps/cli@$TAURI_CLI" build --bundles ${{ matrix.bundles }} ${{ matrix.target && format('--target {0}', matrix.target) }} -- --locked
+      - name: Does it start and answer?
+        if: matrix.name != 'macos'
+        working-directory: wizard
+        run: |
+          # the helper without its window must refuse and end, not hang
+          p=target/release/ddayos-wizard; [ -e $p ] || p=$p.exe
+          code=0; timeout 20 $p --helper 1 word || code=$?; [ "$code" = 3 ]
+      - name: Collect
+        run: |
+          mkdir out; b="wizard/target/${{ matrix.target && format('{0}/', matrix.target) }}release"
+          case ${{ matrix.name }} in
+          windows) cp $b/bundle/nsis/*-setup.exe out/DDayOS-Wizard-windows-x64-setup.exe; cp $b/ddayos-wizard.exe out/DDayOS-Wizard-windows-x64-portable.exe;;
+          linux) cp $b/bundle/appimage/*.AppImage out/DDayOS-Wizard-linux-x86_64.AppImage; cp $b/bundle/deb/*.deb out/DDayOS-Wizard-linux-amd64.deb;;
+          macos) cp $b/bundle/dmg/*.dmg out/DDayOS-Wizard-macos-universal.dmg;;
+          esac; ls -l out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "wizard-${{ matrix.name }}", path: out/*, if-no-files-found: error }
