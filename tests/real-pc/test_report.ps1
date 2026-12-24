@@ -10,7 +10,7 @@ $forbidden = @($used | Where-Object { $_ -match '^(Set|Add|New|Remove|Enable|Dis
 ok 'no command that could change a setting' ($forbidden.Count -eq 0) $forbidden
 
 # a pretend stick
-$t = Join-Path ([IO.Path]::GetTempPath()) ('real-pc-test-' + [Guid]::NewGuid().ToString('N').Substring(0, 8)); $s = "$t\stick"; [void](New-Item -ItemType Directory "$s\apps\win-x64", "$s\models", "$s\my-files", "$s\docs")
+$t = Join-Path ([IO.Path]::GetTempPath()) ('real-pc-test-' + [Guid]::NewGuid().ToString('N').Substring(0, 8)); $s = "$t\stick"; [void](New-Item -ItemType Directory "$s\apps\win-x64", "$s\models", "$s\my-files", "$s\docs", "$t\temp"); $old = $env:TEMP, $env:TMP; $env:TEMP = $env:TMP = "$t\temp"   # own temporary folder: another DDayOS may run on this PC
 try {
   Set-Content "$s\START-HERE.html" '<a href="docs/a%20b.html">a</a> <a href="docs/gone.pdf">b</a> <a href="https://example.org/x">c</a> <a href="#top">d</a>' -Encoding ASCII; Set-Content "$s\docs\a b.html" 'x'
   [IO.File]::WriteAllBytes("$s\models\Small-test-Q4.gguf", (New-Object byte[] (6MB))); Set-Content "$s\MODE" 'ok'
@@ -54,7 +54,6 @@ if mode != "messy": shutil.rmtree(tmp)
       $all = $raw + [IO.File]::ReadAllText(($f[0].FullName -replace 'json$', 'txt')); $n = @($private | Where-Object { $all -match ('(?i)(?<![0-9a-z])' + [regex]::Escape($_) + '(?![0-9a-z])') }).Count
       ok "none of this PC's own $(@($private).Count) private values in the report" ($n -eq 0) "$n found"
     }
-    Get-ChildItem ([IO.Path]::GetTempPath()) -Directory -Filter 'ddayos-*' | Where-Object { $mode -eq 'messy' -and $_.CreationTime -gt (Get-Date).AddMinutes(-2) -and -not (Get-ChildItem $_.FullName) } | Remove-Item
   }
 
   # single functions with made-up input
@@ -64,6 +63,8 @@ if mode != "messy": shutil.rmtree(tmp)
   Set-Known @('anna.k', 'ANNAS-PC', 'S4EVNX0N123456', 'Default string', $null, '0')
   foreach ($x in 'C:\Users\Someone Else\x', 'on ANNAS-PC', 'by anna.k now', 'S4EVNX0N123456', 'aa:bb:cc:dd:ee:ff', 'S-1-5-21-1-2-3-1001', '{1f0c2b6e-93a4-4a6e-8f7e-aa11bb22cc33}', 'Serial Number: 99X', 'fe80::1', '2001:db8:1:2:3:4:5:6') { ok "hidden: $x" ((Hide-Private $x) -match 'hidden' -and (Hide-Private $x) -notmatch 'Someone|ANNAS|anna|S4EV|aa:bb|1001|1f0c|99X|fe80|2001') (Hide-Private $x) }
   ok 'hidden in free text: 192.168.1.5' ((Hide-Private 'at 192.168.1.5' -Free) -eq 'at [address hidden]')
+  [void](New-Item -ItemType Directory "$t\temp\ddayos-aaaa1111", "$t\temp\ddayos-bbbb2222"); Set-Content "$t\temp\ddayos-aaaa1111\lock" ''; $there = @(Get-ChildItem $env:APPDATA, $env:LOCALAPPDATA -Directory | ForEach-Object { $_.Name }); $held = [IO.File]::Open("$t\temp\ddayos-aaaa1111\lock", 'Open', 'ReadWrite', 'None')
+  try { Get-ChildItem "$t\temp" -Directory -Filter 'ddayos-*' | Where-Object { $_.Name -notmatch 'aaaa1111|bbbb2222' } | Remove-Item -Recurse; ok 'the folder of another DDayOS that still runs is no leftover, a forgotten one is' (@(Get-Leftover $there) -join '|' -eq 'temporary folder') (@(Get-Leftover $there) -join '|') } finally { $held.Close() }
   foreach ($x in 'NVIDIA GeForce RTX 3090', '32.0.15.9159', 'Microsoft Windows 11 Pro 10.0.26300', '127.0.0.1', 'Default string') { ok "kept: $x" ((Hide-Private $x) -eq $x) (Hide-Private $x) }
-} finally { Remove-Item -Recurse -Force $t -ErrorAction SilentlyContinue }
+} finally { $env:TEMP, $env:TMP = $old; Remove-Item -Recurse -Force $t -ErrorAction SilentlyContinue }
 if ($bad) { "$bad FAILED"; exit 1 } else { 'ALL PASS' }

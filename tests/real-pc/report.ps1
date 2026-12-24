@@ -78,7 +78,7 @@ function Get-Walls {
   $w.defender_usb_rule = if ($mp) { Get-UsbRule $mp.AttackSurfaceReductionRules_Ids $mp.AttackSurfaceReductionRules_Actions } else { 'cannot be read' }
   $pol = Get-Reg 'HKLM:\SOFTWARE\Policies\Microsoft\Windows Defender\Windows Defender Exploit Guard\ASR\Rules' $UsbRule
   if ($null -ne $pol) { $w.defender_usb_rule_by_policy = Get-UsbRule @($UsbRule) @($pol) }
-  $cfa = $null; if ($mp) { $cfa = @{ '0' = 'off'; '1' = 'on'; '2' = 'only logs' }["$([int]$mp.EnableControlledFolderAccess)"] }
+  $cfa = $null; if ($mp) { $cfa = @{ '0' = 'off'; '1' = 'on'; '2' = 'only logs'; '3' = 'on for disk sectors only'; '4' = 'only logs disk sectors' }["$([int]$mp.EnableControlledFolderAccess)"] }
   $w.controlled_folder_access = if ($cfa) { $cfa } else { 'cannot be read' }
   $s = Get-Reg 'HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy' 'VerifiedAndReputablePolicyState'
   $w.smart_app_control = if ($null -eq $s) { 'not there' } else { @('off', 'on', 'watching')[[int]$s] }
@@ -118,8 +118,9 @@ function Invoke-Local([string]$url, $body, [int]$seconds) {
   $a = $r.GetResponse(); try { (New-Object IO.StreamReader ($a.GetResponseStream(), [Text.Encoding]::UTF8)).ReadToEnd() } finally { $a.Close() }
 }
 function Get-FreeMiB { [int]((Get-CimInstance Win32_OperatingSystem -Property FreePhysicalMemory).FreePhysicalMemory / 1024) }
+function Test-InUse([string]$p) { if (-not (Test-Path -LiteralPath $p)) { return $false }; try { $f = New-Object IO.FileStream ($p, 'Open', 'ReadWrite', 'None'); $f.Close(); $false } catch { $true } }   # another DDayOS that still runs holds this file
 function Get-Leftover([string[]]$before) {
-  $l = @(Get-ChildItem -LiteralPath ([IO.Path]::GetTempPath()) -Directory -Filter 'ddayos-*' -ErrorAction SilentlyContinue | Where-Object { $before -notcontains $_.Name } | ForEach-Object { 'temporary folder' })
+  $l = @(Get-ChildItem -LiteralPath ([IO.Path]::GetTempPath()) -Directory -Filter 'ddayos-*' -ErrorAction SilentlyContinue | Where-Object { $before -notcontains $_.Name -and -not (Test-InUse (Join-Path $_.FullName 'lock')) } | ForEach-Object { 'temporary folder' })
   foreach ($d in $env:APPDATA, $env:LOCALAPPDATA) { $l += @(Get-ChildItem -LiteralPath $d -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^(ddayos|llama|kiwix|ggml)' -and $before -notcontains $_.Name } | ForEach-Object { "folder $($_.Name) in the user profile" }) }
   @($l)
 }
