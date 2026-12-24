@@ -13,7 +13,7 @@ const GB: u64 = 1_000_000_000;
 fn it(id: &str, version: &str, size: u64, dest: &str) -> Item { Item { id: id.into(), title: format!("The {}", family(id)), group: "g".into(), size, sha256: "0".repeat(64), url: "http://127.0.0.1:1/x".into(), dest: dest.into(), licence: "l".into(), version: version.into(), private: false, optional: false } }
 fn rel(version: &str, items: Vec<Item>) -> Release { let b = |n, raw| Blob { parts: vec![Part { name: "p".into(), size: n, sha256: String::new() }], raw_size: raw, raw_sha256: String::new() };
     Release { format: 1, serial: 1, made: "2027-01-15".into(), key: Default::default(), notes: vec![], version: version.into(), boot: b(2 * GB, 2 * GB), boot_mib: 2560, bootmenu_at: 0, limine: Limine { mbr: String::new(), stage2: "limine-stage2.bin".into(), stage2_at: 34 * 512 }, pack: b(GB / 10, GB / 5), groups: vec![], items, presets: vec![], regions: BTreeMap::new(), maps: String::new(), world_mb: 0 } }
-fn have(id: &str, version: &str, size: u64) -> Have { Have { id: id.into(), title: id.into(), version: version.into(), size } }
+fn have(id: &str, version: &str, size: u64) -> Have { Have { id: id.into(), title: id.into(), version: version.into(), size, dest: format!("models/{id}") } }
 fn found(version: &str, free: u64, items: Vec<Have>) -> Found { Found { version: version.into(), free, items, ..Default::default() } }
 fn ids(v: &[&str]) -> Vec<String> { v.iter().map(|s| s.to_string()).collect() }
 fn kinds(p: &UpdatePlan) -> Vec<(&str, &str)> { p.changes.iter().map(|c| (c.kind.as_str(), c.id.as_str())).collect() }
@@ -162,17 +162,18 @@ fn a_whole_update() {
 fn stopping_anywhere_and_going_on() {
     let files = |l: &Lab| { let mut t = l.tree(); for n in ["manifest.json", "SHA256SUMS"] { t.remove(n).unwrap(); } t }; // these hold the address of the test server
     let want = { let l = lab("limine"); l.go(&l.plan(WANT), 0).0.unwrap(); files(&l) };
-    let (mut k, mut boots) = (1, 0);
-    loop {
-        let l = lab("limine"); let p = l.plan(WANT); let (r, seen) = l.go(&p, k); l.untouched();
-        if r.is_ok() { assert!(seen.len() <= k + 1); break } assert_eq!(r.unwrap_err(), STOPPED, "{k}");
+    // every place is tried on its own, so several at once
+    let (next, last, boots) = (AtomicUsize::new(1), AtomicUsize::new(0), AtomicUsize::new(0));
+    std::thread::scope(|s| for _ in 0..4 { s.spawn(|| loop {
+        let k = next.fetch_add(1, SeqCst); let l = lab("limine"); let p = l.plan(WANT); let (r, seen) = l.go(&p, k); l.untouched();
+        if r.is_ok() { assert!(seen.len() <= k + 1); last.fetch_max(k, SeqCst); break } assert_eq!(r.unwrap_err(), STOPPED, "{k}");
         // whatever happened, the stick can be read, and only the boot partition may be unfinished
-        let c = l.check(); assert_eq!((c.missing, c.damaged), (vec![], vec![]), "{k}"); if notes(&seen).iter().any(|n| n.contains("not finished")) { boots += 1; assert!(l.boot_state().starts_with("damaged: ") && c.boot.starts_with("damaged: ")); let mut b = vec![0; 4096]; l.part().read(0, &mut b).unwrap(); assert!(b == [0; 4096]); }
+        let c = l.check(); assert_eq!((c.missing, c.damaged), (vec![], vec![]), "{k}"); if notes(&seen).iter().any(|n| n.contains("not finished")) { boots.fetch_add(1, SeqCst); assert!(l.boot_state().starts_with("damaged: ") && c.boot.starts_with("damaged: ")); let mut b = vec![0; 4096]; l.part().read(0, &mut b).unwrap(); assert!(b == [0; 4096]); }
         // once with the same plan, once with a new one from what the stick remembers
         let p = if k % 2 == 0 || begun(&l.stick).is_empty() { p } else { plan(&look(&l.stick).unwrap(), &l.rel, &begun(&l.stick)).unwrap() };
-        l.go(&p, 0).0.unwrap_or_else(|e| panic!("{k}: {e}")); l.finished("0.2.0"); assert!(files(&l) == want, "{k}"); k += 1;
-    }
-    assert!(k > 12 && boots > 0, "{k} {boots}");
+        l.go(&p, 0).0.unwrap_or_else(|e| panic!("{k}: {e}")); l.finished("0.2.0"); assert!(files(&l) == want, "{k}");
+    }); });
+    assert!(last.load(SeqCst) > 12 && boots.load(SeqCst) > 0);
 }
 #[test]
 fn the_power_fails() {
@@ -395,4 +396,90 @@ fn a_file_that_is_taken_over_is_named() {
     let l = lab("grub"); put(&l, "docs/zim/far/away.zim", b"far"); put(&l, "apps/new/deep/x.txt", b"x"); let (r, seen) = l.go(&l.plan(WANT), 0); r.unwrap(); l.finished("0.2.0");
     for n in ["docs/zim/far/away.zim", "apps/new/deep/x.txt"] { assert_eq!(notes(&seen).iter().filter(|t| t.contains(n) && t.contains("belongs to DDayOS")).count(), 1, "{:?}", notes(&seen)); }
     assert_eq!(notes(&l.go(&l.plan(WANT_NEW), 0).1).len(), 0); // once is enough
+}
+/// The release gives the place of an older document, which was to stay, to a new one.
+#[test]
+fn a_place_that_is_used_again() {
+    let mut l = lab("grub"); let new = data(8, 1000); let i = l.item("model-new", "2", "models/model.gguf", &new); let mut items = l.rel.items.clone(); items.retain(|x| x.id != "model"); items.push(i); l.release("0.2.0", NEW, items, &boot_image(5));
+    // the plan says that the old one goes, and names it
+    let p = l.plan(&["wiki_2026-06", "model", "model-new", "one"]); let c = p.changes.iter().find(|c| c.id == "model-new").unwrap(); assert!(c.kind == "replace" && c.title.contains("The model”"), "{c:?}"); assert!(!p.changes.iter().any(|c| c.id == "model"));
+    l.go(&p, 0).0.unwrap(); assert!(l.read("models/model.gguf").unwrap() == new); l.finished("0.2.0"); assert!(!look(&l.stick).unwrap().items.iter().any(|i| i.id == "model"));
+    // without the new one it stays
+    let mut l2 = lab("grub"); l2.rel.items.retain(|x| x.id != "model"); let i = l2.item("model-new", "2", "models/model.gguf", &new); l2.rel.items.push(i); let p = l2.plan(&["model"]); assert!(kinds(&p).contains(&("keep", "model"))); l2.go(&p, 0).0.unwrap(); assert!(l2.read("models/model.gguf").unwrap() == data(2, 200_000));
+    // two new ones for one place
+    let i = l2.item("other", "1", "MODELS/model.gguf", b"other"); l2.rel.items.push(i); let p = l2.plan(&["other", "model-new"]); assert!(p.problem.contains("one place"), "{}", p.problem); assert!(l2.go(&p, 0).0.is_err());
+}
+/// What the notes tell the person to do has to work.
+#[test]
+fn the_advice_in_the_notes_works() {
+    // a changed program: delete it, and update again
+    let l = lab("grub"); let n = "apps/win-x64/ddayos.exe"; put(&l, n, b"changed exe"); let (r, seen) = l.go(&l.plan(WANT), 0); r.unwrap(); assert!(notes(&seen).iter().any(|t| t.contains(n) && t.contains("delete it and start the update again")));
+    assert!(all_keep(&l.plan(WANT_NEW))); fs::remove_file(l.stick.join(n)).unwrap(); let p = l.plan(WANT_NEW); assert_eq!(kinds(&p)[0].0, "programs"); assert!(p.changes[0].title.contains("1 file")); l.go(&p, 0).0.unwrap(); l.finished("0.2.0"); assert!(all_keep(&l.plan(WANT_NEW)));
+    // files in the place of a new document and a new program: move them, and update again
+    let l = lab("grub"); let taken = ["docs/zim/far/away.zim", "apps/new/deep/x.txt"]; for n in taken { put(&l, n, b"mine"); } let (r, seen) = l.go(&l.plan(WANT), 0); r.unwrap(); assert_eq!(notes(&seen).iter().filter(|t| t.contains("Move yours to my-files")).count(), 2);
+    let on = || look(&l.stick).unwrap().items.iter().map(|i| i.id.clone()).collect::<Vec<_>>(); let again = || plan(&look(&l.stick).unwrap(), &l.rel, &on()).unwrap(); assert!(all_keep(&again()), "{:?}", again()); // still in the way: nothing can be done
+    for n in taken { fs::rename(l.stick.join(n), l.stick.join("my-files").join(n.rsplit('/').next().unwrap())).unwrap(); } let p = again(); assert!(kinds(&p).contains(&("add", "far")) && kinds(&p).contains(&("programs", "programs")), "{:?}", kinds(&p));
+    l.go(&p, 0).0.unwrap(); l.finished("0.2.0"); for n in taken { assert!(l.read(n).is_some_and(|b| b != b"mine")); } assert!(all_keep(&again())); assert_eq!(l.read("my-files/away.zim").unwrap(), b"mine");
+    // or the person does not want it any more
+    let l = lab("grub"); put(&l, taken[0], b"mine"); l.go(&l.plan(WANT), 0).0.unwrap(); fs::remove_file(l.stick.join(taken[0])).unwrap(); let p = l.plan(&["wiki_2026-12", "model", "one"]); l.go(&p, 0).0.unwrap(); assert_eq!(look(&l.stick).unwrap().items.len(), 3);
+}
+/// Files that systems put into every folder, and files of the person in the staging folder.
+#[test]
+fn foreign_files_in_the_staging_folder_block_nothing() {
+    let l = lab("grub"); let p = l.plan(WANT); let mut k = 8; while !l.stick.join(folder::STAGE).join("lists.json").exists() { let _ = l.go(&p, k); k += 1; } for n in ["._lists.json", ".DS_Store", "Thumbs.db", "desktop.ini", "thesis.doc"] { put(&l, &format!("{}/{n}", folder::STAGE), b"x"); }
+    l.go(&p, 0).0.unwrap(); assert_eq!(look(&l.stick).unwrap().version, "0.2.0"); assert!(begun(&l.stick).is_empty()); let names: Vec<String> = l.tree().into_keys().filter(|k| k.starts_with(folder::STAGE)).collect(); assert_eq!(names.len(), 5, "{names:?}"); // only our own are gone
+    let c = l.check(); assert!(c.unlisted.contains(&"ddayos-update/".to_string()), "{:?}", c.unlisted);
+    // now the folder is not in use, and a file of the person in it stops the next update before anything is changed
+    let before = l.tree(); let mut q = l.plan(WANT_NEW); q.changes.iter_mut().find(|c| c.id == "programs").unwrap().kind = "programs".into(); let e = l.go(&q, 0).0.unwrap_err(); assert!(e.contains("thesis.doc") && e.contains("Nothing was changed"), "{e}"); assert!(l.tree() == before);
+    fs::remove_file(l.stick.join(folder::STAGE).join("thesis.doc")).unwrap(); l.go(&q, 0).0.unwrap(); assert!(!l.check().unlisted.iter().any(|n| n.contains("ddayos-update")));
+    // it comes at the very end
+    let l = lab("grub"); let (r, _) = l.go_while(&l.plan(WANT), &|| l.open(), &|p| if p.phase == "boot" { put(&l, "ddayos-update/.DS_Store", b"x"); put(&l, "ddayos-update/mine", b"x"); }); r.unwrap(); assert_eq!(l.read("ddayos-update/mine").unwrap(), b"x"); assert_eq!(look(&l.stick).unwrap().version, "0.2.0");
+}
+#[test]
+fn programs_one_by_one_only_if_the_plan_said_so() {
+    let l = lab("grub"); let before = l.tree(); let p = l.plan(&["one"]); assert!(!p.changes.iter().any(|c| c.delete_first)); folder::ROOM.set(Some(1 << 20)); let r = l.go(&p, 0).0; folder::ROOM.set(None); let e = r.unwrap_err(); assert!(e.contains("less room"), "{e}"); assert!(l.tree() == before);
+}
+/// Damage found by a check is repaired when the plan knows of it.
+#[test]
+fn damage_that_a_check_found_is_repaired() {
+    let harm = |l: &Lab, n: &str| { let mut b = l.read(n).unwrap(); let k = b.len() / 2; b[k] ^= 1; put(l, n, &b); }; let checked = |l: &Lab, w: &[&str]| { let f = Found { damaged: l.check().damaged, ..look(&l.stick).unwrap() }; plan(&f, &l.rel, &ids(w)).unwrap() };
+    let l = lab("grub"); l.go(&l.plan(WANT), 0).0.unwrap(); let bad = ["models/model.gguf", "docs/html/one.pdf", "apps/win-x64/ddayos.exe"]; for n in bad { harm(&l, n); } assert_eq!(l.check().damaged.len(), 3);
+    assert!(all_keep(&l.plan(WANT_NEW))); // nobody knows of it
+    let p = checked(&l, WANT_NEW); assert_eq!(kinds(&p)[..3], [("programs", "programs"), ("replace", "model"), ("replace", "one")]); assert!(p.changes[..3].iter().all(|c| c.title.contains("damaged") && c.damaged.len() == 1), "{p:?}"); assert!(p.changes[3..].iter().all(|c| c.kind == "keep"));
+    let p: UpdatePlan = serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap(); let (r, seen) = l.go(&p, 0); r.unwrap(); assert!(notes(&seen).is_empty(), "{:?}", notes(&seen)); l.finished("0.2.0");
+    // the yes was for the damaged file, not for one that came later
+    let mut l = l; let i = l.item("model", "2", bad[0], &data(4, 9 << 20)); l.rel.items[1] = i; harm(&l, bad[0]); let p = checked(&l, WANT_NEW); let (r, _) = l.go_while(&p, &|| panic!(), &|p| if p.what == "The model" && p.done > 5 << 20 && l.read(bad[0]).unwrap().len() < 1 << 20 { put(&l, bad[0], b"mine"); }); r.unwrap(); assert!(l.read(bad[0]).unwrap() == b"mine");
+    // an older edition that is damaged, and a damaged document that is not wanted any more: both go
+    let l = lab("grub"); for n in ["docs/zim/wiki_2026-06.zim", "docs/zim/bye.zim"] { harm(&l, n); } let p = checked(&l, WANT); assert_eq!(p.changes.iter().filter(|c| c.damaged.len() == 1 && c.title.contains("damaged")).count(), 2); let (r, seen) = l.go(&p, 0); r.unwrap(); assert!(notes(&seen).is_empty(), "{:?}", notes(&seen)); l.finished("0.2.0");
+    // without room for both
+    let l = lab("grub"); harm(&l, "docs/zim/wiki_2026-06.zim"); folder::ROOM.set(Some((73 << 20) - 200_000)); let p = checked(&l, WANT); assert!(p.problem.is_empty() && p.changes.iter().any(|c| c.id == "wiki_2026-12" && c.delete_first)); let r = l.go(&p, 0).0; folder::ROOM.set(None); r.unwrap(); l.finished("0.2.0");
+}
+/// The power fails before any single change of a name. After that comes the same release once more, or already the next one.
+#[test]
+fn the_power_fails_anywhere() {
+    const THIRD: Files = &[("START-HERE.html", PAGE), ("apps/win-x64/ddayos.exe", b"the third program"), ("apps/shared/same.txt", b"now different")];
+    for newer in [false, true] {
+        let (next, last) = (AtomicUsize::new(0), AtomicUsize::new(0));
+        std::thread::scope(|s| for _ in 0..4 { s.spawn(|| loop {
+            let n = next.fetch_add(1, SeqCst); let mut l = lab("grub"); let p = l.plan(WANT); folder::CUT.set(Some(n as u32)); let r = l.go(&p, 0).0; folder::CUT.set(None);
+            if r.is_ok() { last.fetch_max(n, SeqCst); break } l.untouched(); let c = l.check(); assert_eq!(c.damaged, Vec::<String>::new(), "{n}"); assert!(c.unlisted.iter().all(|u| ["docs/zim/mine.zim", "holiday/"].contains(&u.as_str()) || u.contains("did not finish")), "{n} {:?}", c.unlisted);
+            let f = look(&l.stick).unwrap(); let mut want = begun(&l.stick); if want.is_empty() { want = if f.version == "0.1.0" { ids(WANT) } else { f.items.iter().map(|i| i.id.clone()).collect() } }
+            if newer { let mut items = l.rel.items.clone(); items[1] = l.item("model", "3", "models/model.gguf", &data(6, 260_000)); l.release("0.3.0", THIRD, items, &boot_image(6)); }
+            let (r, seen) = l.go(&plan(&f, &l.rel, &want).unwrap(), 0); r.unwrap_or_else(|e| panic!("{n}: {e}")); assert!(notes(&seen).is_empty(), "{n} {newer} {:?}", notes(&seen)); l.finished(if newer { "0.3.0" } else { "0.2.0" });
+            assert!(l.read("apps/win-x64/ddayos.exe").unwrap() == if newer { &b"the third program"[..] } else { b"the new program" } && l.stick.join("apps/new").exists() != newer && l.read("models/model.gguf").unwrap() == if newer { data(6, 260_000) } else { data(4, 250_000) }, "{n}"); assert_eq!(look(&l.stick).unwrap().items.len(), 4);
+        }); });
+        assert!(last.load(SeqCst) > 20);
+    }
+}
+/// Almost all of a document waits from the last time. That room is not free for the new programs, which come first.
+#[test]
+fn waiting_parts_make_room_for_programs() {
+    let mut l = Lab::new(); let (big, big2) = (vec![5u8; 80 << 20], vec![6u8; 80 << 20]); let mut old = OLD.to_vec(); old.push(("apps/big", &big)); l.release("0.1.0", &old, vec![], &boot_image(1)); l.make(&old, "grub");
+    let doc = data(9, 80 << 20); let i = l.item("doc", "1", "docs/zim/doc.zim", &doc); let mut new = NEW.to_vec(); new.push(("apps/big", &big2)); l.release("0.2.0", &new, vec![i.clone()], &boot_image(5));
+    let root = folder::root(&l.stick).unwrap(); folder::begin_stage(&root, &|_| true).unwrap(); fs::write(folder::staged(&root, &i.dest, &i.sha256), &doc[..79 << 20]).unwrap(); Lists::read(&root).unwrap().save(&root).unwrap();
+    folder::DISK.set(Some(1 << 40)); let used = (1 << 40) - folder::free(&root).unwrap(); folder::DISK.set(Some(used + (71 << 20))); let p = l.plan(&["doc"]); assert!(p.problem.is_empty() && !p.changes.iter().any(|c| c.delete_first), "{p:?}");
+    let (r, seen) = l.go_while(&p, &|| l.open(), &|_| assert!(folder::free(&l.stick).unwrap() > 0, "more on the stick than there is room for")); r.unwrap(); assert_eq!(notes(&seen).iter().filter(|n| n.contains("downloaded once more")).count(), 1, "{:?}", notes(&seen));
+    // really no room: that is said, with what can be done, and the parts stay
+    let i = l.item("doc2", "1", "docs/zim/doc2.zim", &doc); l.rel.items.push(i.clone()); let p = l.plan(&["doc", "doc2"]); assert!(!p.problem.is_empty()); folder::DISK.set(None); let p = l.plan(&["doc", "doc2"]); folder::ROOM.set(Some(150 << 20)); let done = AtomicBool::new(false);
+    let (r, _) = l.go_while(&p, &|| panic!(), &|p| if p.phase == "update" && !done.swap(true, SeqCst) { folder::ROOM.set(Some(1 << 20)); }); folder::ROOM.set(None); if let Err(e) = r { assert!(e.contains("Take a document or a model off the list"), "{e}") } l.untouched();
 }

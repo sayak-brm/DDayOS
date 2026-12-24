@@ -28,7 +28,8 @@ use std::borrow::Cow;
 use std::cell::Cell;
 use std::cmp::Ordering;
 use std::fs::{self, File};
-use std::io::{Read, Write};
+use std::collections::HashSet;
+use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering::SeqCst;
 
@@ -50,10 +51,15 @@ pub struct Found {
     pub folder: String,
     /// Which release it came from last. An unfinished update counts already.
     #[serde(default)] pub signed: Signed,
+    /// Programs and pages that are not on the stick although they should be. The plan brings them back.
+    #[serde(default)] pub lost: Vec<String>,
+    /// Not filled by `look`, as it takes reading everything: put `Report.damaged` of a check in here, as it is. The plan then says that these
+    /// files are replaced, and a yes to the plan is a yes to that.
+    #[serde(default)] pub damaged: Vec<String>,
 }
 /// A document or a model. Size 0: it is listed, but the file is not there.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
-pub struct Have { pub id: String, pub title: String, pub version: String, pub size: u64 }
+pub struct Have { pub id: String, pub title: String, pub version: String, pub size: u64, /** where it is on the stick */ #[serde(default)] pub dest: String }
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct HaveMap { pub title: String, pub date: String, pub size: u64 }
 
@@ -68,6 +74,8 @@ pub struct Change {
     pub needs: u64,
     /// No room for old and new together: the old one is deleted before the new one is downloaded.
     pub delete_first: bool,
+    /// Files on the stick that are not as they were put there, and that this change replaces or deletes even so. The title says it too.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")] pub damaged: Vec<String>,
 }
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct UpdatePlan {
@@ -84,9 +92,13 @@ pub fn look(folder: &Path) -> Res<Found> {
     let l = Lists::read(&root)?;
     let size = |n: &str| match place(&root, n) { Ok((_, Here::File(s))) => s, _ => 0 };
     let (p, b) = l.versions();
+    let mut items: Vec<Have> = l.items().into_iter().map(|i| Have { size: size(&i.dest), id: i.id, title: i.title, version: i.version, dest: i.dest }).collect();
+    let mut lost: Vec<String> = l.programs().into_iter().filter(|n| fs::symlink_metadata(n.split('/').fold(root.clone(), |p, x| p.join(x))).is_err_and(|e| e.kind() == ErrorKind::NotFound)).collect();
+    // left out last time, because something was in the way: now there is room for it
+    for i in l.left() { if matches!(place(&root, &i.dest), Ok((_, Here::Nothing))) { if i.id == "programs" { lost.push(i.dest) } else if !items.iter().any(|h| h.id == i.id) { items.push(Have { id: i.id, title: i.title, version: i.version, size: 0, dest: i.dest }) } } }
     let made = l.manifest["made"].as_str().filter(|d| release::is_day(d)).unwrap_or("").to_string();
     Ok(Found { version: if p.is_empty() || b.is_empty() { String::new() } else if order(&p, &b) == Some(Ordering::Less) { p } else { b }, made,
-        items: l.items().into_iter().map(|i| Have { size: size(&i.dest), id: i.id, title: i.title, version: i.version }).collect(),
+        items, lost, damaged: vec![],
         maps: l.maps().into_iter().map(|(title, date, file)| HaveMap { title, date, size: size(&file) }).collect(),
         free: folder::free(&root)? + folder::waiting(&root), menu: l.menu(), folder: folder.display().to_string(), signed: l.signed() })
 }
@@ -119,6 +131,7 @@ fn family(id: &str) -> &str {
     let is = |t: &[u8]| t.len() == 8 && (t[0] == b'_' || t[0] == b'-') && t[5] == b'-' && [1, 2, 3, 4, 6, 7].iter().all(|i| t[*i].is_ascii_digit());
     if n > 8 && is(&b[n - 8..n]) { &id[..n - 8] } else { id }
 }
+const BROKEN: &str = " (the one on the stick is damaged or was changed)";
 fn linked(i: &Item) -> bool { i.dest.starts_with("docs/html/") }
 /// The first names of a list.
 fn some(l: &[&str]) -> String { format!("{}{}", l[..l.len().min(5)].join(", "), if l.len() > 5 { format!(" and {} more", l.len() - 5) } else { String::new() }) }
@@ -136,38 +149,54 @@ pub fn plan(found: &Found, release: &Release, wanted: &[String]) -> Res<UpdatePl
         else if let Some(h) = have { if !stay.iter().any(|x| x.id == h.id) { stay.push(h) } }
         else { return Err(format!("This release has no {w}.")) }
     }
+    let same = |a: &str, b: &str| !a.is_empty() && folder::fold(a) == folder::fold(b);
+    let twice = want.iter().enumerate().find_map(|(k, a)| want[k + 1..].iter().find(|b| same(&a.dest, &b.dest)).map(|b| (a, b)));
+    if let Some((a, b)) = twice { return Ok(UpdatePlan { problem: format!("This release has “{}” and “{}” for one place on the stick. Take one of them off the list.", a.title, b.title), room_after: found.free as i64, ..Default::default() }) }
+    // what a check has found: its names may have a reason behind them
+    let bad: Vec<&str> = found.damaged.iter().map(|d| d.strip_suffix(" (cannot be read)").or(d.strip_suffix(" (not a plain file)")).unwrap_or(d)).collect();
+    let is_bad = |h: &Have| bad.iter().any(|b| same(b, &h.dest));
+    let its = |h: &Have| if is_bad(h) { vec![h.dest.clone()] } else { vec![] };
+    // a document cannot stay where another one is to be
+    let needed = |h: &Have| want.iter().find(|i| i.id != h.id && same(&i.dest, &h.dest)).copied();
+    stay.retain(|h| needed(h).is_none());
     let mut used: Vec<&str> = stay.iter().map(|h| h.id.as_str()).collect();
     let (mut swap, mut add, mut keep) = (vec![], vec![], vec![]);
     for i in &want {
-        let h = found.items.iter().find(|h| h.id == i.id).or_else(|| found.items.iter().find(|h| !want.iter().any(|w| w.id == h.id) && !used.contains(&h.id.as_str()) && family(&h.id) == family(&i.id)));
+        let h = found.items.iter().find(|h| h.id == i.id).or_else(|| found.items.iter().find(|h| !want.iter().any(|w| w.id == h.id) && !used.contains(&h.id.as_str()) && family(&h.id) == family(&i.id))).or_else(|| found.items.iter().find(|h| !want.iter().any(|w| w.id == h.id) && !used.contains(&h.id.as_str()) && same(&h.dest, &i.dest)));
         if let Some(h) = h { used.push(&h.id); }
-        match h { Some(h) if h.size > 0 => if h.id == i.id && h.version == i.version && h.size == i.size { keep.push((*i, h)) } else { swap.push((*i, h)) }, _ => add.push(*i) }
+        match h { Some(h) if h.size > 0 => if h.id == i.id && h.version == i.version && h.size == i.size && !is_bad(h) && needed(h).is_none() { keep.push((*i, h)) } else { swap.push((*i, h)) }, _ => add.push(*i) }
     }
     let line = |kind: &str, id: &str, title: &str, from: &str, to: &str, download: u64| Change { kind: kind.into(), id: id.into(), title: title.into(), from: from.into(), to: to.into(), download, ..Default::default() };
     let mut out = vec![];
     let mut room = found.free;
     let gone: Vec<&Have> = found.items.iter().filter(|h| !used.contains(&h.id.as_str())).collect();
-    for h in &gone { room += h.size; out.push(line("remove", &h.id, &h.title, &h.version, "", 0)); }
+    for h in &gone { room += h.size; out.push(Change { damaged: its(h), ..line("remove", &h.id, &format!("{}{}", h.title, if let Some(i) = needed(h) { format!(" (its place is needed for “{}”)", i.title) } else if is_bad(h) { BROKEN.into() } else { String::new() }), &h.version, "", 0) }); }
     // the start pages link to some of the documents, so they change with them
     let pages = add.iter().any(|i| linked(i)) || swap.iter().any(|(i, h)| linked(i) && i.id != h.id) || gone.iter().any(|h| r.items.iter().any(|i| i.id == h.id && linked(i)));
     let new = found.version != r.version;
     let from = if found.version.is_empty() { "" } else { &found.version };
-    if new || pages {
+    let broken: Vec<String> = bad.iter().filter(|b| !found.items.iter().any(|h| same(b, &h.dest)) && folder::is_program(&folder::fold(b))).map(|b| b.to_string()).collect();
+    let mut title = "Programs, pages and emergency cards".to_string();
+    let files = |n: usize| if n == 1 { "1 file".to_string() } else { format!("{n} files") };
+    if !new && !found.lost.is_empty() { title += &format!(" ({} missing)", files(found.lost.len())); }
+    if !broken.is_empty() { title += &format!(" (replaces {} that {} damaged or changed)", files(broken.len()), if broken.len() == 1 { "is" } else { "are" }); }
+    let programs = new || pages || !found.lost.is_empty() || !broken.is_empty();
+    if programs {
         let beside = room >= r.pack.raw_size + MARGIN;
-        out.push(Change { needs: if beside { r.pack.raw_size } else { 0 }, delete_first: !beside, ..line("programs", "programs", "Programs, pages and emergency cards", from, &r.version, r.pack.size()) });
+        out.push(Change { needs: if beside { r.pack.raw_size } else { 0 }, delete_first: !beside, damaged: broken, ..line("programs", "programs", &title, from, &r.version, r.pack.size()) });
     } else { keep.sort_by_key(|k| &k.0.id); }
     // what frees space first, what needs the most last
     swap.sort_by_key(|(i, h)| (i.size as i128 - h.size as i128, &i.id)); add.sort_by_key(|i| (i.size, &i.id));
     let mut after = room as i128;
     for (i, h) in &swap {
         let beside = after >= (i.size + MARGIN) as i128;
-        out.push(Change { needs: if beside { i.size } else { i.size.saturating_sub(h.size) }, delete_first: !beside, ..line("replace", &i.id, &i.title, &h.version, &i.version, i.size) });
+        out.push(Change { needs: if beside { i.size } else { i.size.saturating_sub(h.size) }, delete_first: !beside, damaged: its(h), ..line("replace", &i.id, &format!("{}{}{}", i.title, if h.id != i.id && family(&h.id) != family(&i.id) { format!(" (takes the place of “{}”)", h.title) } else { String::new() }, if is_bad(h) { BROKEN } else { "" }), &h.version, &i.version, i.size) });
         after += h.size as i128 - i.size as i128;
     }
     for i in &add { after -= i.size as i128; out.push(Change { needs: i.size, ..line("add", &i.id, &i.title, "", &i.version, i.size) }); }
     for (i, h) in &keep { out.push(line("keep", &i.id, &i.title, &h.version, &i.version, 0)); }
-    for h in &stay { out.push(line("keep", &h.id, &h.title, &h.version, "", 0)); }
-    if !(new || pages) { out.push(line("keep", "programs", "Programs, pages and emergency cards", from, &r.version, 0)); }
+    for h in &stay { out.push(line("keep", &h.id, &format!("{}{}", h.title, if is_bad(h) { " (damaged or changed, and this release does not have it)" } else { "" }), &h.version, "", 0)); }
+    if !programs { out.push(line("keep", "programs", "Programs, pages and emergency cards", from, &r.version, 0)); }
     out.push(line(if new { "boot" } else { "keep" }, "boot", "The system that starts from the stick", from, &r.version, if new { r.boot.size() } else { 0 }));
     let grows = !swap.is_empty() || !add.is_empty();
     let problem = if grows && after < MARGIN as i128 { format!("There is not enough room on the stick: {} too little. Take something off the list, or move some of your own files away from the stick.", gb((MARGIN as i128 - after) as u64)) } else { String::new() };
@@ -191,7 +220,7 @@ pub fn run(job: &Job, plan: &UpdatePlan, folder: &Path, stick: &disks::Stick) ->
 /// The boot partition, place 0 at its start, and `gpt::limine_mark` of the stick.
 pub struct Boot { pub t: Box<dyn Target>, pub limine: String }
 
-struct Run<'a> { j: &'a Job<'a>, root: PathBuf, stick: &'a folder::Volume, lists: Lists, /** ids that are on the stick afterwards */ ids: Vec<String>, done: Cell<u64>, total: Cell<u64> }
+struct Run<'a> { j: &'a Job<'a>, root: PathBuf, stick: &'a folder::Volume, lists: Lists, /** ids that are on the stick afterwards */ ids: Vec<String>, /** files that are not as they were put there, and may be replaced even so: folded names */ agreed: HashSet<String>, /** programs may be replaced one by one */ one_by_one: bool, done: Cell<u64>, total: Cell<u64> }
 /// What to do with the place of a file of ours.
 #[derive(Debug, PartialEq)]
 enum Do { /** what was there when it was looked at: nothing, or a file of ours */ Write(Option<Stamp>), /** it is there and right */ Keep, /** something that is not ours, or was changed */ Leave }
@@ -206,24 +235,27 @@ pub fn run_on(job: &Job, plan: &UpdatePlan, folder: &Path, open: &dyn Fn() -> Re
 fn work(job: &Job, plan: &UpdatePlan, root: PathBuf, stick: &folder::Volume, open: &dyn Fn() -> Res<Option<Boot>>) -> Res<()> {
     let (j, r) = (job, job.release);
     // The plan may be old, or come from a stick that was swapped since. It is made again, and may only do less than was agreed.
-    let found = look(&root)?;
+    let damaged: Vec<String> = plan.changes.iter().flat_map(|c| c.damaged.clone()).collect();
+    let found = Found { damaged: damaged.clone(), ..look(&root)? };
     let kind = |id: &str| plan.changes.iter().find(|c| c.id == id).map_or("", |c| c.kind.as_str());
     let wanted: Vec<String> = plan.changes.iter().filter(|c| ["add", "replace", "keep"].contains(&c.kind.as_str()) && c.id != "programs" && c.id != "boot").map(|c| c.id.clone()).collect();
     let mut now = self::plan(&found, r, &wanted)?;
     if !now.problem.is_empty() { return Err(now.problem) }
+    let less = "The stick has less room now than when the plan was made. Make the plan again. Nothing was changed.";
     for c in now.changes.iter().filter(|c| c.id != "programs" && c.id != "boot") {
         let same = plan.changes.iter().find(|p| p.id == c.id);
         let agreed = match c.kind.as_str() { "remove" => same.is_some_and(|p| p.kind == "remove") || plan.changes.iter().any(|p| p.kind == "replace" && family(&p.id) == family(&c.id)), "replace" | "add" => same.is_some_and(|p| p.to == c.to), _ => true };
         if !agreed { return Err("The stick or the release is not the one this plan was made for. Look at the stick again. Nothing was changed.".into()) }
-        if c.delete_first && same.is_none_or(|p| !p.delete_first) { return Err("The stick has less room now than when the plan was made. Make the plan again. Nothing was changed.".into()) }
+        if c.delete_first && same.is_none_or(|p| !p.delete_first) { return Err(less.into()) }
     }
     let programs = now.changes.iter().find(|c| c.id == "programs").cloned().unwrap_or_default();
     let (do_programs, do_boot) = (kind("programs") == "programs", kind("boot") == "boot");
-    let one_by_one = if programs.kind == "keep" { found.free < r.pack.raw_size + MARGIN } else { programs.delete_first };
+    let one_by_one = plan.changes.iter().any(|c| c.id == "programs" && c.delete_first);
+    if do_programs && programs.delete_first && !one_by_one { return Err(less.into()) }
     let ids = now.changes.iter().filter(|c| c.kind != "remove").map(|c| c.id.clone()).collect();
     now.changes.retain(|c| ["add", "replace", "remove"].contains(&c.kind.as_str()));
-    if now.changes.is_empty() && !do_programs && !do_boot { if folder::begun(&root) { let mut l = Lists::read(&root)?; if let Some(m) = l.manifest.as_object_mut() { m.shift_remove("update"); } if !stick.still() { return Err(GONE.into()) } l.save(&root)?; folder::end_stage(&root)?; } (j.tell)(Progress { phase: "done", done: 0, total: 0, what: String::new() }); return Ok(()) }
-    let mut w = Run { j, lists: Lists::read(&root)?, root, stick, ids, done: Cell::new(0), total: Cell::new(0) };
+    if now.changes.is_empty() && !do_programs && !do_boot { if folder::begun(&root) { let mut l = Lists::read(&root)?; if let Some(m) = l.manifest.as_object_mut() { m.shift_remove("update"); } if !stick.still() { return Err(GONE.into()) } l.next.clear(); l.save(&root)?; folder::end_stage(&root)?; } (j.tell)(Progress { phase: "done", done: 0, total: 0, what: String::new() }); return Ok(()) }
+    let mut w = Run { j, lists: Lists::read(&root)?, root, stick, ids, agreed: damaged.iter().map(|n| folder::fold(n)).collect(), one_by_one, done: Cell::new(0), total: Cell::new(0) };
 
     // ---- on the PC only
     let mut blobs = vec![]; if do_programs { blobs.push(&r.pack) } if do_boot { blobs.push(&r.boot) }
@@ -275,7 +307,7 @@ fn work(job: &Job, plan: &UpdatePlan, root: PathBuf, stick: &folder::Volume, ope
     w.save()?;
     w.total.set(items.iter().map(|(_, i)| i.size).sum::<u64>() + texts.iter().map(|t| t.1.len() as u64).sum::<u64>());
     for c in now.changes.iter().filter(|c| c.kind == "remove") { w.halt()?; w.take_off(&c.id, &c.title)?; w.save()?; }
-    if do_programs { w.programs(&texts, &sums, one_by_one)?; w.lists.manifest["release"] = json!(r.version); w.lists.manifest["built_from"] = json!(format!("DDayOS release {}, with the wizard", r.version)); w.save()?; }
+    if do_programs { w.programs(&texts, &sums)?; w.lists.manifest["release"] = json!(r.version); w.lists.manifest["built_from"] = json!(format!("DDayOS release {}, with the wizard", r.version)); w.save()?; }
     for (c, i) in &items { w.halt()?; w.item(i, c.delete_first)?; }
     w.lists.manifest["made"] = json!(make::today()); w.save()?;
 
@@ -294,6 +326,7 @@ fn work(job: &Job, plan: &UpdatePlan, root: PathBuf, stick: &folder::Volume, ope
     let lost: Vec<&str> = w.lists.sums.values().filter(|s| !matches!(place(&w.root, &s.0), Ok((_, Here::File(_))))).map(|s| s.0.as_str()).collect();
     if !lost.is_empty() { w.note(&format!("These files are listed but not on the stick: {}.", some(&lost))); }
     if let Some(m) = w.lists.manifest.as_object_mut() { m.shift_remove("update"); }
+    w.lists.next.clear();
     w.save()?;
     w.here()?; folder::end_stage(&w.root)?;
     (j.tell)(Progress { phase: "done", done: w.total.get(), total: w.total.get(), what: String::new() });
@@ -323,7 +356,7 @@ impl Run<'_> {
     fn step(&self, n: u64, what: &str) { self.done.set(self.done.get() + n); (self.j.tell)(Progress { phase: "update", done: self.done.get().min(self.total.get()), total: self.total.get(), what: what.into() }) }
 
     /// A part that is not right goes away, if this is still the same stick.
-    fn throw(&self, part: &Path) -> Res<()> { self.here()?; fs::remove_file(part).map_err(text("Writing to the stick failed")) }
+    fn throw(&self, part: &Path) -> Res<()> { self.here()?; folder::rm(part).map_err(text("Writing to the stick failed")) }
 
     /// Checksum of a file that may be replaced or deleted. For a large one the person sees what takes so long.
     fn sha(&self, p: &Path, name: &str, size: u64) -> Res<String> {
@@ -331,41 +364,47 @@ impl Run<'_> {
         let mut n = 0; folder::sha_cold(p, self.j.stop, &mut |k| { n += k; self.step(0, &format!("{name}: looking whether it was changed, before it is replaced or deleted ({}%)", (n * 100 / size).min(100))) })
     }
     /// Could a file of this size be the one that was listed? `listed`: the size in the lists, where they say it.
-    fn may_be_ours(&self, name: &str, size: u64, listed: Option<u64>) -> bool { self.lists.sha(name).is_some() && listed.is_none_or(|l| l == size) }
+    fn may_be_ours(&self, name: &str, size: u64, listed: Option<u64>) -> bool { self.lists.next.contains_key(&folder::fold(name)) || self.lists.sha(name).is_some() && listed.is_none_or(|l| l == size) }
     /// The checksum of what is there. None: it cannot be read.
     fn content(&self, p: &Path, name: &str, size: u64) -> Res<Option<String>> { match self.sha(p, name, size) { Ok(h) => Ok(Some(h)), Err(_) => { self.halt()?; Ok(None) } } }
+    /// The person knows that this file is not as it was put there, and said yes to replacing it.
+    fn agreed(&self, name: &str) -> bool { self.agreed.contains(&folder::fold(name)) }
     /// What to do with the place of a new file.
-    fn decide(&self, name: &str, sha: &str, size: u64, listed: Option<u64>) -> Res<Do> {
+    fn decide(&self, name: &str, sha: &str, size: u64, listed: Option<u64>) -> Res<Do> { self.judge(name, sha, size, listed, self.agreed(name)) }
+    fn judge(&self, name: &str, sha: &str, size: u64, listed: Option<u64>, agreed: bool) -> Res<Do> {
         let (p, here) = place(&self.root, name)?;
         let n = match here { Here::Nothing => return Ok(Do::Write(None)), Here::Other => return Ok(Do::Leave), Here::File(n) => n };
-        if n != size && !self.may_be_ours(name, n, listed) { return Ok(Do::Leave) }
         let seen = folder::stamp(&p);
-        Ok(match self.content(&p, name, n)? { Some(h) if h == sha => Do::Keep, Some(h) if self.may_be_ours(name, n, listed) && self.lists.sha(name) == Some(&h) => Do::Write(seen), _ => Do::Leave })
+        if n != size && agreed { return Ok(Do::Write(seen)) }
+        if n != size && !self.may_be_ours(name, n, listed) { return Ok(Do::Leave) }
+        Ok(match self.content(&p, name, n)? { Some(h) if h == sha => Do::Keep, Some(h) if self.lists.allows(name, &h) => Do::Write(seen), _ if agreed => Do::Write(seen), _ => Do::Leave })
     }
-    /// `decide` once more, right before the change. `quick`: also a small file is not read again if nobody touched it since `seen`.
+    /// `decide` once more, right before the change. A yes counts only for the file that was there at first. `quick`: also a small file is not read again if nobody touched it since `seen`.
     fn again(&self, name: &str, sha: &str, size: u64, listed: Option<u64>, seen: &Option<Stamp>, quick: bool) -> Res<Do> {
         self.here()?;
         let (p, here) = place(&self.root, name)?;
-        match here { Here::Nothing => Ok(Do::Write(None)), Here::File(n) if (quick || n > LARGE) && seen.is_some() && folder::stamp(&p) == *seen => Ok(Do::Write(seen.clone())), _ => self.decide(name, sha, size, listed) }
+        match here { Here::Nothing => Ok(Do::Write(None)), Here::File(n) if (quick || n > LARGE || self.agreed(name)) && seen.is_some() && folder::stamp(&p) == *seen => Ok(Do::Write(seen.clone())), _ => self.judge(name, sha, size, listed, false) }
     }
     /// Delete a file if it is still ours. `seen`: it was read already, and looked like this then. False: it was left where it is.
     fn delete(&self, name: &str, listed: Option<u64>, seen: &Option<Stamp>) -> Res<bool> {
         let (p, here) = place(&self.root, name)?;
-        let n = match here { Here::Nothing => return Ok(true), Here::Other => return Ok(false), Here::File(n) => n };
+        let n = match here { Here::Nothing => { self.here()?; folder::remove(&self.root, name)?; return Ok(true) } /* perhaps an empty folder is left */ Here::Other => return Ok(false), Here::File(n) => n };
         let now = folder::stamp(&p);
-        let known = n > LARGE && now.is_some() && now == *seen;
-        if !known && !(self.may_be_ours(name, n, listed) && self.content(&p, name, n)?.is_some_and(|h| self.lists.sha(name) == Some(&h))) { return Ok(false) }
+        let known = self.agreed(name) && seen.is_none() || (self.agreed(name) || n > LARGE) && now.is_some() && now == *seen;
+        if !known && !(self.may_be_ours(name, n, listed) && self.content(&p, name, n)?.is_some_and(|h| self.lists.allows(name, &h))) { return Ok(false) }
         if folder::stamp(&p) != now { return Ok(false) } // touched while it was read
         self.here()?; folder::remove(&self.root, name)?; Ok(true)
     }
     fn left(&self, name: &str) { self.note(&if self.lists.sha(name).is_some() { format!("{name} is not as it was put on the stick, so it was left alone. If you did not change it, it is damaged: delete it and start the update again.") } else { format!("There is a file of yours in the place of a new file: {name}. It was left alone, and the new one was left out. Move yours to my-files and start the update again.") }) }
     fn left_behind(&self, name: &str) { self.note(&format!("{name} is not needed any more, but it is not as it was put on the stick, so it was not deleted. It counts as your own file from now on. Delete it yourself if you do not want it.")) }
+    /// The right content, but no update of ours put it there.
+    fn not_ours(&self, name: &str, sha: &str) -> bool { self.lists.sha(name).is_none() && !self.lists.allows(name, sha) }
     fn taken_over(&self, names: &[&str]) { if !names.is_empty() { self.note(&format!("On the stick already, with exactly the content of the new files: {}. From now on this belongs to DDayOS, so a later update may replace or delete it. If you want to keep it, put a copy into my-files.", some(names))) } }
     fn own(&self, id: &str) -> Option<Own> { self.lists.items().into_iter().find(|i| i.id == id) }
 
     fn take_off(&mut self, id: &str, title: &str) -> Res<()> {
         self.step(0, title);
-        let Some(o) = self.own(id) else { return Ok(()) };
+        let Some(o) = self.own(id) else { self.lists.drop_item(id); return Ok(()) };
         // a changed file is the person's from now on: it stays, and is not listed any more
         if !self.delete(&o.dest, Some(o.size), &None)? { self.left_behind(&o.dest); }
         self.lists.forget(&o.dest); self.lists.drop_item(id); Ok(())
@@ -374,41 +413,61 @@ impl Run<'_> {
     fn put(&self, staged: &Path, name: &str) -> Res<()> {
         self.here()?; let (p, here) = place(&self.root, name)?; if let Here::Other = here { return Err(format!("Something is in the way of {name}. It was left alone.")) }
         folder::make_parent(&p)?;
-        fs::rename(staged, &p).map_err(|e| folder::busy(name, &e))?; if let Some(d) = p.parent() { folder::settle(d); } Ok(())
+        folder::mv(staged, &p).map_err(|e| folder::busy(name, &e))?; if let Some(d) = p.parent() { folder::settle(d); } Ok(())
     }
 
-    fn programs(&mut self, texts: &[(String, Cow<[u8]>)], sums: &[String], one_by_one: bool) -> Res<()> {
+    fn left_program(&mut self, n: &str) { self.left(n); if self.lists.sha(n).is_none() { self.lists.leave("programs", "", "", n); } }
+    /// Is there room for so many bytes more? If not, parts of other documents that wait in the staging folder go; they are only downloads.
+    fn make_room(&self, need: u64, what: &str, keep: &dyn Fn(&Path) -> bool) -> Res<()> {
+        let free = folder::free(&self.root)?; if need <= free { return Ok(()) }
+        let mut parts: Vec<(PathBuf, u64)> = folder::parts(&self.root).into_iter().filter(|p| !keep(&p.0)).collect(); parts.sort_by_key(|p| p.1);
+        let all: u64 = parts.iter().map(|p| p.1).sum();
+        if need > free + all { return Err(format!("There is not enough room on the stick for {what}: {} too little. Take a document or a model off the list, or move some of your own files away from the stick. Then start the update again: it goes on from here.", gb(need - free - all))) }
+        let mut got = free; while got < need && let Some((p, n)) = parts.pop() { self.throw(&p)?; got += n; }
+        self.note(&format!("To make room for {what}, a part of another document that was downloaded already had to go. It is downloaded once more.")); Ok(())
+    }
+    fn programs(&mut self, texts: &[(String, Cow<[u8]>)], sums: &[String]) -> Res<()> {
         const WHAT: &str = "programs and pages";
         let (mut todo, mut same) = (vec![], vec![]);
+        self.lists.unleave(|i, _| i == "programs");
         for (k, (n, b)) in texts.iter().enumerate() {
             self.halt()?;
-            match self.decide(n, &sums[k], b.len() as u64, None)? { Do::Keep => { if self.lists.sha(n).is_none() { same.push(n.as_str()); } self.lists.list(n, &sums[k]); self.step(b.len() as u64, WHAT) } Do::Leave => { self.left(n); self.step(b.len() as u64, WHAT) } Do::Write(seen) => todo.push((k, seen)) }
+            match self.decide(n, &sums[k], b.len() as u64, None)? { Do::Keep => { if self.not_ours(n, &sums[k]) { same.push(n.as_str()); } self.lists.list(n, &sums[k]); self.step(b.len() as u64, WHAT) } Do::Leave => { self.left_program(n); self.step(b.len() as u64, WHAT) } Do::Write(seen) => todo.push((k, seen)) }
         }
         self.taken_over(&same);
-        // programs and pages that this release does not have any more
-        let mine: Vec<String> = texts.iter().map(|t| folder::fold(&t.0)).chain(folder::LATE.iter().map(|n| folder::fold(n))).chain(self.lists.items().iter().map(|i| folder::fold(&i.dest))).collect();
-        let old: Vec<String> = self.lists.sums.iter().filter(|(k, _)| !mine.contains(k) && !k.starts_with("docs/maps/") && ![".zim", ".gguf", ".pmtiles"].iter().any(|e| k.ends_with(e))).map(|(_, v)| v.0.clone()).collect();
+        // programs and pages that this release does not have any more, also from an update that was cut off
+        let mine: HashSet<String> = texts.iter().map(|t| folder::fold(&t.0)).chain(folder::LATE.iter().map(|n| folder::fold(n))).collect();
+        let cut = self.lists.next.iter().filter(|(k, _)| !self.lists.sums.contains_key(*k) && folder::is_program(k)).map(|(_, v)| v.0.clone());
+        let old: Vec<String> = self.lists.programs().into_iter().chain(cut).filter(|n| !mine.contains(&folder::fold(n))).collect();
+        // Is there room for the new ones beside the old? What is in the staging folder takes up room too, but for the parts of these same programs.
         let block = |n: u64| n.next_multiple_of(128 << 10);
-        let size = |n: &str| match place(&self.root, n) { Ok((_, Here::File(s))) => s, _ => 0 };
-        let need: u64 = todo.iter().map(|(k, _)| block(texts[*k].1.len() as u64)).sum();
-        let room = folder::free(&self.root)? + if one_by_one { todo.iter().map(|(k, _)| block(size(&texts[*k].0))).sum::<u64>() } else { 0 } + folder::waiting(&self.root);
-        if need > room { return Err(format!("There is not enough room on the stick for the new programs: {} too little. Take a document off, or move some of your own files away from the stick.", gb(need - room))) }
+        let size = |n: &str| match place(&self.root, n) { Ok((_, Here::File(s))) => block(s), _ => 0 };
+        let place_of = |root: &Path, k: usize| folder::staged(root, &texts[k].0, &sums[k]);
+        let here = |k: usize| fs::symlink_metadata(place_of(&self.root, k)).map_or(0, |m| block(m.len()));
+        let need: u64 = todo.iter().map(|(k, _)| block(texts[*k].1.len() as u64).saturating_sub(here(*k))).sum();
+        let gain: u64 = if self.one_by_one { todo.iter().map(|(k, _)| size(&texts[*k].0)).sum() } else { 0 };
+        let own: Vec<PathBuf> = todo.iter().map(|(k, _)| place_of(&self.root, *k)).collect();
+        self.make_room(need.saturating_sub(gain), "the new programs", &|p| own.iter().any(|o| o == p))?;
+        let one_by_one = self.one_by_one && need > folder::free(&self.root)?;
+        if one_by_one { todo.sort_by_key(|(k, _)| block(texts[*k].1.len() as u64) as i128 - size(&texts[*k].0) as i128); } // what frees room first
+        // If this is cut off, the next update has to know the new ones as ours too.
+        for (k, _) in &todo { self.lists.expect(&texts[*k].0, &sums[*k]); }
+        self.halt()?; self.save()?;
         for part in if one_by_one { todo.chunks_mut(1).collect::<Vec<_>>() } else { vec![&mut todo[..]] } {
-            let place_of = |k: usize| folder::staged(&self.root, &texts[k].0, &sums[k]);
             for (k, seen) in &mut *part { self.halt()?; let (n, b) = &texts[*k]; let len = b.len() as u64;
                 if one_by_one { match self.again(n, &sums[*k], len, None, seen, false)? { Do::Write(Some(_)) => { folder::remove(&self.root, n)?; *seen = None; } Do::Write(None) => *seen = None, _ => { self.step(len, WHAT); continue } } } // changed meanwhile: seen again below
-                let p = place_of(*k);
+                let p = place_of(&self.root, *k);
                 if !(fs::symlink_metadata(&p).is_ok_and(|m| m.is_file() && m.len() == len) && sha_file(&p, self.j.stop)? == sums[*k]) { self.here()?; folder::fresh(&p).and_then(|mut f| { f.write_all(b)?; folder::sync(&f) }).map_err(text("Writing to the stick failed"))?; }
                 self.step(len, WHAT); }
-            for (k, _) in &*part { let p = place_of(*k); if p.exists() && folder::sha_cold(&p, self.j.stop, &mut |_| {})? != sums[*k] { self.throw(&p)?; return Err(BAD.into()) } }
+            for (k, _) in &*part { let p = place_of(&self.root, *k); if p.exists() && folder::sha_cold(&p, self.j.stop, &mut |_| {})? != sums[*k] { self.throw(&p)?; return Err(BAD.into()) } }
             // All are there and right. The old ones are looked at once more, as writing took a while.
             let mut ready = vec![];
-            for (k, seen) in &*part { self.halt()?; let (n, b) = &texts[*k]; match self.again(n, &sums[*k], b.len() as u64, None, seen, false)? { Do::Write(now) => ready.push((*k, now)), Do::Keep => self.lists.list(n, &sums[*k]), Do::Leave => self.left(n) } }
+            for (k, seen) in &*part { self.halt()?; let (n, b) = &texts[*k]; match self.again(n, &sums[*k], b.len() as u64, None, seen, false)? { Do::Write(now) => ready.push((*k, now)), Do::Keep => self.lists.list(n, &sums[*k]), Do::Leave => self.left_program(n) } }
             // Now they change places quickly, without stopping in between: old and new programs are not to be mixed for long.
             self.halt()?;
             for (k, seen) in &ready { let (n, b) = &texts[*k]; match self.again(n, &sums[*k], b.len() as u64, None, seen, true)? {
-                Do::Write(_) => { if let Err(e) = self.put(&place_of(*k), n) { let _ = self.save(); return Err(e) } self.lists.list(n, &sums[*k]); }
-                Do::Keep => self.lists.list(n, &sums[*k]), Do::Leave => self.left(n) } }
+                Do::Write(_) => { if let Err(e) = self.put(&place_of(&self.root, *k), n) { let _ = self.save(); return Err(e) } self.lists.list(n, &sums[*k]); }
+                Do::Keep => self.lists.list(n, &sums[*k]), Do::Leave => self.left_program(n) } }
         }
         for n in old { if !self.delete(&n, None, &None)? { self.left_behind(&n); } self.lists.forget(&n); }
         if let Some(m) = self.lists.manifest.as_object_mut() { m.shift_remove("built_here"); }
@@ -419,13 +478,14 @@ impl Run<'_> {
 
     fn item(&mut self, i: &Item, delete_first: bool) -> Res<()> {
         let base = self.done.get();
-        let old: Vec<Own> = self.lists.items().into_iter().filter(|o| o.id == i.id || family(&o.id) == family(&i.id) && !self.ids.contains(&o.id)).collect();
+        let old: Vec<Own> = self.lists.items().into_iter().filter(|o| o.id == i.id || family(&o.id) == family(&i.id) && !self.ids.contains(&o.id) || folder::fold(&o.dest) == folder::fold(&i.dest)).collect();
         let same = |o: &Own| folder::fold(&o.dest) == folder::fold(&i.dest);
         let listed = old.iter().find(|o| same(o)).map(|o| o.size);
-        let leave = |w: &Self, name: &str| { w.left(name); w.done.set(base + i.size); w.step(0, &i.title); Ok(()) };
+        let alone = old.is_empty(); // no older edition: this one is to be remembered
+        let leave = |w: &mut Self, name: &str| { w.left(name); if alone { w.lists.leave(&i.id, &i.title, &i.version, &i.dest); } w.done.set(base + i.size); w.step(0, &i.title); Ok(()) };
         match self.decide(&i.dest, &i.sha256, i.size, listed)? {
             Do::Leave => return leave(self, &i.dest),
-            Do::Keep => if self.lists.sha(&i.dest).is_none() { self.taken_over(&[&i.dest]) },
+            Do::Keep => if self.not_ours(&i.dest, &i.sha256) { self.taken_over(&[&i.dest]) },
             Do::Write(seen) => {
                 let staged = folder::staged(&self.root, &i.dest, &i.sha256);
                 if delete_first {
@@ -436,16 +496,20 @@ impl Run<'_> {
                     }
                 }
                 if delete_first { for o in &old { if !self.delete(&o.dest, Some(o.size), if same(o) { &seen } else { &None })? { return leave(self, &o.dest) } } }
+                let had = fs::symlink_metadata(&staged).map_or(0, |m| m.len());
+                self.make_room(i.size.saturating_sub(had), &format!("“{}”", i.title), &|p| p == staged)?;
                 self.fetch(i, &staged)?;
                 // the download took long: is there still nothing, or the same file of ours?
                 self.halt()?;
                 match self.again(&i.dest, &i.sha256, i.size, listed, &seen, false)? {
                     Do::Leave => return leave(self, &i.dest),
-                    Do::Keep => if self.lists.sha(&i.dest).is_none() { self.taken_over(&[&i.dest]) },
+                    Do::Keep => if self.not_ours(&i.dest, &i.sha256) { self.taken_over(&[&i.dest]) },
                     Do::Write(now) => {
-                        // Another name than before: the lists come first, so a cut leaves a listed file missing, never an unlisted one that takes up room.
+                        // The lists come first. Nothing there: a cut leaves a listed file missing, never an unlisted one that takes up room.
+                        // Something there: both contents are ours, whichever is there after a cut.
                         let before = self.lists.clone();
-                        if listed.is_none() { self.lists.put_item(i); self.save()?; }
+                        if now.is_none() { self.lists.put_item(i) } else { self.lists.expect(&i.dest, &i.sha256) }
+                        self.save()?;
                         match self.again(&i.dest, &i.sha256, i.size, listed, &now, true)? { Do::Write(_) => self.put(&staged, &i.dest)?, Do::Keep => {}, Do::Leave => { self.lists = before; self.save()?; return leave(self, &i.dest) } }
                     }
                 }
