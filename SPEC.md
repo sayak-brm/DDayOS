@@ -190,7 +190,7 @@ Load one model at a time, with `--load-mode none`, so model data is not re-read 
 4. Always offer a "CPU only" switch (`--device none`).
 
 - **Plugged in:** uses the PC's own GPU driver. This is the best case for NVIDIA cards such as the RTX 3090.
-- **Booted:** uses Debian's open Mesa drivers. AMD and Intel are expected to work. NVIDIA uses the open NVK driver, whose speed with llama.cpp is [U].
+- **Booted:** uses Debian's open Mesa drivers. AMD and Intel are expected to work. NVIDIA uses the open NVK driver: published tests of newer versions reach about half the speed of NVIDIA's own, less when reading long text. Debian 13's version covers RTX 2000 to 4000 and GTX 1600; other cards use the processor. Not measured by us ([details](docs/OPEN-ITEMS.md#4-nvidia-cards-when-booted-the-open-nvk-driver)).
   NVIDIA's own driver is left out: as an out-of-tree module it would need a key enrolled on every Secure Boot PC.
 
 ## 7. Remote AI services and keys

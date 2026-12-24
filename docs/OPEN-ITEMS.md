@@ -248,3 +248,60 @@ Assumed: every user takes the base pack (2 GB) **or** one country at zoom 14 (ab
 3. **Checksums for the map:** with a fixed build, the project can publish the checksum of every 4 MiB block. For 140 GB that is a list of about 1 MB. The wizard then reads whole blocks and proves every byte, instead of only checking samples. This needs one full read of the file for each release.
 4. Correct in WIZARD-PLAN.md, section 6: "Maps cannot be pinned" and "over 100 GB".
 5. Put a second base address into the wizard for the pack, tried when GitHub fails.
+
+## 4. NVIDIA cards when booted (the open NVK driver)
+
+### Answer
+
+- **It should work on RTX 2000, 3000 and 4000 cards, at roughly half the speed of NVIDIA's own driver when writing answers, and much less when reading long text.** Nobody has published figures for Debian 13's own version. Ours will be slower than the published ones, because it is older.
+- **RTX 5000 cards do not work at all with what Debian 13 ships.** Both the kernel and Mesa are too old.
+- **GTX 900 and 1000 cards and older: use the processor.** The open driver cannot raise their clock speed.
+- **Mesa from Debian's backports is the one change worth testing.** It has the matrix instructions that Debian 13's version lacks.
+
+### What Debian 13 has, and what is needed
+
+| Part | Debian 13 ships | Needed for | Debian 13 backports |
+|---|---|---|---|
+| Mesa (NVK) | [25.0.7](https://api.ftp-master.debian.org/madison?package=mesa&text=on) | Matrix instructions on RTX 2000 and newer, and RTX 5000 cards: [25.2](https://docs.mesa3d.org/relnotes/25.2.0.html) | **26.1.6** |
+| Kernel | [6.12.117](https://api.ftp-master.debian.org/madison?package=linux-image-amd64&text=on) | RTX 5000 cards: 6.16. Checked in the kernel's source: the file for these chips (`gb202.c`) is missing in 6.15 and present in 6.16 | 7.3.8 |
+| Firmware for the card's own controller (GSP) | Package `firmware-nvidia-graphics` 20250410 | Full clock speed on RTX 2000 and newer | 20261019 |
+
+- **Good news on the firmware switch.** On RTX 2000 and 3000 the controller has to be [switched on by hand](https://nouveau.freedesktop.org/PowerManagement.html) in the original 6.12 kernel. Debian does it for us: its [6.12 configuration](https://salsa.debian.org/kernel-team/linux/-/raw/debian/6.12/trixie/debian/config/config) has `CONFIG_DRM_NOUVEAU_GSP_DEFAULT=y`. No boot option is needed.
+- The [official table](https://nouveau.freedesktop.org/PowerManagement.html) shows changing the clock speed as "TODO" for the generations NV110 to NV130 (GTX 900 and 1000), and as done only with the controller firmware. That page calls itself a rough approximation.
+- Today's NVK [supports](https://docs.mesa3d.org/drivers/nvk.html) GTX 600 and newer, and needs kernel 6.6. **The version in Debian 13 offers only RTX 2000 (with GTX 1600) to RTX 4000 by itself.**
+  Read in its [source](https://gitlab.freedesktop.org/mesa/mesa/-/blob/mesa-25.0.7/src/nouveau/vulkan/nvk_physical_device.c): all others are refused unless a developer switch is set. So older cards already end up on the processor.
+
+### Published speeds
+
+| Test | Result against NVIDIA's own driver |
+|---|---|
+| [Phoronix, May 2026](https://www.phoronix.com/review/nvidia-nouveau-nvk-may2026/5): llama.cpp, RTX PRO 6000 Blackwell, Mesa 26.2 in development | At best near 70%, "more often than not" 50% or less |
+| [Phoronix, Linux 7.0](https://www.phoronix.com/review/linux-70-nouveau/5): llama.cpp, Mesa 26.1 in development | Writing: more than half. Reading: "fell sharply behind" |
+| [Phoronix, Linux 6.18](https://www.phoronix.com/review/nvidia-nvk-linux-618-mesa-26/5): llama.cpp, Qwen3 8B | Writing: not far behind. Reading: a "huge" gap, but several times faster than the version in Ubuntu 25.10 |
+| [NVK developers, September 2025](https://indico.freedesktop.org/event/10/contributions/426/attachments/255/342/main.pdf): matrix instructions only, not llama.cpp | 20% at first, 70% then, 92% in a trial version |
+
+- Phoronix prints its tables as pictures, so no tokens per second are given here.
+- **Not found:** any llama.cpp figure for NVK on an RTX 3090, and any figure for Mesa 25.0.7.
+- **Bug reports:** a search of llama.cpp's tracker for "nvk" gave 5 results, none about wrong answers or crashes with NVK. That may only mean that few people use it. Our llama.cpp version has no special case for NVK in its Vulkan code.
+
+### What the stick should do by default
+
+**We conclude:**
+
+| Cards | Chip name in the list | Default when booted |
+|---|---|---|
+| GTX 600, 700, 900, 1000 | `GK`, `GM`, `GP` | **Processor.** Happens by itself with Mesa 25.0.7. With a newer Mesa our program must see to it |
+| GTX 1600, RTX 2000 | `TU` | Try the card, keep it if the speed test is good |
+| RTX 3000 | `GA` | Try the card |
+| RTX 4000 | `AD` | Try the card |
+| RTX 5000 | not shown with Debian 13's parts | Processor. Simple picture from the PC's firmware |
+
+Try means: start llama.cpp on the card in its own process, with the time limits that exist already, and measure. **Measure reading too, not only writing.** Reading is where NVK is weak, and our chat puts up to 6,000 characters of documents into a question.
+
+### What to change in the project
+
+1. `host/`: include reading speed in the test. Today `speed()` in `engine.rs` writes 24 words after a very short question, so it cannot see NVK's weak side.
+2. `host/`, together with a newer Mesa: a device with `(NVK GK`, `(NVK GM` or `(NVK GP` in its name counts as no card.
+3. **Try Mesa 26.1.6 from backports** (`mesa-vulkan-drivers`, `libgl1-mesa-dri` and what they need) on one real PC with an RTX 2000 to 4000 card, against 25.0.7. It also changes the AMD and Intel drivers, so those need the boot tests again. [Backports](https://backports.debian.org/) are tested less than stable.
+4. Leave the kernel at 6.12. The backports kernel would add RTX 5000 cards, but changes often. Perhaps later as a second boot entry.
+5. Still open: a measurement on a real PC. The RTX 3090 PC used so far, started from the stick, would answer it.
