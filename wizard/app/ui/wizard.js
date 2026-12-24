@@ -48,7 +48,7 @@ function welcome(s) {
     el("h2", { textContent: "You need" }), el("ul", {}, ["A USB stick of 16 GB or more. A fast USB 3 stick makes a large difference.", "Internet, for 9 to 47 GB of downloads. You can stop and go on later.", "About 3 GB of free space on this PC, and permission to write to the stick."].map(t => el("li", { textContent: t }))),
     el("p", { className: "warn", textContent: "Everything on the stick will be erased. You see which stick it is, and confirm, before that happens." }));
   const p = el("p", { textContent: "Loading the list of the newest release…" }); p.setAttribute("role", "status"); s.append(p); $("next").disabled = true; onNext = () => show(1);
-  invoke("load").then(r => { rel = r; if (at) return; p.textContent = `Release ${r.version}. Its list is signed by the project and the signature is right.`; $("next").disabled = false; })
+  invoke("load").then(r => { rel = r; if (at) return; p.textContent = `Release ${r.version}. Its list is signed by the project and the signature is right.`; p.after(...r.notes.map(t => el("p", { className: "warn", textContent: t }))); $("next").disabled = false; })
     .catch(e => { if (at) return; p.className = "bad"; p.textContent = String(e); $("next").disabled = false; $("next").textContent = "Try again"; onNext = () => show(0); });
 }
 

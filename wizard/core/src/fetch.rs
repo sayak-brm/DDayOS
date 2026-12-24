@@ -109,6 +109,11 @@ impl Net {
     pub fn release_file(&self, base: &Base, name: &str, stop: &AtomicBool) -> Res<Vec<u8>> {
         match base { Base::Url(u) => self.small(&format!("{}/{name}", u.trim_end_matches('/')), stop), Base::Dir(d) => std::fs::read(d.join(name)).map_err(|e| format!("{}: {e}", d.join(name).display())) }
     }
+    /// None only if it is surely not there. No answer, a refusal or a disk error is an error.
+    pub fn release_file_if_there(&self, base: &Base, name: &str, stop: &AtomicBool) -> Res<Option<Vec<u8>>> {
+        if let Base::Dir(d) = base && std::fs::symlink_metadata(d.join(name)).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) { return Ok(None) }
+        match self.release_file(base, name, stop) { Err(e) if matches!(base, Base::Url(_)) && e.starts_with("Not found") => Ok(None), r => r.map(Some) }
+    }
 
     /// One part of the base pack in the cache folder, checked. Goes on with a part that was begun.
     pub fn part(&self, base: &Base, p: &crate::release::Part, cache: &Path, stop: &AtomicBool, more: &mut dyn FnMut(u64)) -> Res<PathBuf> {

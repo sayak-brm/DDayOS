@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 const GB: u64 = 1_000_000_000;
 fn it(id: &str, version: &str, size: u64, dest: &str) -> Item { Item { id: id.into(), title: format!("The {}", family(id)), group: "g".into(), size, sha256: "0".repeat(64), url: "http://127.0.0.1:1/x".into(), dest: dest.into(), licence: "l".into(), version: version.into(), private: false, optional: false } }
 fn rel(version: &str, items: Vec<Item>) -> Release { let b = |n, raw| Blob { parts: vec![Part { name: "p".into(), size: n, sha256: String::new() }], raw_size: raw, raw_sha256: String::new() };
-    Release { format: 1, version: version.into(), boot: b(2 * GB, 2 * GB), boot_mib: 2560, bootmenu_at: 0, limine: Limine { mbr: String::new(), stage2: "limine-stage2.bin".into(), stage2_at: 34 * 512 }, pack: b(GB / 10, GB / 5), groups: vec![], items, presets: vec![], regions: BTreeMap::new(), maps: String::new(), world_mb: 0 } }
+    Release { format: 1, serial: 1, made: "2027-01-15".into(), key: Default::default(), notes: vec![], version: version.into(), boot: b(2 * GB, 2 * GB), boot_mib: 2560, bootmenu_at: 0, limine: Limine { mbr: String::new(), stage2: "limine-stage2.bin".into(), stage2_at: 34 * 512 }, pack: b(GB / 10, GB / 5), groups: vec![], items, presets: vec![], regions: BTreeMap::new(), maps: String::new(), world_mb: 0 } }
 fn have(id: &str, version: &str, size: u64) -> Have { Have { id: id.into(), title: id.into(), version: version.into(), size } }
 fn found(version: &str, free: u64, items: Vec<Have>) -> Found { Found { version: version.into(), free, items, ..Default::default() } }
 fn ids(v: &[&str]) -> Vec<String> { v.iter().map(|s| s.to_string()).collect() }
@@ -292,3 +292,27 @@ fn a_stick_from_an_older_wizard() {
 }
 #[test]
 fn the_window_can_send_a_plan_back() { let p = UpdatePlan { changes: vec![Change { kind: "add".into(), delete_first: true, ..Default::default() }], room_after: -5, ..Default::default() }; assert_eq!(serde_json::from_str::<UpdatePlan>(&serde_json::to_string(&p).unwrap()).unwrap(), p); }
+
+// ---- numbers and keys of releases
+#[test]
+fn a_stick_never_goes_back() {
+    let key = |notice, key: &str| release::Key { notice, key: key.into() };
+    let on = |version: &str, serial, k: &release::Key| Found { signed: Signed { serial, key: k.clone() }, ..found(version, GB, vec![]) }; let with = |version: &str, serial, k: &release::Key| Release { serial, key: k.clone(), ..rel(version, vec![]) };
+    let (one, two, other) = (key(0, "one"), key(1, "two"), key(0, "somebody else")); let problem = |f: &Found, r: &Release| plan(f, r, &[]).unwrap().problem;
+    assert_eq!(problem(&on("0.5.0", 5, &one), &with("0.6.0", 6, &one)), ""); assert_eq!(problem(&on("0.5.0", 5, &one), &with("0.5.0", 5, &one)), "");
+    assert!(problem(&on("0.5.0", 5, &one), &with("0.6.0", 4, &one)).contains("number 5, which is newer")); // the number decides, not the version
+    assert!(problem(&on("", 5, &one), &with("0.4.0", 4, &one)).contains("newer")); // an update that did not finish: only a newer or the same release goes on
+    assert_eq!(problem(&on("99.0", 999_999_999, &one), &with("0.6.0", 6, &two)), ""); // made from a thief's release, saved by the new key
+    assert!(problem(&on("0.6.0", 6, &two), &with("99.0", 999_999_999, &one)).contains("newer signing key"));
+    assert!(problem(&on("0.6.0", 6, &other), &with("0.5.0", 7, &one)).contains("newer")); assert_eq!(problem(&on("0.5.0", 7, &other), &with("0.6.0", 6, &one)), ""); // numbers under unrelated keys say nothing
+    assert!(problem(&found("0.6.0", GB, vec![]), &with("0.5.0", 7, &one)).contains("newer")); // a stick that does not say
+}
+#[test]
+fn the_stick_remembers_its_release() {
+    let mut l = Lab::new(); let p: Files = &[("START-HERE.html", b"<html>"), ("apps/a", b"1")];
+    l.release("0.1.0", p, vec![], &boot_image(1)); l.make(p, "grub"); assert_eq!(look(&l.stick).unwrap().signed, Signed::default());
+    l.release("0.2.0", &[("START-HERE.html", b"<html>"), ("apps/a", b"2")], vec![], &boot_image(2)); l.rel.serial = 7; l.rel.key = release::Key { notice: 2, key: "k".into() };
+    let f = look(&l.stick).unwrap(); l.go(&plan(&f, &l.rel, &[]).unwrap(), 0).0.unwrap(); assert_eq!(look(&l.stick).unwrap().signed, l.rel.signed());
+    // nonsense on the stick counts as nothing
+    for bad in [json!(null), json!(5), json!({"serial": -1, "notice": 0, "key": "k"}), json!({"serial": u64::MAX, "notice": 0, "key": "k"}), json!({"serial": 5, "notice": u64::MAX, "key": "k"})] { let mut s = Lists::read(&l.stick).unwrap(); s.manifest["signed"] = bad; assert_eq!(s.signed(), Signed::default()); }
+}

@@ -1,7 +1,7 @@
 //! The wizard without its window, for tests and for people who prefer a terminal.
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
-use wizard_core::{check, disks, fetch::*, gpt, helper, make, release, target::{FileTarget, Target, Window}, update};
+use wizard_core::{check, disks, fetch::*, gpt, helper, make, release, seen, target::{FileTarget, Target, Window}, update};
 
 const HELP: &str = "ddayos-stick list
 ddayos-stick make --stick ID --serial SERIAL [options]      ERASES the stick
@@ -14,7 +14,12 @@ ddayos-stick check --folder F [--stick ID --serial SERIAL]  reads every file bac
 ddayos-stick update --folder F [--stick ID --serial SERIAL] [--add ITEM] [--remove ITEM] [--dry-run] [--no-boot] [--repair]
          brings programs, documents and models to the newest release. Your own files stay. Without --stick it looks for the drive by itself.
          --no-boot: leaves the boot partition alone, no administrator rights needed.  --repair: writes damaged or missing programs and the boot partition again
-         --base, --key and --cache as above";
+         --base, --key and --cache as above
+
+For make, check and update:
+--key PUBLIC-KEY-FILE  releases of somebody else, signed with this key
+--allow-older          take a release that is older than this wizard or than one used before. A stick is never updated to an older one
+--settings FOLDER      where the wizard remembers which releases it has used; otherwise in your settings folder, under ddayos-wizard";
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     if a.first().is_some_and(|x| x == "--helper") { std::process::exit(helper::run(&a[1..])) }
@@ -34,11 +39,11 @@ type One<'a> = &'a dyn Fn(&str) -> Option<String>;
 /// The signed list, and where the rest of the release is.
 fn newest(one: One, net: &Net) -> Result<(Base, release::Release), String> {
     let base = one("--base").map_or_else(|| Base::Url(wizard_core::BASE.into()), |b| if b.starts_with("http") { Base::Url(b) } else { Base::Dir(b.into()) });
-    let key = one("--key").map_or(Ok(release::KEY.to_string()), |f| std::fs::read_to_string(f).map_err(|e| e.to_string()))?;
-    let stop = AtomicBool::new(false);
-    let list = net.release_file(&base, "release.json", &stop)?;
-    let sig = String::from_utf8_lossy(&net.release_file(&base, "release.json.minisig", &stop)?).into_owned();
-    let rel = release::read(&list, &sig, &key)?; Ok((base, rel))
+    let key = one("--key").map(|f| std::fs::read_to_string(&f).map_err(|e| format!("{f}: {e}"))).transpose()?;
+    let settings = one("--settings").map(PathBuf::from).or_else(seen::settings);
+    let rel = release::load(net, &base, settings.as_deref(), &release::Options { key, allow_older: std::env::args().any(|a| a == "--allow-older") })?;
+    for n in &rel.notes { println!("NOTE: {n}"); }
+    Ok((base, rel))
 }
 fn cache(one: One) -> Result<PathBuf, String> { let c = one("--cache").map_or_else(|| std::env::temp_dir().join("ddayos-wizard"), PathBuf::from); std::fs::create_dir_all(&c).map_err(|e| e.to_string())?; Ok(c) }
 /// One line for each step, and one every ten seconds.
@@ -70,7 +75,7 @@ fn check(one: One) -> Result<(), String> {
     let (f, stop, tell) = (folder(one)?, AtomicBool::new(false), teller());
     let mut r = check::run(&f, &stop, &tell)?;
     let t = match image(one)? { Some(t) => Some(t), None if one("--stick").is_some() => { let s = drive(one, &f)?.ok_or("There is no such stick.")?; if !disks::same_folder(s.folder.as_ref(), &f) { return Err("The folder is not on that stick.".into()) } Some(helper::open_boot(&s, false).map(|t| (Box::new(t.0) as Box<dyn Target>, t.1))?) } None => None };
-    if let Some((t, _)) = t { let rel = newest(one, &Net::new()).ok(); r.boot = check::boot(&f, &*t, rel.as_ref().map(|r| &r.1), &stop, &tell)?; } // the list is a help, not a must
+    if let Some((t, _)) = t { let rel = newest(one, &Net::new()).map_err(|e| println!("NOTE: Without the signed list: {e}")).ok(); r.boot = check::boot(&f, &*t, rel.as_ref().map(|r| &r.1), &stop, &tell)?; } // the list is a help, not a must
     for (what, l) in [("MISSING", &r.missing), ("DAMAGED", &r.damaged), ("not from DDayOS", &r.unlisted)] { for n in l { println!("{what}: {n}"); } }
     println!("{} files are right, {} missing, {} damaged. Boot partition: {}", r.good, r.missing.len(), r.damaged.len(), r.boot);
     if r.missing.is_empty() && r.damaged.is_empty() && !r.boot.starts_with("damaged") { Ok(()) } else { Err("Something on this stick is not right. An update with --repair writes programs and the boot partition again.".into()) }

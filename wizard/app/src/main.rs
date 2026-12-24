@@ -5,23 +5,20 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, State};
-use wizard_core::{BASE, disks, fetch::*, helper, make, release, target::FileTarget};
+use wizard_core::{BASE, disks, fetch::*, helper, make, release, seen, target::FileTarget};
 
 struct App { net: Net, base: Base, release: Mutex<Option<Arc<release::Release>>>, stop: AtomicBool, busy: AtomicBool, image: Option<(PathBuf, u64)> }
 
 #[tauri::command]
 fn about(app: State<'_, Arc<App>>) -> Value { json!({"version": env!("CARGO_PKG_VERSION"), "test_key": release::is_test_key(), "image": app.image.is_some(), "system": std::env::consts::OS}) }
 
-/// The signed list of the newest release.
+/// The signed list of the newest release. Its "notes" are sentences the window must show.
 #[tauri::command]
 async fn load(app: State<'_, Arc<App>>) -> Result<Arc<release::Release>, String> {
     let a = app.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         if let Some(r) = &*a.release.lock().unwrap() { return Ok(r.clone()) }
-        let never = AtomicBool::new(false);
-        let list = a.net.release_file(&a.base, "release.json", &never).map_err(|e| if e.starts_with("Not found") { "There is no DDayOS release for this wizard yet. Look at the project page.".into() } else { e })?;
-        let sig = a.net.release_file(&a.base, "release.json.minisig", &never).map_err(|_| "The release list has no signature. Nothing from it is used.")?;
-        let r = Arc::new(release::read(&list, &String::from_utf8_lossy(&sig), release::KEY)?);
+        let r = Arc::new(release::load(&a.net, &a.base, seen::settings().as_deref(), &release::Options { key: None, allow_older: std::env::args().any(|x| x == "--allow-older") })?);
         *a.release.lock().unwrap() = Some(r.clone());
         Ok(r)
     }).await.map_err(|e| e.to_string())?

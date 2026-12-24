@@ -110,6 +110,8 @@ What this needs from the project: a build of the base pack for each release, a s
 ## 6. Downloads
 
 - Every item has a fixed address, size and SHA-256 in `manifest.lock`. A wrong hash stops that item, never a silent retry with something else.
+- **The signed list** (`release::load`): first `keys.json`, which exists only after a change of the signing key and must be signed with the backup key. Only a clear “not found” counts as none; a wrong one or no answer stops the wizard, and the old key is not tried. Then `release.json`, signed with the key found this way. Its number must not be lower than the wizard's own or the highest one used on this PC. Older than a year is only said.
+- **What the PC remembers** (`seen.rs`) lies in two copies with checksums in the settings folder. If both are damaged the wizard says so and goes on with what is built in, as refusing would lock people out because of a disk error. The stick keeps the number and the key in `manifest.json`, and an update compares them.
 - Resume with HTTP ranges. Several items at once, with a limit so a slow stick is not swamped.
 - Kiwix removes old files after a few months. The wizard then says so and offers the newer version from a newer signed list. It never takes an unlisted file.
 - **Maps cannot be pinned.** Protomaps keeps only its latest daily builds. The wizard cuts the region out of a named build, records the date and hash on the stick, and checks each file's structure and a sample of its tiles. The extractor exists: `tools/pmtiles.py` (parallel, resumes, tiles identical to the official tool's).
