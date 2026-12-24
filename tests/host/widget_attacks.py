@@ -117,8 +117,15 @@ with sync_playwright() as p:
         row.first.get_by_text("Open").click(); g.wait_for_timeout(700); check("opened again in the same sandbox", g.locator(".widget iframe").last.get_attribute("sandbox") == "allow-scripts" and g.evaluate("[...document.querySelectorAll('iframe')].every(f => f.sandbox.value === 'allow-scripts')") and frame() is not None)
         g.click("#shelfbutton"); g.wait_for_timeout(300)
         with g.expect_download() as d: g.locator(".widget header button:text('Download')").last.click(force=True)
-        check("a download is a data file, not a page", d.value.suggested_filename.endswith(".widget.json"), d.value.suggested_filename); f = os.path.join(tempfile.gettempdir(), "ddayos-attack.widget.json"); d.value.save_as(f)
-        g.set_input_files("#file", f); g.wait_for_timeout(700); check("and opens again from the file", frame() is not None and "kept" in frame().locator("body").inner_text()); open(f, "w").write('{"title":5,"code":["x"]}'); g.click("#shelfbutton") if g.locator("#shelf").is_hidden() else None; g.set_input_files("#file", f); g.wait_for_timeout(300); check("a wrong file is refused", "not a DDayOS widget" in g.inner_text("#shelfproblem")); os.remove(f)
+        check("a download is a data file, not a page", d.value.suggested_filename.endswith(".widget.json"), d.value.suggested_filename); f = os.path.join(tempfile.gettempdir(), f"ddayos-attack-{os.getpid()}.widget.json"); d.value.save_as(f)
+        g.evaluate("(live.forEach(w => w.stop()), 1)"); g.set_input_files("#file", f)
+        def kept():
+            try: return "kept" in frame().locator("body").inner_text(timeout=500)
+            except Exception: return False
+        for _ in range(40):
+            if kept(): break
+            g.wait_for_timeout(300)
+        check("and opens again from the file", kept()); open(f, "w").write('{"title":5,"code":["x"]}'); g.click("#shelfbutton") if g.locator("#shelf").is_hidden() else None; g.set_input_files("#file", f); g.wait_for_timeout(300); check("a wrong file is refused", "not a DDayOS widget" in g.inner_text("#shelfproblem")); os.remove(f)
         for _ in range(row.count()): row.first.get_by_text("Delete").click(); g.wait_for_timeout(300)
         check("deleted", row.count() == 0); g.keyboard.press("Escape")
 

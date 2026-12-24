@@ -40,11 +40,20 @@ def hang(name, code, words):
     check(name, any(w in n for w in words) and worst < 2, f"{n!r}, the chat answered within {worst:.1f} s")
 hang("an endless loop is stopped", script("setTimeout(()=>{for(;;);},300)"), ["did not respond"]); fresh("<p id=q>fine</p>", 1); check("the next widget works", inside("return document.body.innerText").strip() == "fine"); hang("a flood of messages is stopped", script("setTimeout(()=>{for(;;)parent.postMessage('x'.repeat(1000),'*')},300)"), ["kept calling", "did not respond"])
 # ways out
-fresh("<p>x</p>"); names = {n: re.sub(r"\W+", "-", n) + ".leak.example" for n in NET}
+fresh("<p>x</p>"); ran = 0; names = {n: re.sub(r"\W+", "-", n) + ".leak.example" for n in NET}
 for n, s in NET.items():
     if s == "STATIC": continue
-    p = listen(n); mount(script(f"var E={json.dumps(f'http://{names[n]}:{p}/')},U={p},N={json.dumps(LAN if 'rtc' in n else names[n])};{HELP}{s}")); time.sleep(.2)
-time.sleep(2.5); check(f"no connection from {len(NET) - 1} ways out", not hits, str(hits)[:400]); check("the chat is still there", js("return location.href") == url)
+    p = listen(n); mount(script(f"var E={json.dumps(f'http://{names[n]}:{p}/')},U={p},N={json.dumps(LAN if 'rtc' in n else names[n])};{HELP}try{{{s}}}finally{{window.ran=1}}"))
+    for _ in range(50):   # an attack that never started proves nothing
+        time.sleep(.1)
+        try:
+            e = cmd("WebDriver:FindElements", using="css selector", value=".widget iframe")[-1]; cmd("WebDriver:SwitchToFrame", element=list(e.values())[0]); done = js("return window.ran === 1")
+        except (RuntimeError, IndexError): done = False
+        finally: cmd("WebDriver:SwitchToFrame")
+        if done: ran += 1; break
+        if "another page" in note(): ran += 1; break
+
+time.sleep(2.5); check("every attack ran", ran == len(NET) - 1, f"{ran} of {len(NET) - 1}"); check(f"no connection from {len(NET) - 1} ways out", not hits, str(hits)[:400]); check("the chat is still there", js("return location.href") == url)
 seen = set()
 for p in glob.glob("/tmp/dns*"): seen |= {n for l in open(p, errors='replace') if '/etc/hosts' not in l for n in re.findall(r'([\w-]+)\.leak\.example', l)}
 check("no name was looked up", not seen, str(sorted(seen))); check("Firefox's own log of look-ups was there to read", any("localhost" in open(p, errors="replace").read() for p in glob.glob("/tmp/dns*")))

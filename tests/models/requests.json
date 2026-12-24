@@ -1,4 +1,4 @@
-{"about": "Everyday requests with the actions that count as right. 'tune' was used while the prompt was written. 'held' was written before tuning; the large model's mistakes in it led to one last change of the prompt. 'fresh' was written after that change and run once. 'check' works a finished widget like a person would: fill the nth field, click a button by its text, wait, then look for a pattern in the visible text and fields.",
+{"about": "Everyday requests with the actions that count as right. 'tune' was used while the prompt was written. 'held' was written before tuning; the large model's mistakes in it led to one last change of the prompt. 'fresh' was written after that change; the large model's mistakes in it led to a wording of its own. 'last' was written after that and run once. 'check' works a finished widget like a person would: fill the nth field, click a button by its text, wait, then look for a pattern in the visible text and fields.",
 "tune": [
  {"q": "Hi, are you there?", "ok": ["ANSWER"]},
  {"q": "What's 15% of 80?", "ok": ["ANSWER"]},
@@ -100,4 +100,22 @@
  {"q": "Train me on the multiplication tables", "ok": ["WIDGET"], "check": [["count", "button,input", 2], ["see", "[x×*]"]]},
  {"q": "Tick list for checking the car before a trip", "ok": ["WIDGET"], "check": [["count", "input[type=checkbox]", 4]]},
  {"q": "Make the numbers larger and let me undo", "ok": ["CHANGE"], "widget": "Counter"}
+],
+"last": [
+ {"q": "Nice to meet you", "ok": ["ANSWER"]},
+ {"q": "Write two sentences to thank a nurse.", "ok": ["ANSWER"]},
+ {"q": "What causes gout?", "ok": ["SEARCH"]},
+ {"q": "How do I list running processes on Linux?", "ok": ["SEARCH", "ANSWER"]},
+ {"q": "There is smoke coming from the kitchen, fire!", "ok": ["CARD"]},
+ {"q": "Where is Lusaka?", "ok": ["MAP", "SEARCH"]},
+ {"q": "I have to take a pill every 8 hours, help me track it", "ok": ["WIDGET"], "check": [["count", "button,input", 1]]},
+ {"q": "Work out fuel cost: distance, consumption and price", "ok": ["WIDGET"], "check": [["fill", 0, "100"], ["count", "input", 3]]},
+ {"q": "Flip a coin for me with a button", "ok": ["WIDGET"], "check": [["click", "flip|toss|throw"], ["wait", 1500], ["see", "heads|tails"]]},
+ {"q": "Interval timer: 30 seconds work, 10 seconds rest", "ok": ["WIDGET"], "check": [["click", "start|go|begin"], ["wait", 2500], ["see", "2[5-9]|0?:2[5-9]"]]},
+ {"q": "Convert between feet and metres", "ok": ["WIDGET"], "check": [["fill", 0, "10"], ["click?", "convert|calc"], ["see", "3[.,]05|3[.,]048|32[.,]8"]]},
+ {"q": "A notepad where I can add short notes", "ok": ["WIDGET"], "check": [["fill", 0, "Battery low"], ["click?", "add|save|\\+"], ["see", "Battery low"]]},
+ {"q": "Tic tac toe for two", "ok": ["WIDGET"], "check": [["count", "button,td,[onclick],canvas,div", 9]]},
+ {"q": "Bars for our food stock: rice 20, beans 12, oil 5", "ok": ["WIDGET"], "check": [["see", "rice"], ["see", "oil"], ["drawn"]]},
+ {"q": "Practise simple sums with my kid", "ok": ["WIDGET"], "check": [["count", "button,input", 1], ["see", "[+\\-]"]]},
+ {"q": "Put the total at the top", "ok": ["CHANGE"], "widget": "Counter"}
 ]}

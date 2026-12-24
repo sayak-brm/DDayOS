@@ -206,7 +206,7 @@ impl App {
         let lib = self.library.lock().unwrap().clone();
         let docs = v["docs"].as_bool().unwrap_or(true);
         let has = actions::Has { library: docs && lib.is_ok(), cards: !self.cards.is_empty(), maps: self.has_maps(), widget: old.is_some() };
-        let mut list: Vec<Value> = std::iter::once(json!({"role": "system", "content": actions::system(has)}))
+        let mut list: Vec<Value> = std::iter::once(json!({"role": "system", "content": actions::system(has, talk.thinker || talk.service.is_some())}))
             .chain(keep.iter().map(|(r, c)| json!({"role": r, "content": c}))).chain([json!({"role": "user", "content": question})]).collect();
 
         // The page asks for a repair when a new widget reports an error. That needs no history and no decision.
@@ -286,16 +286,22 @@ impl App {
         if old.is_some() { ask += if error.is_some() { "\nWrite the whole corrected widget." } else { "\nWrite the whole changed widget. Keep what I did not ask to change." }; }
         list.push(json!({"role": "user", "content": ask}));
         talk.wait_note();
-        let (mut reply, mut lines) = (String::new(), 0);
-        talk.ask(&list, 3000, &mut |t, p| {
-            reply.push_str(p);
-            let n = reply.matches('\n').count();
-            if n == lines { return reply.len() < widgets::MAX_CODE }
-            lines = n;
-            t.say(json!({"status": format!("Writing the widget: {n} lines")})) && reply.len() < widgets::MAX_CODE
-        })?;
-        let Some((code, whole)) = actions::html(&reply) else { talk.say(json!({"text": reply})); return Ok(()) };
-        talk.say(json!({"widget": {"title": title, "code": code, "whole": whole}, "keep": list[list.len() - 2]["content"]}));
+        let keep = list[list.len() - 2]["content"].clone();
+        for again in [false, true] {
+            let (mut reply, mut lines) = (String::new(), 0);
+            let over = talk.ask(&list, 3000, &mut |t, p| {
+                reply.push_str(p);
+                let n = reply.matches('\n').count();
+                if n == lines { return reply.len() < widgets::MAX_CODE }
+                lines = n;
+                t.say(json!({"status": format!("Writing the widget: {n} lines")})) && reply.len() < widgets::MAX_CODE
+            })?;
+            if let Some((code, whole)) = actions::html(&reply) { talk.say(json!({"widget": {"title": title, "code": code, "whole": whole}, "keep": keep})); return Ok(()) }
+            if again || !over { talk.say(json!({"text": reply, "keep": keep})); return Ok(()) }
+            // The large model sometimes only repeats its first line.
+            list.push(json!({"role": "assistant", "content": reply}));
+            list.push(json!({"role": "user", "content": "That is not the widget. Write its ```html block now."}));
+        }
         Ok(())
     }
 

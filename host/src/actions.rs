@@ -1,7 +1,7 @@
 //! What the model can do besides answering. It decides alone, in the first line of its reply; the person is never asked.
 //! One short line per action is all the model carries all the time. Longer notes are sent only once an action has been picked.
 //!
-//! To add one, for example directions: add a line to prompts/actions.txt ("ROUTE from | to - ..."), its word to ACTIONS, a condition to `on` if it needs
+//! To add one, for example directions: add a line to prompts/actions.txt and actions-large.txt ("ROUTE from | to - ..."), its word to ACTIONS, a condition to `on` if it needs
 //! something on the stick, and an arm in `App::act` in main.rs. The page shows whatever event that arm sends.
 //!
 //! Text from documents cannot start an action: actions are read only from the first reply to the person's own message,
@@ -11,15 +11,18 @@
 #[derive(Clone, Copy)]
 pub struct Has { pub library: bool, pub cards: bool, pub maps: bool, pub widget: bool }
 
-const SYSTEM: &str = include_str!("../prompts/system.txt");
-const LINES: &str = include_str!("../prompts/actions.txt");
+/// Large models, here and at remote services, would rather describe a tool than ask for it, so they are told a little more plainly.
+/// The same words make the small model answer facts from memory.
+const SMALL: (&str, &str) = (include_str!("../prompts/system.txt"), include_str!("../prompts/actions.txt"));
+const LARGE: (&str, &str) = (include_str!("../prompts/system-large.txt"), include_str!("../prompts/actions-large.txt"));
 const ACTIONS: [&str; 5] = ["SEARCH", "CARD", "MAP", "WIDGET", "CHANGE"];
 
 fn on(word: &str, h: Has) -> bool { match word { "SEARCH" => h.library, "CARD" => h.cards, "MAP" => h.maps, "CHANGE" => h.widget, _ => true } }
 
 /// The fixed part of every request.
-pub fn system(h: Has) -> String {
-    LINES.lines().filter(|l| on(l.split(' ').next().unwrap_or(""), h)).fold(SYSTEM.trim_end().to_string(), |s, l| s + "\n" + l)
+pub fn system(h: Has, large: bool) -> String {
+    let (system, lines) = if large { LARGE } else { SMALL };
+    lines.lines().filter(|l| on(l.split(' ').next().unwrap_or(""), h)).fold(system.trim_end().to_string(), |s, l| s + "\n" + l)
 }
 
 #[derive(Debug, PartialEq)]
@@ -112,7 +115,7 @@ mod tests {
         assert_eq!(read(ALL, &["Boil it.\n", "WIDGET x\n"]), ("Boil it.\nWIDGET x\n".into(), None)); // only the first line counts
         assert_eq!(read(ALL, &["MAPLE syrup"]), ("MAPLE syrup".into(), None));
         assert_eq!(read(Has { maps: false, ..ALL }, &["MAP Delhi"]), ("MAP Delhi".into(), None));
-        assert!(!system(Has { widget: false, ..ALL }).contains("CHANGE"));
+        for large in [false, true] { assert!(!system(Has { widget: false, ..ALL }, large).contains("CHANGE") && ACTIONS.iter().all(|w| system(ALL, large).contains(&format!("\n{w} ")))); }
     }
     #[test]
     fn code_is_found() {
