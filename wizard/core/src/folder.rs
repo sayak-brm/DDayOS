@@ -122,7 +122,13 @@ fn power() -> std::io::Result<()> { #[cfg(test)] if let Some(n) = CUT.get() { if
 #[cfg(test)] thread_local! { /** changes of names until the power fails */ pub static CUT: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) }; }
 /// Size, times and number of a file: enough to see whether somebody touched it since it was read.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Stamp { size: u64, changed: std::time::SystemTime, made: Option<std::time::SystemTime>, number: u64 }
+pub struct Stamp { pub size: u64, changed: std::time::SystemTime, made: Option<std::time::SystemTime>, number: u64 }
+impl Stamp {
+    /// Linux makes up the number of a file on an exFAT or FAT stick when it looks the file up, and a new one when it had forgotten it meanwhile.
+    /// So another number alone does not say that this is another file. Then its content has to be compared.
+    pub fn but_for_number(&self, o: &Stamp) -> bool { self.size == o.size && self.changed == o.changed && self.made == o.made }
+    pub fn size_and_time(&self, o: &Stamp) -> bool { self.size == o.size && self.changed == o.changed }
+}
 pub fn stamp(p: &Path) -> Option<Stamp> {
     let m = fs::symlink_metadata(p).ok().filter(|m| m.is_file())?;
     #[cfg(unix)] let number = std::os::unix::fs::MetadataExt::ino(&m); #[cfg(not(unix))] let number = 0;

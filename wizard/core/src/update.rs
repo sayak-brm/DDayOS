@@ -28,7 +28,7 @@ use std::borrow::Cow;
 use std::cell::Cell;
 use std::cmp::Ordering;
 use std::fs::{self, File};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering::SeqCst;
@@ -247,7 +247,7 @@ pub fn run(job: &Job, plan: &UpdatePlan, folder: &Path, stick: &disks::Stick) ->
 /// The boot partition, place 0 at its start, and `gpt::limine_mark` of the stick.
 pub struct Boot { pub t: Box<dyn Target>, pub limine: String }
 
-struct Run<'a> { j: &'a Job<'a>, root: PathBuf, stick: &'a folder::Volume, lists: Lists, /** ids that are on the stick afterwards */ ids: Vec<String>, /** files that are not as they were put there, and may be replaced even so: folded names */ agreed: HashSet<String>, /** programs may be replaced one by one */ one_by_one: bool, done: Cell<u64>, total: Cell<u64> }
+struct Run<'a> { j: &'a Job<'a>, root: PathBuf, stick: &'a folder::Volume, lists: Lists, /** ids that are on the stick afterwards */ ids: Vec<String>, /** files that are not as they were put there, and may be replaced even so: folded names, and which files they were when the update began */ agreed: HashMap<String, (Stamp, Option<String>)>, /** programs may be replaced one by one */ one_by_one: bool, done: Cell<u64>, total: Cell<u64> }
 /// What to do with the place of a file of ours.
 #[derive(Debug, PartialEq)]
 enum Do { /** what was there when it was looked at: nothing, or a file of ours */ Write(Option<Stamp>), /** it is there and right */ Keep, /** something that is not ours, or was changed */ Leave }
@@ -283,7 +283,8 @@ fn work(job: &Job, plan: &UpdatePlan, root: PathBuf, stick: &folder::Volume, ope
     let ids = now.changes.iter().filter(|c| c.kind != "remove").map(|c| c.id.clone()).collect();
     now.changes.retain(|c| ["add", "replace", "remove"].contains(&c.kind.as_str()));
     if now.changes.is_empty() && !do_programs && !do_boot { if folder::begun(&root) { let mut l = Lists::read(&root)?; if let Some(m) = l.manifest.as_object_mut() { m.shift_remove("update"); } if !stick.still() { return Err(GONE.into()) } l.next.clear(); l.save(&root)?; folder::end_stage(&root)?; } (j.tell)(Progress { phase: "done", done: 0, total: 0, what: String::new() }); return Ok(()) }
-    let mut w = Run { j, lists: Lists::read(&root)?, root, stick, ids, agreed: damaged.iter().map(|n| folder::fold(n)).collect(), one_by_one, done: Cell::new(0), total: Cell::new(0) };
+    let mut w = Run { j, lists: Lists::read(&root)?, root, stick, ids, agreed: HashMap::new(), one_by_one, done: Cell::new(0), total: Cell::new(0) };
+    for n in &damaged { w.agree(n)?; }
 
     // ---- on the PC only
     let mut blobs = vec![]; if do_programs { blobs.push(&r.pack) } if do_boot { blobs.push(&r.boot) }
@@ -395,32 +396,39 @@ impl Run<'_> {
     fn may_be_ours(&self, name: &str, size: u64, listed: Option<u64>) -> bool { self.lists.next.contains_key(&folder::fold(name)) || self.lists.sha(name).is_some() && listed.is_none_or(|l| l == size) }
     /// The checksum of what is there. None: it cannot be read.
     fn content(&self, p: &Path, name: &str, size: u64) -> Res<Option<String>> { match self.sha(p, name, size) { Ok(h) => Ok(Some(h)), Err(_) => { self.halt()?; Ok(None) } } }
-    /// The person knows that this file is not as it was put there, and said yes to replacing it.
-    fn agreed(&self, name: &str) -> bool { self.agreed.contains(&folder::fold(name)) }
+    /// The person knows that this file is not as it was put there, and said yes to replacing it. The yes is for the file that is there now.
+    fn agree(&mut self, name: &str) -> Res<()> {
+        let (p, Here::File(n)) = place(&self.root, name)? else { return Ok(()) };
+        if let Some(s) = folder::stamp(&p) { let sha = self.content(&p, name, n)?; self.agreed.insert(folder::fold(name), (s, sha)); } Ok(())
+    }
+    /// Is this still the very file that the yes was for? Touched by nobody, or at least with the same size, time and content.
+    fn agreed(&self, name: &str, p: &Path) -> Res<bool> {
+        let (Some((was, sha)), Some(now)) = (self.agreed.get(&folder::fold(name)), folder::stamp(p)) else { return Ok(false) };
+        Ok(now == *was || now.size_and_time(was) && self.content(p, name, now.size)? == *sha)
+    }
     /// What to do with the place of a new file.
-    fn decide(&self, name: &str, sha: &str, size: u64, listed: Option<u64>) -> Res<Do> { self.judge(name, sha, size, listed, self.agreed(name)) }
-    fn judge(&self, name: &str, sha: &str, size: u64, listed: Option<u64>, agreed: bool) -> Res<Do> {
+    fn decide(&self, name: &str, sha: &str, size: u64, listed: Option<u64>) -> Res<Do> {
         let (p, here) = place(&self.root, name)?;
         let n = match here { Here::Nothing => return Ok(Do::Write(None)), Here::Other => return Ok(Do::Leave), Here::File(n) => n };
         let seen = folder::stamp(&p);
-        if n != size && agreed { return Ok(Do::Write(seen)) }
+        if n != size && self.agreed(name, &p)? { return Ok(Do::Write(seen)) }
         if n != size && !self.may_be_ours(name, n, listed) { return Ok(Do::Leave) }
-        Ok(match self.content(&p, name, n)? { Some(h) if h == sha => Do::Keep, Some(h) if self.lists.allows(name, &h) => Do::Write(seen), _ if agreed => Do::Write(seen), _ => Do::Leave })
+        Ok(match self.content(&p, name, n)? { Some(h) if h == sha => Do::Keep, Some(h) if self.lists.allows(name, &h) => Do::Write(seen), _ if self.agreed(name, &p)? => Do::Write(seen), _ => Do::Leave })
     }
-    /// `decide` once more, right before the change. A yes counts only for the file that was there at first. `quick`: also a small file is not read again if nobody touched it since `seen`.
+    /// `decide` once more, right before the change. `quick`: also a small file is not read again if nobody touched it since `seen`.
     fn again(&self, name: &str, sha: &str, size: u64, listed: Option<u64>, seen: &Option<Stamp>, quick: bool) -> Res<Do> {
         self.here()?;
         let (p, here) = place(&self.root, name)?;
-        match here { Here::Nothing => Ok(Do::Write(None)), Here::File(n) if (quick || n > LARGE || self.agreed(name)) && seen.is_some() && folder::stamp(&p) == *seen => Ok(Do::Write(seen.clone())), _ => self.judge(name, sha, size, listed, false) }
+        match here { Here::Nothing => Ok(Do::Write(None)), Here::File(n) if (quick || n > LARGE) && seen.is_some() && folder::stamp(&p) == *seen => Ok(Do::Write(seen.clone())), _ => self.decide(name, sha, size, listed) }
     }
     /// Delete a file if it is still ours. `seen`: it was read already, and looked like this then. False: it was left where it is.
     fn delete(&self, name: &str, listed: Option<u64>, seen: &Option<Stamp>) -> Res<bool> {
         let (p, here) = place(&self.root, name)?;
         let n = match here { Here::Nothing => { self.here()?; folder::remove(&self.root, name)?; return Ok(true) } /* perhaps an empty folder is left */ Here::Other => return Ok(false), Here::File(n) => n };
         let now = folder::stamp(&p);
-        let known = self.agreed(name) && seen.is_none() || (self.agreed(name) || n > LARGE) && now.is_some() && now == *seen;
+        let known = n > LARGE && now.is_some() && now == *seen || self.agreed(name, &p)?;
         if !known && !(self.may_be_ours(name, n, listed) && self.content(&p, name, n)?.is_some_and(|h| self.lists.allows(name, &h))) { return Ok(false) }
-        if folder::stamp(&p) != now { return Ok(false) } // touched while it was read
+        if !matches!((folder::stamp(&p), &now), (Some(a), Some(b)) if a.but_for_number(b)) { return Ok(false) } // touched while it was read
         self.here()?; folder::remove(&self.root, name)?; Ok(true)
     }
     fn left(&self, name: &str) { self.note(&if self.lists.sha(name).is_some() { format!("{name} is not as it was put on the stick, so it was left alone. If you did not change it, it is damaged: delete it and start the update again.") } else { format!("There is a file of yours in the place of a new file: {name}. It was left alone, and the new one was left out. Move yours to my-files and start the update again.") }) }

@@ -545,3 +545,20 @@ fn a_stick_pulled_out_during_a_check_is_not_called_damaged() {
     if cfg!(windows) && l.stick.exists() { return } // a folder with an open file is not renamed there
     let e = r.unwrap_err(); assert!(e.contains("pulled out") && e.contains("not finished"), "{e}");
 }
+/// An old edition is damaged and is to be replaced. While the new one is loaded, the person puts a file of their own in the place of the old one.
+#[test]
+fn a_yes_does_not_count_for_a_file_that_came_during_the_download() {
+    for (n, b) in [("docs/zim/wiki_2026-06.zim", &b"mine, put here during the download"[..]), ("docs/zim/wiki_2026-06.zim", &data(9, 300_000)), ("apps/win-x64/ddayos.exe", b"my program")] {
+        let l = lab("grub"); harm(&l, n, 5); let p = l.repair(&l.check(), WANT); assert!(p.changes.iter().any(|c| c.damaged == [n]));
+        let done = AtomicBool::new(false); let (what, much) = if n.ends_with("exe") { ("base", 0) } else { ("update", 5 << 20) }; // after the yes, and before its turn comes
+        let (r, seen) = l.go_while(&p, &|| l.open(), &|p| if p.phase == what && p.done >= much && (what == "base" || p.what == "The wiki") && !done.swap(true, SeqCst) { put(&l, n, b); });
+        r.unwrap(); assert!(done.load(SeqCst)); assert!(l.read(n).is_some_and(|x| x == b), "{n} is gone"); assert!(notes(&seen).iter().any(|t| t.contains(n)), "{:?}", notes(&seen));
+    }
+}
+/// Linux gives a file on an exFAT stick another number when it has forgotten it. Here: the same content and time, but another file for the system.
+#[test]
+fn a_damaged_file_with_another_number_is_still_repaired() {
+    let mut l = updated(); let n = "models/model.gguf"; let i = l.item("model", "2", n, &data(4, 9 << 20)); l.rel.items[1] = i; harm(&l, n, 5); let p = l.repair(&l.check(), WANT_NEW); let at = l.stick.join(n);
+    let done = AtomicBool::new(false); let (r, seen) = l.go_while(&p, &no_boot, &|p| if p.phase == "update" && p.done > 5 << 20 && !done.swap(true, SeqCst) { let t = fs::metadata(&at).unwrap().modified().unwrap(); let c = l.dir.join("copy"); fs::copy(&at, &c).unwrap(); let f = File::options().write(true).open(&c).unwrap(); f.set_modified(t).unwrap(); drop(f); fs::rename(&c, &at).unwrap(); });
+    r.unwrap(); assert!(done.load(SeqCst)); assert!(notes(&seen).is_empty(), "{:?}", notes(&seen)); l.finished("0.2.0"); assert!(l.read(n).unwrap() == data(4, 9 << 20));
+}
