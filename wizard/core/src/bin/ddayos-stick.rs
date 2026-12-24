@@ -53,7 +53,7 @@ fn show(f: &update::Found) {
     for m in &f.maps { println!("  map: {}  {}  {}", m.title, m.date, gb(m.size)); }
     println!("free: {}", gb(f.free));
 }
-fn gb(n: u64) -> String { format!("{:.2} GB", n as f64 / 1e9) }
+fn gb(n: u64) -> String { if n < 10_000_000 { format!("{:.2} MB", n as f64 / 1e6) } else { format!("{:.2} GB", n as f64 / 1e9) } }
 /// The drive named on the command line, or the one the folder is on.
 fn drive(one: One, folder: &std::path::Path) -> Result<Option<disks::Stick>, String> {
     let (Some(id), Some(serial)) = (one("--stick"), one("--serial")) else { return if one("--stick").is_some() || one("--serial").is_some() { Err("Give both --stick and --serial.".into()) } else { disks::of_folder(folder) } };
