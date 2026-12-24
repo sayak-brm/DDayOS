@@ -182,6 +182,7 @@ Pick the USB stick in the PC's boot menu, often F12, F11, F9 or Esc right after 
 | `image/` | The bootable Debian system, the image builder and its boot tests |
 | `tools/` | Folder and map builders, stick writers, integrity tools |
 | `tests/` | Sandbox probes, interface, driver fault, model and recovery tests |
+| [docs/TESTING-REAL-PCS.md](docs/TESTING-REAL-PCS.md) | How to try the stick on real PCs and bring back a report. Needs no programming |
 
 ## Licence
 

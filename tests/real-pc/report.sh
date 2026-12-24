@@ -247,7 +247,7 @@ def parse_devices(t):
 def parse_vulkan(t):
     """vulkaninfo --summary. The device and driver ids are left out."""
     out = []
-    for b in re.split(r"\nGPU\d+:", t)[1:]:
+    for b in re.split(r"(?m)^GPU\d+:", t)[1:]:
         f = {k.strip(): v.strip() for k, v in (l.split("=", 1) for l in b.splitlines() if "=" in l)}
         if "llvmpipe" in f.get("deviceName", ""): continue
         out.append({"name": f.get("deviceName"), "driver": f.get("driverName"), "driver_version": f.get("driverInfo"), "vulkan": (f.get("apiVersion") or "").split(" ")[0], "kind": (f.get("deviceType") or "").replace("PHYSICAL_DEVICE_TYPE_", "").lower()})
@@ -274,9 +274,18 @@ def parse_kernel(t, most=40):
     return [{"times": count[k][0], "line": count[k][1][:220]} for k in order[:most]]
 
 
+def parse_failed(t):
+    """Names of failed units. The name of a mount or a disk check is made from a disk label or id, so only its kind is kept."""
+    out = []
+    for l in t.splitlines():
+        u = (l.split() or [""])[0]
+        if u: out.append("[hidden]." + u.rsplit(".", 1)[1] if re.search(r"\.(mount|automount|device|swap)$", u) else re.sub(r"@.*\.", "@[hidden].", u))
+    return out
+
+
 def looks_new(cpu):
     """A 2024 or newer PC, judged by the processor name. A guess: the owner's note counts."""
-    return bool(re.search(r"Core\(TM\) Ultra|Core Ultra|Ryzen AI|Ryzen \d (?:PRO )?(?:8|9)\d{3}|Core\(TM\) [3579] \d{3}[A-Z]*\b|Snapdragon", cpu or ""))
+    return bool(re.search(r"Core\(TM\) Ultra|Core Ultra|i\d-14\d{3}|Ryzen AI|Ryzen \d (?:PRO )?(?:8|9)\d{3}|Core\(TM\) [3579] \d{3}[A-Z]*\b|Snapdragon", cpu or ""))
 
 
 # ---------------------------------------------------------------- facts
@@ -400,7 +409,7 @@ def facts(pc, R):
     R["other_parts"] = [x for x in pci if x["kind"] not in ("graphics", "ethernet", "wifi or other network")]
     R["sound"] = parse_sound(pc.run("aplay", "-l")); R["network"] = network(pc, pci)
     R["missing_firmware"] = parse_missing_firmware(log)
-    R["failed_services"] = [l.split()[0] for l in pc.run("systemctl", "--failed", "--plain", "--no-legend").splitlines() if l.split()]
+    R["failed_services"] = parse_failed(pc.run("systemctl", "--failed", "--plain", "--no-legend"))
     R["swap_areas"] = max(0, len(pc.read("/proc/swaps").splitlines()) - 1)
     name = stick_disk(pc); stick, inside = parse_disks(pc.run("lsblk", "-J", "-b", "-o", DISK_FIELDS), name)
     R["disks"] = {"stick": stick, "usb_mbit": usb_speed(pc, name) if name else None, "inside": inside, "written_inside": written(pc, inside)}
@@ -623,7 +632,7 @@ def long_test(pc, watch, minutes, say):
     awake = None
     try: awake = subprocess.Popen(["systemd-inhibit", "--what=idle:sleep:handle-lid-switch", "--who=DDayOS", "--why=memory test", "sleep", str(minutes * 60 + 600)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     except OSError: pass
-    watch.fresh(); start = time.monotonic(); talk, rates, i = [], [], 0
+    watch.fresh(); start = time.monotonic(); talk, rates, i, told = [], [], 0, 0
     try:
         while time.monotonic() - start < minutes * 60:
             q, extra = QUESTIONS[i % len(QUESTIONS)], ""
@@ -640,13 +649,13 @@ def long_test(pc, watch, minutes, say):
                 a = json.loads(ask_http(chat["base"] + "/v1/chat/completions", {"messages": talk, "max_tokens": 400, "temperature": 0.3}, 900))
                 talk.append({"role": "assistant", "content": a["choices"][0]["message"].get("content") or "."}); r["answers"] += 1
                 s = speeds(a); rates.append(s["answer_per_s"])
-                if sum(len(m["content"]) for m in talk) > 20000: talk = []   # about 6,000 tokens of the 8,192 that DDayOS gives
+                if sum(len(m["content"]) for m in talk) > 15000: talk = []   # about 5,000 tokens; DDayOS gives the model 8,192
             except (OSError, ValueError, KeyError, IndexError):
                 r["failed_answers"] += 1; talk = []; time.sleep(5)
                 chat = chat_of_ddayos(pc) or chat
                 if r["failed_answers"] > 20: break
             i += 1
-            say("    %d of %d minutes, %d answers, least free memory %s MiB" % ((time.monotonic() - start) / 60, minutes, r["answers"], watch.taken().get("least_free_mib")), again=True)
+            if time.monotonic() - told > 20: told = time.monotonic(); say("    %d of %d minutes, %d answers, least free memory %s MiB" % ((time.monotonic() - start) / 60, minutes, r["answers"], watch.taken().get("least_free_mib")), again=True)
     finally:
         if awake: stop(awake)
     now = running(pc)
@@ -692,7 +701,8 @@ def checks(R):
     cpu = [x for x in sp if x["on"] == "processor" and x["result"] == "ok"]; card = [x for x in sp if x["on"] != "processor"]
     if sp: add("chat_cpu", "The chat works on the processor", bool(cpu) and cpu[0].get("right_answer") if any(x["on"] == "processor" and not x["result"].startswith("skipped") for x in sp) else None, "%s tokens/s" % cpu[0].get("answer_per_s") if cpu else "")
     tried = [x for x in card if not x["result"].startswith("skipped")]
-    if tried: add("chat_card", "The chat works on the graphics card", any(x["result"] == "ok" and x.get("right_answer") for x in tried), "; ".join("%s: %s" % (x["on"], "%s tokens/s" % x.get("answer_per_s") if x["result"] == "ok" else x["result"]) for x in tried))
+    if tried: add("chat_card", "The chat works on the graphics card", all(x["result"] == "ok" and x.get("right_answer") for x in tried), "; ".join("%s: %s" % (x["on"], "%s tokens/s%s" % (x.get("answer_per_s"), "" if x.get("right_answer") else ", but a WRONG ANSWER") if x["result"] == "ok" else x["result"]) for x in tried))
+    elif (g.get("list_devices") or {}).get("result", "ok") != "ok": add("chat_card", "The chat works on the graphics card", False, "looking for cards: %s. The processor is used" % g["list_devices"]["result"])
     if R.get("nvidia"): add("nvk", "The chat works on the open NVIDIA driver", any(x["result"] == "ok" and x.get("right_answer") for x in tried if x.get("nvidia")) if any(x.get("nvidia") for x in tried) or R["nvidia"].get("finished") else None, R["nvidia"].get("verdict", ""))
     if "out_of_memory" in R: add("memory", "Memory never ran out", not R["out_of_memory"], "least free %s MiB of %d" % ((R.get("watch") or {}).get("least_free_mib"), ram))
     l = R.get("long")
@@ -724,7 +734,7 @@ def render(R):
     if R.get("as_used"): u = R["as_used"]; L += ["", "Chat as DDayOS started it", "  %s on the %s: reads %s, answers %s tokens/s" % (u.get("model"), u.get("device"), u.get("reading_per_s"), u.get("answer_per_s")) if u.get("result") == "ok" else "  " + str(u.get("result"))]
     if R.get("speeds"):
         L += ["", "Speeds with the fixed text (tokens per second)"]
-        for x in R["speeds"]: L.append("  %-44s %-26s %s" % (x["on"][:44], x["model"][:26], "reads %s, answers %s, loaded in %s s, least free %s MiB, processor up to %s" % (x.get("reading_per_s"), x.get("answer_per_s"), x.get("load_s"), x.get("least_free_mib"), show(x.get("hottest_cpu_c"), " C")) if x["result"] == "ok" else x["result"]))
+        for x in R["speeds"]: L.append("  %-44s %-26s %s" % (x["on"][:44], x["model"][:26], "reads %s, answers %s, loaded in %s s, least free %s MiB, processor up to %s" % (x.get("reading_per_s"), x.get("answer_per_s"), x.get("load_s"), x.get("least_free_mib"), show(x.get("hottest_cpu_c"), " C")) + ("" if x.get("right_answer") else ". WRONG ANSWER") if x["result"] == "ok" else x["result"]))
     if R.get("nvidia"): L += ["", "NVIDIA", "  " + R["nvidia"].get("verdict", "not finished")]
     if R.get("long"): L += ["", "Long test"] + ["  %s: %s" % (k.replace("_", " "), v) for k, v in R["long"].items()]
     if R.get("watch"): L += ["", "Whole run: least free memory %s MiB, processor up to %s, slowed by heat %s times" % (R["watch"].get("least_free_mib"), show(R["watch"].get("hottest_cpu_c"), " C"), R["watch"].get("times_slowed_by_heat"))]
