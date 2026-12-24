@@ -7,3 +7,9 @@ resolver = "3"
 opt-level = 2
 lto = "thin"
 strip = true
+
+# The tests take checksums of gigabytes and pack whole boot images.
+[profile.dev.package.sha2]
+opt-level = 3
+[profile.dev.package.zstd-sys]
+opt-level = 3

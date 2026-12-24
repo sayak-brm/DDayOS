@@ -40,6 +40,25 @@ pub fn root(folder: &Path) -> Res<PathBuf> {
     let r = fs::canonicalize(folder).map_err(|e| format!("{} cannot be opened: {e}", folder.display()))?;
     if r.is_dir() { Ok(r) } else { Err(format!("{} is not a folder.", folder.display())) }
 }
+/// The stick itself, not only the place where it is: another drive can get the same letter or folder. The folder is kept open. While it is, no
+/// system gives the numbers of its drive to another one, so even two sticks with the same content can be told apart.
+pub struct Volume { root: PathBuf, dir: File, id: (u64, u64) }
+impl Volume {
+    pub fn of(root: &Path) -> Res<Volume> { let e = text::<std::io::Error>("The stick could not be opened"); let dir = open_dir(root).map_err(&e)?; let id = numbers(root, &dir).map_err(&e)?; Ok(Volume { root: root.into(), dir, id }) }
+    /// Is it still there, and in the same place?
+    pub fn still(&self) -> bool { numbers(&self.root, &self.dir).is_ok_and(|n| n == self.id) && open_dir(&self.root).and_then(|d| numbers(&self.root, &d)).is_ok_and(|n| n == self.id) }
+}
+#[cfg(unix)] fn open_dir(p: &Path) -> std::io::Result<File> { File::open(p) }
+#[cfg(unix)] fn numbers(_: &Path, d: &File) -> std::io::Result<(u64, u64)> { use std::os::unix::fs::MetadataExt; d.metadata().map(|m| (m.dev(), m.ino())) }
+/// Only to ask about it: this keeps nobody else from using the folder.
+#[cfg(windows)] fn open_dir(p: &Path) -> std::io::Result<File> { use std::os::windows::fs::OpenOptionsExt; File::options().access_mode(0x80).custom_flags(0x0200_0000).open(p) } // FILE_READ_ATTRIBUTES, FILE_FLAG_BACKUP_SEMANTICS
+/// The serial number of the volume. A folder below the root (in tests) has a number of its own as well.
+#[cfg(windows)] fn numbers(root: &Path, d: &File) -> std::io::Result<(u64, u64)> {
+    use std::os::windows::io::AsRawHandle; use windows_sys::Win32::Storage::FileSystem::{BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle};
+    let mut i: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
+    if unsafe { GetFileInformationByHandle(d.as_raw_handle() as _, &mut i) } == 0 { return Err(std::io::Error::last_os_error()) }
+    Ok((i.dwVolumeSerialNumber.into(), if root.file_name().is_some() { u64::from(i.nFileIndexHigh) << 32 | u64::from(i.nFileIndexLow) } else { 0 }))
+}
 /// Where a file of ours is, and what is there now. Call it again right before every change.
 pub fn place(root: &Path, name: &str) -> Res<(PathBuf, Here)> {
     if !good_name(name) { return Err(format!("“{}” is not a name DDayOS uses. Nothing was done with it.", plain(name))) }
@@ -62,16 +81,34 @@ pub fn make_parent(p: &Path) -> Res<()> { p.parent().map_or(Ok(()), |d| fs::crea
 /// Delete one file of ours, and folders that became empty by it.
 pub fn remove(root: &Path, name: &str) -> Res<()> {
     let (p, here) = place(root, name)?;
-    match here { Here::Nothing => return Ok(()), Here::Other => return Err(format!("{name} is not a plain file any more. It was left alone.")), Here::File(_) => {} }
-    fs::remove_file(&p).map_err(|e| busy(name, &e))?;
+    match here { Here::Nothing => { tidy(root, &p); return Ok(()) } Here::Other => return Err(format!("{name} is not a plain file any more. It was left alone.")), Here::File(_) => {} }
+    rm(&p).map_err(|e| busy(name, &e))?;
+    tidy(root, &p); Ok(())
+}
+/// Folders above a place that `place` has looked at, as far as they are empty.
+fn tidy(root: &Path, p: &Path) {
     let mut d = p.parent();
-    while let Some(x) = d.filter(|x| *x != root && x.starts_with(root)) { if fs::remove_dir(x).is_err() { break } d = x.parent(); }
-    Ok(())
+    while let Some(x) = d.filter(|x| *x != root && x.starts_with(root)) { if fs::remove_dir(x).is_err_and(|e| e.kind() != ErrorKind::NotFound) { break } d = x.parent(); }
 }
 pub fn busy(name: &str, e: &std::io::Error) -> String { format!("{name} could not be replaced ({e}). If DDayOS is running from this stick, close it, then start the update again: it goes on from here.") }
 /// What a rename did is on the stick, not only in memory.
 pub fn settle(dir: &Path) { #[cfg(unix)] let _ = File::open(dir).and_then(|d| sync(&d)); #[cfg(not(unix))] let _ = dir; }
 
+/// Every change of a name on the stick goes through these two, so that tests can let the power fail before any of them.
+pub fn mv(from: &Path, to: &Path) -> std::io::Result<()> { power()?; fs::rename(from, to) }
+pub fn rm(p: &Path) -> std::io::Result<()> { power()?; fs::remove_file(p) }
+fn power() -> std::io::Result<()> { #[cfg(test)] if let Some(n) = CUT.get() { if n == 0 { return Err(std::io::Error::other("the power is gone")) } CUT.set(Some(n - 1)); } Ok(()) }
+#[cfg(test)] thread_local! { /** changes of names until the power fails */ pub static CUT: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) }; }
+/// Size, times and number of a file: enough to see whether somebody touched it since it was read.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Stamp { size: u64, changed: std::time::SystemTime, made: Option<std::time::SystemTime>, number: u64 }
+pub fn stamp(p: &Path) -> Option<Stamp> {
+    let m = fs::symlink_metadata(p).ok().filter(|m| m.is_file())?;
+    #[cfg(unix)] let number = std::os::unix::fs::MetadataExt::ino(&m); #[cfg(not(unix))] let number = 0;
+    Some(Stamp { size: m.len(), changed: m.modified().ok()?, made: m.created().ok(), number })
+}
+/// A new file for us alone. Whatever had this name is taken away first; if it was a link, only the link.
+pub fn fresh(p: &Path) -> std::io::Result<File> { match rm(p) { Err(e) if e.kind() != ErrorKind::NotFound => return Err(e), _ => {} } File::options().write(true).create_new(true).open(p) }
 /// Everything written to this file is really on the stick. Left out in unit tests, which would take many minutes on a slow disk.
 pub fn sync(f: &File) -> std::io::Result<()> { if cfg!(test) { Ok(()) } else { f.sync_all() } }
 /// Checksum of a file as the stick gives it now, not as the system remembers it.
@@ -91,9 +128,10 @@ pub fn sha_cold(p: &Path, stop: &AtomicBool, seen: &mut dyn FnMut(u64)) -> Res<S
         if n == 0 || n % 4096 != 0 { return Ok(hex(&h.finalize())) }
     }
 }
-#[cfg(test)] thread_local! { /** tests of a full stick */ pub static ROOM: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) }; }
+#[cfg(test)] thread_local! { /** tests of a full stick */ pub static ROOM: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) }; /** the size of the stick */ pub static DISK: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) }; }
 pub fn free(p: &Path) -> Res<u64> {
     #[cfg(test)] if let Some(n) = ROOM.get() { return Ok(n) }
+    #[cfg(test)] if let Some(n) = DISK.get() { fn all(p: &Path) -> u64 { fs::read_dir(p).map_or(0, |d| d.flatten().map(|e| if e.path().is_dir() { all(&e.path()) } else { e.metadata().map_or(0, |m| m.len()) }).sum()) } return Ok(n.saturating_sub(all(p))) }
     #[cfg(windows)] { use std::os::windows::ffi::OsStrExt; let w: Vec<u16> = p.as_os_str().encode_wide().chain([0]).collect(); let mut n = 0u64;
         if unsafe { windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(w.as_ptr(), &mut n, std::ptr::null_mut(), std::ptr::null_mut()) } == 0 { return Err("The free space on the stick could not be read.".into()) } Ok(n) }
     #[cfg(unix)] #[allow(clippy::unnecessary_cast)] { use std::os::unix::ffi::OsStrExt; let c = std::ffi::CString::new(p.as_os_str().as_bytes()).map_err(|e| e.to_string())?; let mut s: libc::statvfs = unsafe { std::mem::zeroed() };
@@ -104,8 +142,10 @@ pub fn free(p: &Path) -> Res<u64> {
 #[derive(Clone, Debug)]
 pub struct Own { pub id: String, pub title: String, pub version: String, pub dest: String, pub size: u64 }
 /// SHA256SUMS and manifest.json. `sums`: folded name to name and checksum.
-#[derive(Clone, Debug)]
-pub struct Lists { pub sums: BTreeMap<String, (String, String)>, pub manifest: Value }
+/// `next`: folded name to name and checksums that may be there too, because an update was about to change this file. If it was cut off there, the
+/// file is still known as ours, whatever release the next update brings. In manifest.json "next", gone when an update has ended.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Lists { pub sums: BTreeMap<String, (String, String)>, pub next: BTreeMap<String, (String, Vec<String>)>, pub manifest: Value }
 impl Lists {
     pub fn read(root: &Path) -> Res<Lists> {
         let (sums, man) = (root.join("SHA256SUMS"), root.join("manifest.json"));
@@ -132,12 +172,32 @@ impl Lists {
             if id.is_empty() || id.len() > 200 || !id.bytes().all(|b| b.is_ascii_graphic()) || !good_name(dest) || !ids.insert(id) { return Err(DAMAGED.into()) }
             if sums.contains_key(&fold(dest)) && !dests.insert(fold(dest)) { return Err(DAMAGED.into()) }
         }
-        Ok(Lists { sums, manifest })
+        let next = manifest["next"].as_object().into_iter().flatten().filter(|(n, _)| good_name(n)).map(|(n, l)| (fold(n), (n.clone(), l.as_array().into_iter().flatten().filter_map(|h| h.as_str().filter(|h| is_sha(h)).map(str::to_string)).collect()))).collect();
+        Ok(Lists { sums, next, manifest })
     }
     /// Documents and models. Programs are listed as well, but with a folder as their place.
     pub fn items(&self) -> Vec<Own> {
         self.manifest["items"].as_array().into_iter().flatten().filter_map(|i| { let t = |k: &str| i[k].as_str().unwrap_or(""); let s = self.sums.get(&fold(t("dest")))?;
             (s.1 == t("sha256")).then(|| Own { id: t("id").into(), title: plain(if t("title").is_empty() { t("id") } else { t("title") }), version: plain(t("version")), dest: s.0.clone(), size: i["size"].as_u64().unwrap_or(0) }) }).collect()
+    }
+    /// Everything else that is listed: programs and pages.
+    pub fn programs(&self) -> Vec<String> {
+        let other: std::collections::HashSet<String> = LATE.iter().map(|n| fold(n)).chain(self.items().iter().map(|i| fold(&i.dest))).collect();
+        self.sums.iter().filter(|(k, _)| !other.contains(*k) && is_program(k)).map(|(_, v)| v.0.clone()).collect()
+    }
+    /// What an update left out because a file of the person was in its place. The id of a program is "programs".
+    pub fn left(&self) -> Vec<Own> {
+        let t = |i: &Value, k: &str| i[k].as_str().unwrap_or("").to_string();
+        self.manifest["left"].as_array().into_iter().flatten().filter(|i| { let id = t(i, "id"); !id.is_empty() && id.len() <= 200 && id.bytes().all(|b| b.is_ascii_graphic()) && good_name(&t(i, "dest")) })
+            .map(|i| Own { id: t(i, "id"), title: plain(&t(i, "title")), version: plain(&t(i, "version")), dest: t(i, "dest"), size: 0 }).collect()
+    }
+    pub fn leave(&mut self, id: &str, title: &str, version: &str, dest: &str) {
+        self.unleave(|_, d| fold(d) == fold(dest)); if !self.manifest["left"].is_array() { self.manifest["left"] = json!([]); }
+        if let Some(a) = self.manifest["left"].as_array_mut() { a.push(json!({"id": id, "title": title, "version": version, "dest": dest})); }
+    }
+    pub fn unleave(&mut self, which: impl Fn(&str, &str) -> bool) {
+        let Some(a) = self.manifest.get_mut("left").and_then(Value::as_array_mut) else { return };
+        a.retain(|x| !which(x["id"].as_str().unwrap_or(""), x["dest"].as_str().unwrap_or(""))); if a.is_empty() && let Some(m) = self.manifest.as_object_mut() { m.shift_remove("left"); }
     }
     /// Title, date and file of each map.
     pub fn maps(&self) -> Vec<(String, String, String)> { self.manifest["maps"].as_array().into_iter().flatten().map(|m| { let t = |k: &str| plain(m[k].as_str().unwrap_or("")); (t("title"), t("date"), format!("docs/maps/{}", t("file"))) }).collect() }
@@ -153,27 +213,35 @@ impl Lists {
     pub fn signed(&self) -> crate::release::Signed { serde_json::from_value::<crate::release::Signed>(self.manifest["signed"].clone()).ok().filter(|s| s.serial <= crate::release::MOST && s.key.notice <= crate::release::MOST).unwrap_or_default() }
     pub fn menu(&self) -> String { self.manifest["menu"].as_str().filter(|m| ["grub", "limine"].contains(m)).unwrap_or("").into() }
     pub fn sha(&self, name: &str) -> Option<&str> { self.sums.get(&fold(name)).map(|s| s.1.as_str()) }
-    pub fn list(&mut self, name: &str, sha: &str) { self.sums.insert(fold(name), (name.into(), sha.into())); }
-    pub fn forget(&mut self, name: &str) { self.sums.remove(&fold(name)); }
+    /// Is this content ours, in this place?
+    pub fn allows(&self, name: &str, sha: &str) -> bool { self.sha(name) == Some(sha) || self.next.get(&fold(name)).is_some_and(|n| n.1.iter().any(|h| h == sha)) }
+    /// This content is about to come. Save the lists before it does.
+    pub fn expect(&mut self, name: &str, sha: &str) { if !self.allows(name, sha) { self.next.entry(fold(name)).or_insert_with(|| (name.into(), vec![])).1.push(sha.into()); } }
+    pub fn list(&mut self, name: &str, sha: &str) { let k = fold(name); self.next.remove(&k); self.unleave(|_, d| fold(d) == k); self.sums.insert(k, (name.into(), sha.into())); }
+    pub fn forget(&mut self, name: &str) { self.sums.remove(&fold(name)); self.next.remove(&fold(name)); }
     pub fn put_item(&mut self, i: &crate::release::Item) {
         let v = item(i);
-        if let Some(a) = self.manifest["items"].as_array_mut() { match a.iter_mut().find(|x| x["id"] == json!(i.id)) { Some(x) => *x = v, None => a.push(v) } }
+        if let Some(a) = self.manifest["items"].as_array_mut() { a.retain(|x| x["id"] == json!(i.id) || x["dest"].as_str().is_none_or(|d| fold(d) != fold(&i.dest))); match a.iter_mut().find(|x| x["id"] == json!(i.id)) { Some(x) => *x = v, None => a.push(v) } }
         self.list(&i.dest, &i.sha256);
     }
-    pub fn drop_item(&mut self, id: &str) { if let Some(a) = self.manifest["items"].as_array_mut() { a.retain(|x| x["id"] != json!(id)); } }
+    pub fn drop_item(&mut self, id: &str) { if let Some(a) = self.manifest["items"].as_array_mut() { a.retain(|x| x["id"] != json!(id)); } self.unleave(|i, _| i == id); }
     /// Put the lists on the stick: first both together in the staging folder, then each in its place.
     pub fn save(&mut self, root: &Path) -> Res<()> {
+        if let Some(m) = self.manifest.as_object_mut() { if self.next.is_empty() { m.shift_remove("next"); } else { m.insert("next".into(), self.next.values().map(|(n, h)| (n.clone(), json!(h))).collect::<serde_json::Map<_, _>>().into()); } }
         let m = serde_json::to_vec_pretty(&self.manifest).map_err(|e| e.to_string())?;
         self.list("manifest.json", &hex(&Sha256::digest(&m)));
         let mut lines: Vec<&(String, String)> = self.sums.values().collect(); lines.sort();
         let s: String = lines.iter().map(|(n, h)| format!("{h}  {n}\n")).collect();
         let d = root.join(STAGE);
-        let put = |to: &Path, b: &[u8]| -> std::io::Result<()> { let new = d.join("list.new"); let mut f = File::create(&new)?; f.write_all(b)?; sync(&f)?; drop(f); fs::rename(&new, to)?; settle(&d); settle(root); Ok(()) };
+        if !is_real_folder(&d) { return Err(format!("The folder {STAGE} is not on the stick any more. Start the update again.")) }
+        let put = |to: &Path, b: &[u8]| -> std::io::Result<()> { let new = d.join("list.new"); let mut f = fresh(&new)?; f.write_all(b)?; sync(&f)?; drop(f); mv(&new, to)?; settle(&d); settle(root); Ok(()) };
         let e = text("The lists on the stick could not be written");
         put(&d.join(NEWEST), json!({"sums": s, "manifest": self.manifest}).to_string().as_bytes()).map_err(&e)?;
         put(&root.join("manifest.json"), &m).map_err(&e)?; put(&root.join("SHA256SUMS"), s.as_bytes()).map_err(&e)
     }
 }
+/// By its folded name: not a map, and not a large file that belongs to no release.
+pub fn is_program(k: &str) -> bool { !k.starts_with("docs/maps/") && ![".zim", ".gguf", ".pmtiles"].iter().any(|e| k.ends_with(e)) }
 /// How an item stands in manifest.json.
 pub fn item(i: &crate::release::Item) -> Value { json!({"id": i.id, "title": i.title, "version": i.version, "dest": i.dest, "url": i.url, "size": i.size, "sha256": i.sha256, "licence": i.licence}) }
 
@@ -183,28 +251,40 @@ pub fn boot_note(r: &crate::release::Release) -> Value { json!({"version": r.ver
 /// The staging folder. Its names say which file of which content they are, so a broken-off update finds its parts again.
 pub fn staged(root: &Path, name: &str, sha: &str) -> PathBuf { root.join(STAGE).join(format!("{}-{}.part", &hex(&Sha256::digest(fold(name)))[..24], &sha[..sha.len().min(24)])) }
 fn is_staged(n: &str) -> bool { n == NEWEST || n == "list.new" || n.strip_suffix(".part").is_some_and(|x| x.len() == 49 && x.bytes().enumerate().all(|(i, b)| if i == 24 { b == b'-' } else { b.is_ascii_hexdigit() })) }
-/// Bytes that wait in the staging folder. They are used again or thrown away, so they count as free.
-pub fn waiting(root: &Path) -> u64 { open_stage(root).map_or(0, |v| v.iter().filter_map(|p| fs::symlink_metadata(p).ok()).filter(|m| m.is_file()).map(|m| m.len()).sum()) }
-/// What is in the staging folder. An error if it is not ours.
-fn open_stage(root: &Path) -> Res<Vec<PathBuf>> {
-    let d = root.join(STAGE);
-    let foreign = || format!("The stick has a folder or file {STAGE} that this program did not make. Rename it, then start again. Nothing was changed.");
-    match fs::symlink_metadata(&d) { Err(e) if e.kind() == ErrorKind::NotFound => return Ok(vec![]), Ok(m) if m.is_dir() && fs::canonicalize(&d).is_ok_and(|r| r == d) => {}, _ => return Err(foreign()) }
-    let mut out = vec![];
-    for e in fs::read_dir(&d).map_err(|e| e.to_string())? { let e = e.map_err(|e| e.to_string())?; let m = fs::symlink_metadata(e.path()).map_err(|e| e.to_string())?; if !m.is_file() || !is_staged(&e.file_name().to_string_lossy()) { return Err(foreign()) } out.push(e.path()); }
-    Ok(out)
+fn is_real_folder(d: &Path) -> bool { fs::symlink_metadata(d).is_ok_and(|m| m.is_dir()) && fs::canonicalize(d).is_ok_and(|r| r == d) }
+/// Files that systems put into any folder by themselves. They are in nobody's way, and stay.
+pub fn litter(name: &str) -> bool { name.starts_with("._") || [".ds_store", "desktop.ini", "thumbs.db"].contains(&fold(name).as_str()) }
+/// Our own files in the staging folder, and the names of others in it. An error if the folder or something with a name of ours leads elsewhere.
+fn open_stage(root: &Path) -> Res<(Vec<PathBuf>, Vec<String>)> {
+    let d = root.join(STAGE); let odd = |n: &str| format!("{STAGE}{n} on the stick was not made by this program. Rename it, then start again.");
+    match fs::symlink_metadata(&d) { Err(e) if e.kind() == ErrorKind::NotFound => return Ok((vec![], vec![])), _ if is_real_folder(&d) => {}, _ => return Err(odd("")) }
+    let (mut own, mut other) = (vec![], vec![]);
+    for e in fs::read_dir(&d).map_err(|e| e.to_string())? {
+        let e = e.map_err(|e| e.to_string())?; let n = e.file_name().to_string_lossy().into_owned();
+        if is_staged(&n) { if !fs::symlink_metadata(e.path()).is_ok_and(|m| m.is_file()) { return Err(odd(&format!("/{n}"))) } own.push(e.path()); } else if !litter(&n) { other.push(plain(&n)); }
+    }
+    Ok((own, other))
 }
-/// Make the staging folder, and throw away parts that this update does not need.
+/// The parts that wait in the staging folder, with their sizes. They are used again or thrown away, so they count as free when a plan is made.
+pub fn parts(root: &Path) -> Vec<(PathBuf, u64)> { open_stage(root).map_or(vec![], |s| s.0.into_iter().filter(|p| p.extension().is_some_and(|x| x == "part")).filter_map(|p| fs::symlink_metadata(&p).ok().map(|m| (p, m.len()))).collect()) }
+pub fn waiting(root: &Path) -> u64 { parts(root).iter().map(|p| p.1).sum() }
+/// Make the staging folder, and throw away parts that this update does not need. Files of others in it are never touched; but
+/// if there is no list of ours beside them, the whole folder belongs to somebody else.
 pub fn begin_stage(root: &Path, needed: &dyn Fn(&Path) -> bool) -> Res<()> {
-    for p in open_stage(root)? { if p.extension().is_some_and(|x| x == "part") && !needed(&p) { fs::remove_file(&p).map_err(text("An old part could not be deleted from the stick"))?; } }
+    let (own, other) = open_stage(root).map_err(|e| format!("{e} Nothing was changed."))?;
+    if !other.is_empty() && !own.iter().any(|p| p.ends_with(NEWEST)) { return Err(format!("There are files in the folder {STAGE} on the stick that this program did not make, for example {}. Move them to another place, then start again. Nothing was changed.", other[0])) }
+    for p in own { if p.extension().is_some_and(|x| x == "part") && !needed(&p) { rm(&p).map_err(text("An old part could not be deleted from the stick"))?; } }
     fs::create_dir_all(root.join(STAGE)).map_err(|e| format!("The stick cannot be written: {e}. Nothing was changed."))
 }
+/// Everything is done: our own files in it go, and the folder too if nothing else is there.
 pub fn end_stage(root: &Path) -> Res<()> {
-    let all = open_stage(root)?;
+    let own = open_stage(root).map_or(vec![], |s| s.0);
     // the lists first: left behind, they would count more than the real ones
-    for p in all.iter().filter(|p| p.ends_with(NEWEST)).chain(all.iter().filter(|p| !p.ends_with(NEWEST))) { fs::remove_file(p).map_err(text("The staging folder could not be emptied"))?; }
+    for p in own.iter().filter(|p| p.ends_with(NEWEST)).chain(own.iter().filter(|p| !p.ends_with(NEWEST))) { rm(p).map_err(|e| format!("The update is done and right, but the folder {STAGE} on the stick could not be emptied: {e}. Start the update once more, it ends there."))?; }
     let _ = fs::remove_dir(root.join(STAGE)); settle(root); Ok(())
 }
+/// Is something of ours in the staging folder?
+pub fn unfinished(root: &Path) -> bool { open_stage(root).is_ok_and(|s| !s.0.is_empty()) }
 pub fn begun(root: &Path) -> bool { root.join(STAGE).join(NEWEST).is_file() }
 
 #[cfg(test)]
@@ -242,7 +322,7 @@ mod tests {
     #[test]
     fn a_foreign_staging_folder_stays() {
         let d = dir(); fs::create_dir(d.join(STAGE)).unwrap(); fs::write(d.join(STAGE).join("mine.txt"), "x").unwrap();
-        assert!(begin_stage(&d, &|_| false).unwrap_err().contains("did not make")); assert!(end_stage(&d).is_err()); assert_eq!(fs::read(d.join(STAGE).join("mine.txt")).unwrap(), b"x"); assert_eq!(waiting(&d), 0); fs::remove_dir_all(d).unwrap();
+        assert!(begin_stage(&d, &|_| false).unwrap_err().contains("did not make")); end_stage(&d).unwrap(); assert_eq!(fs::read(d.join(STAGE).join("mine.txt")).unwrap(), b"x"); assert_eq!(waiting(&d), 0); fs::remove_dir_all(d).unwrap();
     }
     #[cfg(unix)]
     #[test]

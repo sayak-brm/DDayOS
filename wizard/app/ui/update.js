@@ -2,11 +2,11 @@
 // Updating and checking a stick that already has DDayOS on it.
 let found = null, plan = null;
 let had = { items: new Map(), maps: 0 }; // what is on the stick: documents under their names in the loaded release, and the bytes of all maps
-let repair = null; // after a check with a bad result: which parts to write again even though their version is right
+let repair = null; // after a check with a bad result: which parts to write again even though their version is right, and the damaged files by name
 const MONTHS = "January February March April May June July August September October November December".split(" ");
 const day = d => { const m = /^(\d{4})-?(\d{2})-?(\d{2})/.exec(String(d ?? "")); return m && MONTHS[m[2] - 1] ? `${+m[3]} ${MONTHS[m[2] - 1]} ${m[1]}` : d ? tidy(String(d)) : "an unknown date"; };
 const facts = (...r) => el("dl", {}, r.filter(Boolean).flatMap(([a, b]) => [el("dt", { textContent: a }), el("dd", { textContent: b })]));
-const onStick = i => { const h = had.items.get(i.id); return !h.size ? "Listed, but the file is not on the stick." : h.id === i.id && h.version === i.version ? "On the stick, the same edition." : `On the stick: edition ${h.version}. This release has ${i.version}.`; };
+const onStick = i => { const h = had.items.get(i.id); return !h.size ? "Not on the stick now. The update brings it." : h.id === i.id && h.version === i.version ? "On the stick, the same edition." : `On the stick: edition ${h.version}. This release has ${i.version}.`; };
 
 /** Match what is on the stick with the release, and start with a selection that keeps all of it. */
 function compare(f) {
@@ -25,6 +25,7 @@ async function present(s) {
     if (turn !== mine) return; wait.className = "bad"; wait.textContent = String(e); $("next").disabled = false; $("next").textContent = "Try again"; onNext = () => go(present); return;
   }
   if (turn !== mine) return;
+  if (repair) found.damaged = repair.damaged; // reading everything is the job of a check, so `look` does not know them
   const start = compare(found); pick ||= start; if (found.begun?.length) s.append(el("p", { className: "warn", textContent: "The last update of this stick did not finish. Its choices are ticked in the next step, so you can go on with it." }));
   const newer = [...had.items.values()].filter(i => item(i.wanted) && i.size && (i.id !== i.wanted || i.version !== item(i.wanted).version)).length, same = found.version === rel.version;
   wait.replaceWith(facts(["Stick", `${stick.name}, ${gb(stick.size)}, serial number ${stick.serial}`], ["DDayOS", `${found.version || "version not known"}${found.made ? `, made ${day(found.made)}` : ""}`], ["Newest release", same ? "The same as on the stick" : rel.version], ["Newer editions", newer ? `for ${count(newer, "part", "parts")}` : "none"], ["Boot menu", { grub: "GRUB", limine: "Limine" }[found.menu] || "not known"], ["Free", gb(found.free)]));
@@ -37,7 +38,7 @@ async function present(s) {
 }
 
 // ---- what would change
-const KINDS = [["add", "Added", "New on the stick."], ["replace", "Replaced", "A newer edition takes the place of the old one."], ["remove", "Deleted", "You took away the tick."], ["boot", "The part that starts a PC", "Written to its own place on the stick. For this the system asks for your permission."], ["programs", "Programs and pages", "Of these, only what differs is written."]];
+const KINDS = [["add", "Added", "New on the stick."], ["replace", "Replaced", "A newer edition takes the place of the old one, or a good copy the place of a damaged one."], ["remove", "Deleted", "You took away the tick, or another document needs the place."], ["boot", "The part that starts a PC", "Written to its own place on the stick. For this the system asks for your permission."], ["programs", "Programs and pages", "Of these, only what differs is written."]];
 async function changes(s) {
   const mine = turn, wait = el("p", { textContent: "Working out what would change…" }); wait.setAttribute("role", "status");
   s.append(el("h1", { textContent: "What will change" }), wait); $("next").textContent = "Update the stick"; $("next").disabled = true;
@@ -64,7 +65,7 @@ async function changes(s) {
 }
 const remarks = () => said.length ? [el("h2", { textContent: "Please note" }), el("ul", { className: "remarks" }, said.map(t => el("li", { textContent: t })))] : [];
 function updated(s) {
-  s.append(el("h1", { textContent: "The stick is up to date" }), el("p", { className: "lead", textContent: "Everything new was read back from the stick and is right. Eject it the usual way before you pull it out." }), el("p", { textContent: "Your own files and the encrypted area were not touched. To test the parts that did not change as well, check the whole stick." }), ...remarks());
+  s.append(el("h1", { textContent: said.length ? "The update is done" : "The stick is up to date" }), el("p", { className: "lead", textContent: (said.length ? "Not everything went as planned. Read the notes below. " : "") + "Everything new was read back from the stick and is right. Eject it the usual way before you pull it out." }), el("p", { textContent: "Your own files and the encrypted area were not touched. To test the parts that did not change as well, check the whole stick." }), ...remarks());
   const b = el("button", { type: "button", textContent: "Check the whole stick", onclick: () => { job = "check"; begin("start_check", { stick }); } });
   s.append(el("div", { className: "file" }, b)); $("next").textContent = "Back to the start"; onNext = restart;
 }
@@ -83,10 +84,10 @@ function report(s, r) {
   if (state === "good") s.append(el("p", { textContent: "The part that starts a PC is right too." }));
   else if (state === "damaged") s.append(el("h2", { textContent: "The part that starts a PC is damaged" }), el("p", { className: "bad", textContent: boot }), el("p", { textContent: "The library and the programs can still work inside Windows or Linux, but the stick may not start a PC. “Update this stick” writes this part again." }));
   else s.append(el("h2", { textContent: "The part that starts a PC was not checked" }), el("p", { className: "sub", textContent: boot || "The reason is not known." }), el("div", { className: "file" }, el("button", { type: "button", textContent: "Check this part too", onclick: () => { const r0 = r; begin("start_check", { stick, onlyBoot: true }); read = r0; } })));
-  files("Damaged", r.damaged, "Do not trust these files. Copy your own files to another place first. Then delete the damaged ones in the file manager and choose “Update this stick”: it downloads them again" + (r.damaged.some(isMap) ? ", except the maps" : "") + ".", "If other files are damaged at the next check, the stick is wearing out. Use a new one.");
+  files("Damaged", r.damaged, "Do not trust these files. “Update this stick” downloads them again and replaces them" + (r.damaged.some(isMap) ? ", except the maps" : "") + ".", "If you changed one of them yourself, copy it into the folder my-files first.", "If other files are damaged at the next check, the stick is wearing out. Use a new one.");
   files("Missing", r.missing, `They were deleted, or never fully written. “Update this stick” downloads them again${r.missing.some(isMap) ? ", except the maps" : ""}.`);
   if (all.some(isMap)) s.append(el("p", { className: "warn", textContent: "An update cannot bring back maps. To get them again, make the stick new. Copy your own files to another place first, as that erases the stick." }));
   files("Not from DDayOS", r.unlisted, "Files that DDayOS did not put there. If they are yours, all is well. Do not open programs that you do not know.");
-  if (!fine) { $("next").textContent = "Update this stick"; onNext = () => { job = "update"; pick = null; repair = { programs: all.some(isProgram), boot: state === "damaged" }; if (rel) go(present); else show(0); }; $("back").hidden = false; $("back").textContent = "Back to the start"; onBack = restart; }
+  if (!fine) { $("next").textContent = "Update this stick"; onNext = () => { job = "update"; pick = null; repair = { programs: all.some(isProgram), boot: state === "damaged", damaged: r.damaged }; if (rel) go(present); else show(0); }; $("back").hidden = false; $("back").textContent = "Back to the start"; onBack = restart; }
   else { $("next").textContent = "Back to the start"; onNext = restart; }
 }

@@ -228,7 +228,7 @@ listen("progress", ({ payload: p }) => {
   last = p; const known = p.total > 0; $("big").className = known ? "bar" : "bar wait"; $("big").firstChild.style.width = known ? `${p.done / p.total * 100}%` : "";
   $("what").textContent = known ? `${p.what}. ${gb(p.done)} of ${gb(p.total)}` : p.what;
   const now = performance.now(); speed.push([now, p.done]); while (speed.length > 2 && now - speed[0][0] > 30000) speed.shift();
-  const v = (p.done - speed[0][1]) / Math.max(1, now - speed[0][0]) * 1000; $("left").textContent = known && speed.length > 10 && v > 0 ? `${(v / 1e6).toFixed(0)} MB/s, ${time((p.total - p.done) / v)} left in this part` : "";
+  const v = (p.done - speed[0][1]) / Math.max(1, now - speed[0][0]) * 1000; $("left").textContent = known && speed.length > 10 && v > 0 && !/ \(\d+%\)$/.test(p.what) ? `${(v / 1e6).toFixed(0)} MB/s, ${time((p.total - p.done) / v)} left in this part` : "";
 });
 const end = r => { result = r; if ($("ask").open) $("ask").close(); go(done); };
 listen("done", ({ payload }) => end({ ok: true, report: payload })); listen("failed", ({ payload }) => end(payload));

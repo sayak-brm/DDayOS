@@ -13,7 +13,7 @@ const GB: u64 = 1_000_000_000;
 fn it(id: &str, version: &str, size: u64, dest: &str) -> Item { Item { id: id.into(), title: format!("The {}", family(id)), group: "g".into(), size, sha256: "0".repeat(64), url: "http://127.0.0.1:1/x".into(), dest: dest.into(), licence: "l".into(), version: version.into(), private: false, optional: false } }
 fn rel(version: &str, items: Vec<Item>) -> Release { let b = |n, raw| Blob { parts: vec![Part { name: "p".into(), size: n, sha256: String::new() }], raw_size: raw, raw_sha256: String::new() };
     Release { format: 1, serial: 1, made: "2027-01-15".into(), key: Default::default(), notes: vec![], version: version.into(), boot: b(2 * GB, 2 * GB), boot_mib: 2560, bootmenu_at: 0, limine: Limine { mbr: String::new(), stage2: "limine-stage2.bin".into(), stage2_at: 34 * 512 }, pack: b(GB / 10, GB / 5), groups: vec![], items, presets: vec![], regions: BTreeMap::new(), maps: String::new(), world_mb: 0 } }
-fn have(id: &str, version: &str, size: u64) -> Have { Have { id: id.into(), title: id.into(), version: version.into(), size } }
+fn have(id: &str, version: &str, size: u64) -> Have { Have { id: id.into(), title: id.into(), version: version.into(), size, dest: format!("models/{id}") } }
 fn found(version: &str, free: u64, items: Vec<Have>) -> Found { Found { version: version.into(), free, items, ..Default::default() } }
 fn ids(v: &[&str]) -> Vec<String> { v.iter().map(|s| s.to_string()).collect() }
 fn kinds(p: &UpdatePlan) -> Vec<(&str, &str)> { p.changes.iter().map(|c| (c.kind.as_str(), c.id.as_str())).collect() }
@@ -69,7 +69,11 @@ enum Answer { Good(Vec<u8>), Gone, /** drops the connection in the middle, then 
 struct Lab { dir: PathBuf, stick: PathBuf, disk: PathBuf, net: Net, url: String, files: Arc<Mutex<HashMap<String, Answer>>>, asked: Arc<Mutex<Vec<String>>>, outside: String, rel: Release }
 const SIZE: u64 = 100 * MIB;
 fn sha(b: &[u8]) -> String { hex(&Sha256::digest(b)) }
-fn data(seed: u8, n: usize) -> Vec<u8> { (0..n).map(|i| (i.wrapping_mul(31) >> 3) as u8 ^ (i >> 11) as u8 ^ seed).collect() }
+fn data(seed: u8, n: usize) -> Vec<u8> {
+    static MADE: Mutex<BTreeMap<(u8, usize), Arc<Vec<u8>>>> = Mutex::new(BTreeMap::new()); // slow without optimisation, and always the same
+    if let Some(d) = MADE.lock().unwrap().get(&(seed, n)) { return d.to_vec() }
+    let d: Vec<u8> = (0..n).map(|i| (i.wrapping_mul(31) >> 3) as u8 ^ (i >> 11) as u8 ^ seed).collect(); MADE.lock().unwrap().insert((seed, n), Arc::new(d.clone())); d
+}
 fn boot_image(seed: u8) -> Vec<u8> { let mut b = data(seed, 9 * MIB as usize); b[5 * MIB as usize + 1024..][..512].copy_from_slice(&setting("grub")); b }
 type Files<'a> = &'a [(&'a str, &'a [u8])];
 impl Lab {
@@ -109,6 +113,12 @@ impl Lab {
     fn go_with(&self, p: &UpdatePlan, stop_at: usize, open: &dyn Fn() -> Res<Option<Boot>>) -> (Res<()>, Vec<Progress>) {
         let (stop, seen) = (AtomicBool::new(false), Mutex::new(vec![])); let base = Base::Dir(self.dir.clone());
         let tell = |p: Progress| { let mut s = seen.lock().unwrap(); assert!(p.done <= p.total, "{p:?}"); s.push(p); if s.len() == stop_at { stop.store(true, SeqCst) } };
+        let r = run_on(&Job { net: &self.net, base: &base, release: &self.rel, cache: self.dir.clone(), journal: self.dir.join("j"), stop: &stop, tell: &tell }, p, &self.stick, open); (r, seen.into_inner().unwrap())
+    }
+    /// `go`, with something that happens on the stick or the PC while it runs.
+    fn go_while(&self, p: &UpdatePlan, open: &dyn Fn() -> Res<Option<Boot>>, happens: &(dyn Fn(&Progress) + Sync)) -> (Res<()>, Vec<Progress>) {
+        let (stop, seen) = (AtomicBool::new(false), Mutex::new(vec![])); let base = Base::Dir(self.dir.clone());
+        let tell = |p: Progress| { happens(&p); seen.lock().unwrap().push(p) };
         let r = run_on(&Job { net: &self.net, base: &base, release: &self.rel, cache: self.dir.clone(), journal: self.dir.join("j"), stop: &stop, tell: &tell }, p, &self.stick, open); (r, seen.into_inner().unwrap())
     }
     fn plan(&self, wanted: &[&str]) -> UpdatePlan { plan(&look(&self.stick).unwrap(), &self.rel, &ids(wanted)).unwrap() }
@@ -156,23 +166,24 @@ fn a_whole_update() {
 fn stopping_anywhere_and_going_on() {
     let files = |l: &Lab| { let mut t = l.tree(); for n in ["manifest.json", "SHA256SUMS"] { t.remove(n).unwrap(); } t }; // these hold the address of the test server
     let want = { let l = lab("limine"); l.go(&l.plan(WANT), 0).0.unwrap(); files(&l) };
-    let (mut k, mut boots) = (1, 0);
-    loop {
-        let l = lab("limine"); let p = l.plan(WANT); let (r, seen) = l.go(&p, k); l.untouched();
-        if r.is_ok() { assert!(seen.len() <= k + 1); break } assert_eq!(r.unwrap_err(), STOPPED, "{k}");
+    // every place is tried on its own, so several at once
+    let (next, last, boots) = (AtomicUsize::new(1), AtomicUsize::new(0), AtomicUsize::new(0));
+    std::thread::scope(|s| for _ in 0..4 { s.spawn(|| loop {
+        let k = next.fetch_add(1, SeqCst); let l = lab("limine"); let p = l.plan(WANT); let (r, seen) = l.go(&p, k); l.untouched();
+        if r.is_ok() { assert!(seen.len() <= k + 1); last.fetch_max(k, SeqCst); break } assert_eq!(r.unwrap_err(), STOPPED, "{k}");
         // whatever happened, the stick can be read, and only the boot partition may be unfinished
-        let c = l.check(); assert_eq!((c.missing, c.damaged), (vec![], vec![]), "{k}"); if notes(&seen).iter().any(|n| n.contains("not finished")) { boots += 1; assert!(l.boot_state().starts_with("damaged: ") && c.boot.starts_with("damaged: ")); let mut b = vec![0; 4096]; l.part().read(0, &mut b).unwrap(); assert!(b == [0; 4096]); }
+        let c = l.check(); assert_eq!((c.missing, c.damaged), (vec![], vec![]), "{k}"); if notes(&seen).iter().any(|n| n.contains("not finished")) { boots.fetch_add(1, SeqCst); assert!(l.boot_state().starts_with("damaged: ") && c.boot.starts_with("damaged: ")); let mut b = vec![0; 4096]; l.part().read(0, &mut b).unwrap(); assert!(b == [0; 4096]); }
         // once with the same plan, once with a new one from what the stick remembers
         let p = if k % 2 == 0 || begun(&l.stick).is_empty() { p } else { plan(&look(&l.stick).unwrap(), &l.rel, &begun(&l.stick)).unwrap() };
-        l.go(&p, 0).0.unwrap_or_else(|e| panic!("{k}: {e}")); l.finished("0.2.0"); assert!(files(&l) == want, "{k}"); k += 1;
-    }
-    assert!(k > 12 && boots > 0, "{k} {boots}");
+        l.go(&p, 0).0.unwrap_or_else(|e| panic!("{k}: {e}")); l.finished("0.2.0"); assert!(files(&l) == want, "{k}");
+    }); });
+    assert!(last.load(SeqCst) > 12 && boots.load(SeqCst) > 0);
 }
 #[test]
 fn the_power_fails() {
     // the new file is in its place, but the lists do not know it yet
     let l = lab("grub"); let p = l.plan(WANT); fs::write(l.stick.join("models/model.gguf"), data(4, 250_000)).unwrap(); fs::write(l.stick.join("docs/zim/wiki_2026-12.zim"), data(3, 9 << 20)).unwrap(); fs::write(l.stick.join("apps/win-x64/ddayos.exe"), b"the new program").unwrap();
-    let (r, seen) = l.go(&p, 0); r.unwrap(); assert!(notes(&seen).is_empty()); l.finished("0.2.0"); assert!(!l.asked.lock().unwrap().iter().any(|a| a.contains("2026-12") || a.contains("model")));
+    let (r, seen) = l.go(&p, 0); r.unwrap(); assert!(notes(&seen).iter().all(|n| n.contains("wiki_2026-12.zim. From now on")), "{:?}", notes(&seen)); l.finished("0.2.0"); assert!(!l.asked.lock().unwrap().iter().any(|a| a.contains("2026-12") || a.contains("model")));
     // a part that was begun: a good one is used, one with garbage at its end is thrown away
     for good in [true, false] {
         let l = lab("grub"); let p = l.plan(WANT); let i = &l.rel.items[0]; let root = folder::root(&l.stick).unwrap(); folder::begin_stage(&root, &|_| true).unwrap(); let mut b = data(3, 9 << 20)[..5 << 20].to_vec(); if !good { b[4_000_000..].fill(0) } fs::write(folder::staged(&root, &i.dest, &i.sha256), b).unwrap();
@@ -317,4 +328,163 @@ fn the_stick_remembers_its_release() {
     let f = look(&l.stick).unwrap(); l.go(&plan(&f, &l.rel, &[]).unwrap(), 0).0.unwrap(); assert_eq!(look(&l.stick).unwrap().signed, l.rel.signed());
     // nonsense on the stick counts as nothing
     for bad in [json!(null), json!(5), json!({"serial": -1, "notice": 0, "key": "k"}), json!({"serial": u64::MAX, "notice": 0, "key": "k"}), json!({"serial": 5, "notice": u64::MAX, "key": "k"})] { let mut s = Lists::read(&l.stick).unwrap(); s.manifest["signed"] = bad; assert_eq!(s.signed(), Signed::default()); }
+}
+
+// ---- found by the review of 24 December
+fn put(l: &Lab, n: &str, b: &[u8]) { let p = l.stick.join(n); fs::create_dir_all(p.parent().unwrap()).unwrap(); fs::write(p, b).unwrap(); }
+fn all_keep(p: &UpdatePlan) -> bool { p.changes.iter().all(|c| c.kind == "keep") }
+
+/// The stick is pulled out, and another drive gets the same letter or folder.
+#[test]
+fn another_drive_in_the_same_place_is_not_written() {
+    // before the first write, while a document is loaded, and while the boot partition is written
+    for (phase, what) in [("base", ""), ("update", "The wiki"), ("boot", "")] { for twin in [false, true] {
+        if cfg!(windows) && phase == "update" { continue } // Windows does not rename a folder while a file in it is open
+        let l = lab("grub"); let mut p = l.plan(WANT); if phase != "boot" { p.changes.iter_mut().find(|c| c.id == "boot").unwrap().kind = "keep".into(); }
+        let (done, other) = (AtomicBool::new(false), Mutex::new(BTreeMap::new()));
+        let (r, _) = l.go_while(&p, &|| l.open(), &|p| if p.phase == phase && p.what.contains(what) && !done.swap(true, SeqCst) {
+            // a drive with other things on it, or a second stick with the same content
+            let pulled = l.dir.join("pulled"); fs::rename(&l.stick, &pulled).unwrap(); fs::create_dir(&l.stick).unwrap();
+            if twin { fn copy(a: &Path, b: &Path) { fs::create_dir_all(b).unwrap(); for e in fs::read_dir(a).unwrap().flatten() { if e.path().is_dir() { copy(&e.path(), &b.join(e.file_name())) } else { fs::copy(e.path(), b.join(e.file_name())).unwrap(); } } } copy(&pulled, &l.stick); }
+            else { put(&l, "manifest.json", b"my web project"); put(&l, "SHA256SUMS", b"my own sums"); }
+            *other.lock().unwrap() = l.tree();
+        });
+        assert!(done.load(SeqCst)); assert!(l.tree() == *other.lock().unwrap(), "{phase} {twin}: {r:?}"); let e = r.unwrap_err(); assert!(e.contains("another drive"), "{phase} {twin}: {e}");
+    } }
+}
+#[test]
+fn lists_that_changed_during_the_download_stop_the_update() {
+    let l = lab("grub"); let p = l.plan(WANT); let (done, after) = (AtomicBool::new(false), Mutex::new(BTreeMap::new()));
+    let (r, _) = l.go_while(&p, &|| l.open(), &|p| if p.phase == "base" && !done.swap(true, SeqCst) { let s = fs::read_to_string(l.stick.join("SHA256SUMS")).unwrap(); put(&l, "SHA256SUMS", s.lines().skip(1).map(|l| format!("{l}\n")).collect::<String>().as_bytes()); *after.lock().unwrap() = l.tree(); });
+    let e = r.unwrap_err(); assert!(e.contains("Nothing was changed"), "{e}"); assert!(l.tree() == *after.lock().unwrap());
+}
+/// Everything is up to date, an update seems begun, and the name of a temporary file leads to a file of the PC.
+#[cfg(unix)]
+#[test]
+fn a_prepared_stick_writes_nothing_on_the_pc() {
+    let l = lab("grub"); l.go(&l.plan(WANT), 0).0.unwrap(); let victim = l.dir.join("bashrc"); fs::write(&victim, "precious").unwrap();
+    let d = l.stick.join(folder::STAGE); fs::create_dir(&d).unwrap(); let mut li = Lists::read(&l.stick).unwrap(); li.manifest["update"] = json!(["$(touch /tmp/owned)"]);
+    let s: String = li.sums.values().map(|(n, h)| format!("{h}  {n}\n")).collect(); fs::write(d.join("lists.json"), json!({"sums": s, "manifest": li.manifest}).to_string()).unwrap();
+    std::os::unix::fs::symlink(&victim, d.join("list.new")).unwrap(); let p = l.plan(WANT_NEW); assert!(all_keep(&p) && !begun(&l.stick).is_empty());
+    let _ = l.go_with(&p, 0, &|| panic!("nothing to write")); assert_eq!(fs::read_to_string(&victim).unwrap(), "precious");
+    // the same in the place of a part of a program or document
+    for n in ["docs/zim/wiki_2026-12.zim", "apps/win-x64/ddayos.exe"] {
+        let l = lab("grub"); let p = l.plan(WANT); fs::write(l.dir.join("bashrc"), "precious").unwrap(); let done = AtomicBool::new(false); let sum = if n.ends_with("exe") { sha(b"the new program") } else { l.rel.items[0].sha256.clone() };
+        let _ = l.go_while(&p, &|| l.open(), &|p| if p.phase == "update" && !done.swap(true, SeqCst) { std::os::unix::fs::symlink(l.dir.join("bashrc"), folder::staged(&l.stick, n, &sum)).unwrap(); }); assert!(done.load(SeqCst)); assert_eq!(fs::read_to_string(l.dir.join("bashrc")).unwrap(), "precious", "{n}");
+    }
+}
+/// The person puts a file in the place of a new one, or changes an old one, while the update is at work.
+#[test]
+fn files_that_come_or_change_during_the_update_stay() {
+    let loading = |p: &Progress, l: &Lab| p.phase == "update" && p.what == "The wiki" && p.done > 5 << 20 && l.read("docs/zim/wiki_2026-06.zim").is_some();
+    let l = lab("grub"); let n = "docs/zim/wiki_2026-12.zim"; let (r, seen) = l.go_while(&l.plan(WANT), &|| l.open(), &|p| if loading(p, &l) && l.read(n).is_none() { put(&l, n, b"mine"); });
+    r.unwrap(); assert!(l.read(n).unwrap() == b"mine"); assert!(notes(&seen).iter().any(|t| t.contains(n)), "{:?}", notes(&seen)); assert!(l.read("docs/zim/wiki_2026-06.zim").is_some()); l.untouched(); assert_eq!(l.check().damaged, Vec::<String>::new());
+    // a program, changed while the new ones are written beside the old
+    let l = lab("grub"); let n = "apps/win-x64/ddayos.exe"; let new = folder::staged(&l.stick, n, &sha(b"the new program")); let (r, seen) = l.go_while(&l.plan(WANT), &|| l.open(), &|p| if p.phase == "update" && new.exists() { put(&l, n, b"my program"); });
+    r.unwrap(); assert!(l.read(n).unwrap() == b"my program"); assert!(notes(&seen).iter().any(|t| t.contains(n))); l.untouched();
+    // a model that keeps its name
+    let mut l = lab("grub"); let n = "models/model.gguf"; let i = l.item("model", "2", n, &data(4, 9 << 20)); l.rel.items[1] = i; let (r, seen) = l.go_while(&l.plan(WANT), &|| l.open(), &|p| if p.phase == "update" && p.what == "The model" && p.done > 5 << 20 && l.read(n).unwrap().len() < 1 << 20 { put(&l, n, b"my model"); });
+    r.unwrap(); assert!(l.read(n).unwrap() == b"my model"); assert!(notes(&seen).iter().any(|t| t.contains(n)));
+}
+/// A model of more than 64 MB, changed in place without changing its size.
+#[test]
+fn a_large_changed_file_stays() {
+    let mut l = Lab::new(); let old = vec![1u8; 65 << 20]; let items = vec![l.item("model", "1", "models/model.gguf", &old), l.item("gone", "1", "models/gone.gguf", &old)]; l.release("0.1.0", OLD, items, &boot_image(1)); l.make(OLD, "grub");
+    let items = vec![l.item("model", "2", "models/model.gguf", b"new")]; l.release("0.2.0", NEW, items, &boot_image(5)); let mut mine = old.clone(); mine[5000..5010].copy_from_slice(b"my changes"); for n in ["model", "gone"] { put(&l, &format!("models/{n}.gguf"), &mine); }
+    let (r, seen) = l.go(&l.plan(&["model"]), 0); r.unwrap(); assert!(l.read("models/model.gguf").unwrap() == mine && l.read("models/gone.gguf").unwrap() == mine); assert_eq!(notes(&seen).iter().filter(|n| n.contains(".gguf")).count(), 2, "{:?}", notes(&seen));
+    // unchanged, it is replaced, and the person sees why it takes a while
+    put(&l, "models/model.gguf", &old); let (r, seen) = l.go(&l.plan(&["model"]), 0); r.unwrap(); assert_eq!(l.read("models/model.gguf").unwrap(), b"new"); assert!(seen.iter().any(|p| p.phase == "update" && p.what.contains("model.gguf") && p.what.contains('%')));
+}
+/// A file of the person with exactly the content of a new one belongs to DDayOS from then on. That is said.
+#[test]
+fn a_file_that_is_taken_over_is_named() {
+    let l = lab("grub"); put(&l, "docs/zim/far/away.zim", b"far"); put(&l, "apps/new/deep/x.txt", b"x"); let (r, seen) = l.go(&l.plan(WANT), 0); r.unwrap(); l.finished("0.2.0");
+    for n in ["docs/zim/far/away.zim", "apps/new/deep/x.txt"] { assert_eq!(notes(&seen).iter().filter(|t| t.contains(n) && t.contains("belongs to DDayOS")).count(), 1, "{:?}", notes(&seen)); }
+    assert_eq!(notes(&l.go(&l.plan(WANT_NEW), 0).1).len(), 0); // once is enough
+}
+/// The release gives the place of an older document, which was to stay, to a new one.
+#[test]
+fn a_place_that_is_used_again() {
+    let mut l = lab("grub"); let new = data(8, 1000); let i = l.item("model-new", "2", "models/model.gguf", &new); let mut items = l.rel.items.clone(); items.retain(|x| x.id != "model"); items.push(i); l.release("0.2.0", NEW, items, &boot_image(5));
+    // the plan says that the old one goes, and names it
+    let p = l.plan(&["wiki_2026-06", "model", "model-new", "one"]); let c = p.changes.iter().find(|c| c.id == "model-new").unwrap(); assert!(c.kind == "replace" && c.title.contains("The model”"), "{c:?}"); assert!(!p.changes.iter().any(|c| c.id == "model"));
+    l.go(&p, 0).0.unwrap(); assert!(l.read("models/model.gguf").unwrap() == new); l.finished("0.2.0"); assert!(!look(&l.stick).unwrap().items.iter().any(|i| i.id == "model"));
+    // without the new one it stays
+    let mut l2 = lab("grub"); l2.rel.items.retain(|x| x.id != "model"); let i = l2.item("model-new", "2", "models/model.gguf", &new); l2.rel.items.push(i); let p = l2.plan(&["model"]); assert!(kinds(&p).contains(&("keep", "model"))); l2.go(&p, 0).0.unwrap(); assert!(l2.read("models/model.gguf").unwrap() == data(2, 200_000));
+    // two new ones for one place
+    let i = l2.item("other", "1", "MODELS/model.gguf", b"other"); l2.rel.items.push(i); let p = l2.plan(&["other", "model-new"]); assert!(p.problem.contains("one place"), "{}", p.problem); assert!(l2.go(&p, 0).0.is_err());
+}
+/// What the notes tell the person to do has to work.
+#[test]
+fn the_advice_in_the_notes_works() {
+    // a changed program: delete it, and update again
+    let l = lab("grub"); let n = "apps/win-x64/ddayos.exe"; put(&l, n, b"changed exe"); let (r, seen) = l.go(&l.plan(WANT), 0); r.unwrap(); assert!(notes(&seen).iter().any(|t| t.contains(n) && t.contains("delete it and start the update again")));
+    assert!(all_keep(&l.plan(WANT_NEW))); fs::remove_file(l.stick.join(n)).unwrap(); let p = l.plan(WANT_NEW); assert_eq!(kinds(&p)[0].0, "programs"); assert!(p.changes[0].title.contains("1 file")); l.go(&p, 0).0.unwrap(); l.finished("0.2.0"); assert!(all_keep(&l.plan(WANT_NEW)));
+    // files in the place of a new document and a new program: move them, and update again
+    let l = lab("grub"); let taken = ["docs/zim/far/away.zim", "apps/new/deep/x.txt"]; for n in taken { put(&l, n, b"mine"); } let (r, seen) = l.go(&l.plan(WANT), 0); r.unwrap(); assert_eq!(notes(&seen).iter().filter(|t| t.contains("Move yours to my-files")).count(), 2);
+    let on = || look(&l.stick).unwrap().items.iter().map(|i| i.id.clone()).collect::<Vec<_>>(); let again = || plan(&look(&l.stick).unwrap(), &l.rel, &on()).unwrap(); assert!(all_keep(&again()), "{:?}", again()); // still in the way: nothing can be done
+    for n in taken { fs::rename(l.stick.join(n), l.stick.join("my-files").join(n.rsplit('/').next().unwrap())).unwrap(); } let p = again(); assert!(kinds(&p).contains(&("add", "far")) && kinds(&p).contains(&("programs", "programs")), "{:?}", kinds(&p));
+    l.go(&p, 0).0.unwrap(); l.finished("0.2.0"); for n in taken { assert!(l.read(n).is_some_and(|b| b != b"mine")); } assert!(all_keep(&again())); assert_eq!(l.read("my-files/away.zim").unwrap(), b"mine");
+    // or the person does not want it any more
+    let l = lab("grub"); put(&l, taken[0], b"mine"); l.go(&l.plan(WANT), 0).0.unwrap(); fs::remove_file(l.stick.join(taken[0])).unwrap(); let p = l.plan(&["wiki_2026-12", "model", "one"]); l.go(&p, 0).0.unwrap(); assert_eq!(look(&l.stick).unwrap().items.len(), 3);
+}
+/// Files that systems put into every folder, and files of the person in the staging folder.
+#[test]
+fn foreign_files_in_the_staging_folder_block_nothing() {
+    let l = lab("grub"); let p = l.plan(WANT); let mut k = 8; while !l.stick.join(folder::STAGE).join("lists.json").exists() { let _ = l.go(&p, k); k += 1; } for n in ["._lists.json", ".DS_Store", "Thumbs.db", "desktop.ini", "thesis.doc"] { put(&l, &format!("{}/{n}", folder::STAGE), b"x"); }
+    l.go(&p, 0).0.unwrap(); assert_eq!(look(&l.stick).unwrap().version, "0.2.0"); assert!(begun(&l.stick).is_empty()); let names: Vec<String> = l.tree().into_keys().filter(|k| k.starts_with(folder::STAGE)).collect(); assert_eq!(names.len(), 5, "{names:?}"); // only our own are gone
+    let c = l.check(); assert!(c.unlisted.contains(&"ddayos-update/".to_string()), "{:?}", c.unlisted);
+    // now the folder is not in use, and a file of the person in it stops the next update before anything is changed
+    let before = l.tree(); let mut q = l.plan(WANT_NEW); q.changes.iter_mut().find(|c| c.id == "programs").unwrap().kind = "programs".into(); let e = l.go(&q, 0).0.unwrap_err(); assert!(e.contains("thesis.doc") && e.contains("Nothing was changed"), "{e}"); assert!(l.tree() == before);
+    fs::remove_file(l.stick.join(folder::STAGE).join("thesis.doc")).unwrap(); l.go(&q, 0).0.unwrap(); assert!(!l.check().unlisted.iter().any(|n| n.contains("ddayos-update")));
+    // it comes at the very end
+    let l = lab("grub"); let (r, _) = l.go_while(&l.plan(WANT), &|| l.open(), &|p| if p.phase == "boot" { put(&l, "ddayos-update/.DS_Store", b"x"); put(&l, "ddayos-update/mine", b"x"); }); r.unwrap(); assert_eq!(l.read("ddayos-update/mine").unwrap(), b"x"); assert_eq!(look(&l.stick).unwrap().version, "0.2.0");
+}
+#[test]
+fn programs_one_by_one_only_if_the_plan_said_so() {
+    let l = lab("grub"); let before = l.tree(); let p = l.plan(&["one"]); assert!(!p.changes.iter().any(|c| c.delete_first)); folder::ROOM.set(Some(1 << 20)); let r = l.go(&p, 0).0; folder::ROOM.set(None); let e = r.unwrap_err(); assert!(e.contains("less room"), "{e}"); assert!(l.tree() == before);
+}
+/// Damage found by a check is repaired when the plan knows of it.
+#[test]
+fn damage_that_a_check_found_is_repaired() {
+    let harm = |l: &Lab, n: &str| { let mut b = l.read(n).unwrap(); let k = b.len() / 2; b[k] ^= 1; put(l, n, &b); }; let checked = |l: &Lab, w: &[&str]| { let f = Found { damaged: l.check().damaged, ..look(&l.stick).unwrap() }; plan(&f, &l.rel, &ids(w)).unwrap() };
+    let l = lab("grub"); l.go(&l.plan(WANT), 0).0.unwrap(); let bad = ["models/model.gguf", "docs/html/one.pdf", "apps/win-x64/ddayos.exe"]; for n in bad { harm(&l, n); } assert_eq!(l.check().damaged.len(), 3);
+    assert!(all_keep(&l.plan(WANT_NEW))); // nobody knows of it
+    let p = checked(&l, WANT_NEW); assert_eq!(kinds(&p)[..3], [("programs", "programs"), ("replace", "model"), ("replace", "one")]); assert!(p.changes[..3].iter().all(|c| c.title.contains("damaged") && c.damaged.len() == 1), "{p:?}"); assert!(p.changes[3..].iter().all(|c| c.kind == "keep"));
+    let p: UpdatePlan = serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap(); let (r, seen) = l.go(&p, 0); r.unwrap(); assert!(notes(&seen).is_empty(), "{:?}", notes(&seen)); l.finished("0.2.0");
+    // the yes was for the damaged file, not for one that came later
+    let mut l = l; let i = l.item("model", "2", bad[0], &data(4, 9 << 20)); l.rel.items[1] = i; harm(&l, bad[0]); let p = checked(&l, WANT_NEW); let (r, _) = l.go_while(&p, &|| panic!(), &|p| if p.what == "The model" && p.done > 5 << 20 && l.read(bad[0]).unwrap().len() < 1 << 20 { put(&l, bad[0], b"mine"); }); r.unwrap(); assert!(l.read(bad[0]).unwrap() == b"mine");
+    // an older edition that is damaged, and a damaged document that is not wanted any more: both go
+    let l = lab("grub"); for n in ["docs/zim/wiki_2026-06.zim", "docs/zim/bye.zim"] { harm(&l, n); } let p = checked(&l, WANT); assert_eq!(p.changes.iter().filter(|c| c.damaged.len() == 1 && c.title.contains("damaged")).count(), 2); let (r, seen) = l.go(&p, 0); r.unwrap(); assert!(notes(&seen).is_empty(), "{:?}", notes(&seen)); l.finished("0.2.0");
+    // without room for both
+    let l = lab("grub"); harm(&l, "docs/zim/wiki_2026-06.zim"); folder::ROOM.set(Some((73 << 20) - 200_000)); let p = checked(&l, WANT); assert!(p.problem.is_empty() && p.changes.iter().any(|c| c.id == "wiki_2026-12" && c.delete_first)); let r = l.go(&p, 0).0; folder::ROOM.set(None); r.unwrap(); l.finished("0.2.0");
+}
+/// The power fails before any single change of a name. After that comes the same release once more, or already the next one.
+#[test]
+fn the_power_fails_anywhere() {
+    const THIRD: Files = &[("START-HERE.html", PAGE), ("apps/win-x64/ddayos.exe", b"the third program"), ("apps/shared/same.txt", b"now different")];
+    for newer in [false, true] {
+        let (next, last) = (AtomicUsize::new(0), AtomicUsize::new(0));
+        std::thread::scope(|s| for _ in 0..4 { s.spawn(|| loop {
+            let n = next.fetch_add(1, SeqCst); let mut l = lab("grub"); let p = l.plan(WANT); folder::CUT.set(Some(n as u32)); let r = l.go(&p, 0).0; folder::CUT.set(None);
+            if r.is_ok() { last.fetch_max(n, SeqCst); break } l.untouched(); let c = l.check(); assert_eq!(c.damaged, Vec::<String>::new(), "{n}"); assert!(c.unlisted.iter().all(|u| ["docs/zim/mine.zim", "holiday/"].contains(&u.as_str()) || u.contains("did not finish")), "{n} {:?}", c.unlisted);
+            let f = look(&l.stick).unwrap(); let mut want = begun(&l.stick); if want.is_empty() { want = if f.version == "0.1.0" { ids(WANT) } else { f.items.iter().map(|i| i.id.clone()).collect() } }
+            if newer { let mut items = l.rel.items.clone(); items[1] = l.item("model", "3", "models/model.gguf", &data(6, 260_000)); l.release("0.3.0", THIRD, items, &boot_image(6)); }
+            let (r, seen) = l.go(&plan(&f, &l.rel, &want).unwrap(), 0); r.unwrap_or_else(|e| panic!("{n}: {e}")); assert!(notes(&seen).is_empty(), "{n} {newer} {:?}", notes(&seen)); l.finished(if newer { "0.3.0" } else { "0.2.0" });
+            assert!(l.read("apps/win-x64/ddayos.exe").unwrap() == if newer { &b"the third program"[..] } else { b"the new program" } && l.stick.join("apps/new").exists() != newer && l.read("models/model.gguf").unwrap() == if newer { data(6, 260_000) } else { data(4, 250_000) }, "{n}"); assert_eq!(look(&l.stick).unwrap().items.len(), 4);
+        }); });
+        assert!(last.load(SeqCst) > 20);
+    }
+}
+/// Almost all of a document waits from the last time. That room is not free for the new programs, which come first.
+#[test]
+fn waiting_parts_make_room_for_programs() {
+    let mut l = Lab::new(); let (big, big2) = (vec![5u8; 80 << 20], vec![6u8; 80 << 20]); let mut old = OLD.to_vec(); old.push(("apps/big", &big)); l.release("0.1.0", &old, vec![], &boot_image(1)); l.make(&old, "grub");
+    let doc = data(9, 80 << 20); let i = l.item("doc", "1", "docs/zim/doc.zim", &doc); let mut new = NEW.to_vec(); new.push(("apps/big", &big2)); l.release("0.2.0", &new, vec![i.clone()], &boot_image(5));
+    let root = folder::root(&l.stick).unwrap(); folder::begin_stage(&root, &|_| true).unwrap(); fs::write(folder::staged(&root, &i.dest, &i.sha256), &doc[..79 << 20]).unwrap(); Lists::read(&root).unwrap().save(&root).unwrap();
+    folder::DISK.set(Some(1 << 40)); let used = (1 << 40) - folder::free(&root).unwrap(); folder::DISK.set(Some(used + (71 << 20))); let p = l.plan(&["doc"]); assert!(p.problem.is_empty() && !p.changes.iter().any(|c| c.delete_first), "{p:?}");
+    let (r, seen) = l.go_while(&p, &|| l.open(), &|_| assert!(folder::free(&l.stick).unwrap() > 0, "more on the stick than there is room for")); r.unwrap(); assert_eq!(notes(&seen).iter().filter(|n| n.contains("downloaded once more")).count(), 1, "{:?}", notes(&seen));
+    // really no room: that is said, with what can be done, and the parts stay
+    let i = l.item("doc2", "1", "docs/zim/doc2.zim", &doc); l.rel.items.push(i.clone()); let p = l.plan(&["doc", "doc2"]); assert!(!p.problem.is_empty()); folder::DISK.set(None); let p = l.plan(&["doc", "doc2"]); folder::ROOM.set(Some(150 << 20)); let done = AtomicBool::new(false);
+    let (r, _) = l.go_while(&p, &|| panic!(), &|p| if p.phase == "update" && !done.swap(true, SeqCst) { folder::ROOM.set(Some(1 << 20)); }); folder::ROOM.set(None); if let Err(e) = r { assert!(e.contains("Take a document or a model off the list"), "{e}") } l.untouched();
 }

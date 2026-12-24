@@ -78,6 +78,8 @@ def main():
     for i in lock:
         if i["id"] not in pre["titles"]: continue
         items.append({**pre["titles"][i["id"]], **{k: i[k] for k in ("id", "size", "sha256", "url", "dest", "licence", "version")}, "private": not licence_bundle.may_share(i), "optional": bool(i.get("optional"))})
+    places = [i["dest"].lower() for i in items]
+    if twice := sorted({p for p in places if places.count(p) > 1}): sys.exit(f"Two items have the same place on the stick: {', '.join(twice)}")
     numbers = json.load(open(os.path.join(REPO, "wizard", "release-numbers.json"), encoding="utf8"))
     if numbers["notice"]: # the project signs with another key than at first
         for n in ("keys.json", "keys.json.minisig"): shutil.copyfile(os.path.join(REPO, "wizard", n), os.path.join(out, n))
