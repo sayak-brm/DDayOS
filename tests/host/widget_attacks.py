@@ -127,6 +127,9 @@ with sync_playwright() as p:
             g.wait_for_timeout(300)
         check("and opens again from the file", kept()); open(f, "w").write('{"title":5,"code":["x"]}'); g.click("#shelfbutton") if g.locator("#shelf").is_hidden() else None; g.set_input_files("#file", f); g.wait_for_timeout(300); check("a wrong file is refused", "not a DDayOS widget" in g.inner_text("#shelfproblem")); os.remove(f)
         for _ in range(row.count()): row.first.get_by_text("Delete").click(); g.wait_for_timeout(300)
+        for _ in range(30):
+            if row.count() == 0: break
+            g.wait_for_timeout(300)
         check("deleted", row.count() == 0); g.keyboard.press("Escape")
 
     if "documents" in PARTS:   # the model has read a document with orders in it and obeys them all
