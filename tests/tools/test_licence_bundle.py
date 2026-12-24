@@ -145,6 +145,11 @@ class Fetch(unittest.TestCase):
         k = next(u for u in self.web if self.web[u] == b"the source"); self.web[k] = b"something else"
         with self.assertRaises(SystemExit) as c: self.go(download=True)
         self.assertIn("checksum mismatch", str(c.exception))
+    def test_dsc_names_another_checksum(self):
+        os.makedirs(os.path.join(self.d, "s")); w = lambda n, x: open(os.path.join(self.d, "s", n), "w").write(x) and None
+        w("a.tar", "x"); w("a.dsc", "Checksums-Sha256:\n " + "0" * 64 + " 1 a.tar\n")
+        with self.assertRaises(SystemExit) as c: lb.check_dsc(os.path.join(self.d, "s"))
+        self.assertIn("checksum mismatch: a.tar", str(c.exception))
     def test_source_not_found(self):
         o = io.StringIO()
         with self.assertRaises(SystemExit), contextlib.redirect_stdout(o): lb.fetch_sources(self.d, {("nope", "1"): ["x"]}, [], False)

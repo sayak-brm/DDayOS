@@ -90,7 +90,7 @@ Read: the copyright files inside our own image, the same text as Debian's ([firm
 | `dahdi-firmware-nonfree` | Telephone line cards | On the Octasic file: "This is NOT a general license. This is a copy of a license granted by Octasic Inc. to Xorcom Inc." ([file](https://metadata.ftp-master.debian.org/changelogs/non-free-firmware/d/dahdi-firmware/stable_copyright)). The packager adds that it "generally" allows free redistribution | Not granted to us |
 | `bluez-firmware` | Two old Bluetooth chips | "The BlueZ project has permission from Broadcom Corporation to distribute this firmware in conjunction with the BlueZ tools" ([file](https://metadata.ftp-master.debian.org/changelogs/non-free-firmware/b/bluez-firmware/stable_copyright)) | Granted to another project, for use with tools our image does not have |
 | `firmware-ipw2x00` | Intel Centrino Wi-Fi, 2003 to 2005 | Passing on "only under a license agreement with terms at least as restrictive", and "contingent upon your installation of this Agreement in its entirety in the same directory as the Software" | Whoever downloads would have to agree first |
-| `firmware-ivtv` | Hauppauge TV capture cards | Same kind of agreement as `ipw2x00` | Same |
+| `firmware-ivtv` | Hauppauge TV capture cards | Same kind of agreement as `ipw2x00` | Same. Debian's own package asks "Do you agree to the Hauppauge End-User Firmware License Agreement?" before it installs (tried on 25 Dec 2026) |
 
 `tools/licence_bundle.py --audience base-pack` stops when one of the five is in the package list. `image/build-live.sh` now takes them out (**provisional**, one line to undo).
 

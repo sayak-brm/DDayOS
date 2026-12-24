@@ -133,7 +133,7 @@ def main():
     print("maps:", ", ".join(x["title"] for x in maps) or "none (run: python build.py maps)")
     json.dump({"built_from": "manifest.lock", "items": [{k: i[k] for k in ("id", "version", "dest", "url", "size", "sha256", "sha256_source", "licence")} for i, _ in got], "maps": maps, "built_here": own},
               open(os.path.join(out, "manifest.json"), "w", encoding="utf8", newline="\n"), indent=1)
-    parts, _, _, private = licence_bundle.bundle(out); print(f"licences: {len(parts)} parts in licenses/index.html. Remarks: {len(private)}" + "".join("\n  " + n for n in private))
+    done = licence_bundle.bundle(out); print(f"licences: {len(done[0])} parts in licenses/index.html" + "".join("\n  NOTE: " + n for n in done[3]))
     with open(os.path.join(out, "SHA256SUMS"), "w", encoding="utf8", newline="\n") as f:  # lets the stick copy be checked
         known = {i["dest"]: i["sha256"] for i, _ in got if i["kind"] not in KEEP and i["kind"] != "parts"}; known.update({"docs/maps/" + x["file"]: x["sha256"] for x in maps})
         for r, _, fs in os.walk(out):
