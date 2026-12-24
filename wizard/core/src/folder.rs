@@ -89,7 +89,9 @@ pub fn sha_cold(p: &Path, stop: &AtomicBool, seen: &mut dyn FnMut(u64)) -> Res<S
         if n == 0 || n % 4096 != 0 { return Ok(hex(&h.finalize())) }
     }
 }
+#[cfg(test)] thread_local! { /** tests of a full stick */ pub static ROOM: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) }; }
 pub fn free(p: &Path) -> Res<u64> {
+    #[cfg(test)] if let Some(n) = ROOM.get() { return Ok(n) }
     #[cfg(windows)] { use std::os::windows::ffi::OsStrExt; let w: Vec<u16> = p.as_os_str().encode_wide().chain([0]).collect(); let mut n = 0u64;
         if unsafe { windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(w.as_ptr(), &mut n, std::ptr::null_mut(), std::ptr::null_mut()) } == 0 { return Err("The free space on the stick could not be read.".into()) } Ok(n) }
     #[cfg(unix)] #[allow(clippy::unnecessary_cast)] { use std::os::unix::ffi::OsStrExt; let c = std::ffi::CString::new(p.as_os_str().as_bytes()).map_err(|e| e.to_string())?; let mut s: libc::statvfs = unsafe { std::mem::zeroed() };

@@ -115,7 +115,7 @@ impl Net {
         let full = cache.join(&p.sha256[..16.min(p.sha256.len())]);
         let source = match base { Base::Dir(d) => Some(d.join(&p.name)), Base::Url(_) => None };
         let good = |f: &Path| -> bool { std::fs::metadata(f).is_ok_and(|m| m.len() == p.size) && sha_file(f, stop).is_ok_and(|h| h == p.sha256) };
-        if let Some(f) = source { return if good(&f) { more(p.size); Ok(f) } else { Err(format!("{} is missing or damaged.", f.display())) } }
+        if let Some(f) = source { return if good(&f) { more(p.size); Ok(f) } else if stop.load(SeqCst) { Err(STOPPED.into()) } else { Err(format!("{} is missing or damaged.", f.display())) } }
         if good(&full) { more(p.size); return Ok(full) }
         let Base::Url(u) = base else { unreachable!() };
         let half = full.with_extension("half");
