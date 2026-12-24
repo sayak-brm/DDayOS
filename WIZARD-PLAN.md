@@ -6,7 +6,8 @@ Status: **version 1 is built** (`wizard/`), not released. This page is the plan 
 - The helper with administrator rights only reads and writes blocks on one checked stick. Laying out, downloading and checking happen without rights.
 - A macOS program is built as well. It was only compiled, never run.
 - The boot menu can be chosen: GRUB (default) or Limine, with a warning.
-- Not in version 1: updating or checking an existing stick, drawing a map area with the mouse, saving a selection as a file.
+- An existing stick can be updated and checked (`wizard/core/src/update.rs`, `check.rs`, and `ddayos-stick look`, `check`, `update`). Files are changed through the mounted folder without administrator rights; only the boot partition goes through the helper, which then reaches nothing else. Tested on folders and image files, not yet on a real stick.
+- Not in version 1: drawing a map area with the mouse, saving a selection as a file.
 
 Sizes are measured (24 December 2026) unless marked *estimate*. GB is 10^9 bytes, as on a stick's label.
 
@@ -153,7 +154,7 @@ S is small, M is medium, L is large, compared with each other.
 5. **M** The window: seven screens in the DDayOS look.
 6. **M** Tests from section 8, then the three presets booted in QEMU and on real sticks.
 7. **S** Packages: Windows installer and portable program, Linux AppImage.
-8. **M** Later: update a stick in place, which shares the signed list and the download part.
+8. **M** Update a stick in place, which shares the signed list and the download part. *Library and command line built.* Maps are kept as they are.
 
 Steps 1 and 3 do not wait for any decision.
 

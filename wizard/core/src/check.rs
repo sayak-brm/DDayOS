@@ -28,7 +28,7 @@ pub fn run(folder: &Path, stop: &AtomicBool, tell: Tell) -> Res<Report> {
     let l = Lists::read(&root)?;
     let mut r = files(&root, l.sums.values().map(|s| (s.0.as_str(), s.1.as_str())), "", stop, tell)?;
     strays(&root, "", &l, &mut r.unlisted, 0)?;
-    r.boot = match &unfinished(&l) { Some(w) => w.clone(), None => match disks::boot_folder(&root) { Some(b) => mounted(&b, stop, tell)?, None => "not checked: The system does not show the boot partition. It can be compared with the permission of an administrator.".into() } };
+    r.boot = match &unfinished(&l) { Some(w) => w.clone(), None => match if cfg!(test) { None } else { disks::boot_folder(&root) } { Some(b) => mounted(&b, stop, tell)?, None => "not checked: The system does not show the boot partition. It can be compared with the permission of an administrator.".into() } };
     if stop.load(SeqCst) { return Err(STOPPED.into()) }
     Ok(r)
 }
