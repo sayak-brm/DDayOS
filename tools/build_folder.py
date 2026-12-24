@@ -7,7 +7,6 @@ import make_guides
 REPO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 KEEP = {  # program files taken from each archive; everything else in it is left out
     "kiwix": lambda n: n in ("kiwix-serve", "kiwix-serve.exe") or n.endswith(".dll"),
-    "clang": lambda n: n in ("llvm.core.wasm", "llvm-resources.tar"),
     "gomp": lambda n: n == "libgomp.so.1",
     "llama": lambda n: n.startswith("LICENSE") or n in ("llama-server", "llama-server.exe", "ggml.dll", "llama.dll", "mtmd.dll", "libomp.dll", "llama-common.dll", "llama-server-impl.dll")
         or (n.startswith(("ggml-", "libggml", "libllama", "libmtmd", "libomp")) and ".exe" not in n and "rpc" not in n and not ("-impl" in n and "server-impl" not in n)

@@ -19,7 +19,7 @@ normal)
   ok "home is not saved" '! grep -q persistence /proc/cmdline && [ ! -e /home/dday/marker ]'
   ok "boot part is read-only" 'findmnt -no OPTIONS /run/live/medium | grep -q "^ro"'
   ok "secret address hidden from other users" '! ps -eo args | grep -v grep | grep -qE "127.0.0.1:8789/[0-9a-f]{32}/"'
-  ok "sandbox has the second wall" 'runuser -u dday -- bwrap --unshare-all --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib64 /lib64 /usr/bin/true'
+  ok "widgets are not kept in this mode" 'pgrep -af ddayos | grep -q -- --widgets=none'
   ok "short passphrase refused" '! echo short | ddayos-saved --stdin'; echo "tulip-anchor-velvet-canyon" | ddayos-saved --stdin; ok "saved area made" '[ $? = 0 ]'
   ok "will not overwrite it" '! echo "tulip-anchor-velvet-canyon" | ddayos-saved --stdin';;
 tools) for i in $(seq 90); do [ -e /media/ddayos/manifest.json ] && break; sleep 2; done; Z=/media/ddayos/docs/zim; W=$(mktemp -d); chmod 777 $W; cd $W
@@ -41,7 +41,7 @@ look) for i in $(seq 120); do pgrep -u dday firefox >/dev/null && break; sleep 2
   me() { runuser -u dday -- env DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus QT_QPA_PLATFORMTHEME=lxqt HOME=/home/dday "$@" >/dev/null 2>&1; }
   ok "dark is the default" 'grep -q "theme=ddayos" /home/dday/.config/lxqt/lxqt.conf'; pkill -u dday firefox; pkill -u dday qterminal; sleep 12
   me qterminal -e bash -ic 'dday; echo; dday docs; echo; dday card burns; exec bash' & sleep 14; me pcmanfm-qt /media/ddayos & sleep 10; pkill -u dday qterminal; me dday guides & sleep 22;;
-save) ok "saved area in use" 'findmnt -rno TARGET,SOURCE | grep -q "persistence\|/dev/mapper"'; findmnt -rno TARGET,SOURCE | grep mapper; ok "marker not there yet" '[ ! -e /home/dday/marker ]'; echo kept > /home/dday/marker; ok "cannot remake it while in use" '! echo "tulip-anchor-velvet-canyon" | ddayos-saved --stdin';;
+save) ok "saved area in use" 'findmnt -rno TARGET,SOURCE | grep -q "persistence\|/dev/mapper"'; findmnt -rno TARGET,SOURCE | grep mapper; ok "marker not there yet" '[ ! -e /home/dday/marker ]'; echo kept > /home/dday/marker; for i in $(seq 60); do pgrep -x ddayos >/dev/null && break; sleep 2; done; ok "widgets are kept in the saved area" 'pgrep -af ddayos | grep -q -- --widgets=/home/dday/'; ok "cannot remake it while in use" '! echo "tulip-anchor-velvet-canyon" | ddayos-saved --stdin';;
 again) ok "marker came back" 'grep -q kept /home/dday/marker';;
 clean) ok "marker hidden without the passphrase" '[ ! -e /home/dday/marker ]';;
 large) ok "no test code in the image" '[ ! -e /usr/local/sbin/ddaytest ]'

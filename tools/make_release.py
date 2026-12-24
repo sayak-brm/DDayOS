@@ -70,7 +70,7 @@ def main():
         lic = i["licence"]; items.append({**pre["titles"][i["id"]], **{k: i[k] for k in ("id", "size", "sha256", "url", "dest", "licence", "version")}, "private": lic.startswith("UNKNOWN") or "not reviewed for sharing" in lic, "optional": bool(i.get("optional"))})
     json.dump({"format": 1, "version": version, "boot": boot, "boot_mib": boot_mib, "bootmenu_at": menu, "limine": {"mbr": mbr.hex(), "stage2": "limine-stage2.bin", "stage2_at": part["ddayos-bios"][0]}, "pack": pack, "groups": pre["groups"], "items": items, "presets": pre["presets"],
         "regions": json.load(open(os.path.join(REPO, "tools", "regions.json"), encoding="utf8")), "maps": "https://build.protomaps.com/{date}.pmtiles", "world_mb": 567}, open(os.path.join(out, "release.json"), "w", encoding="utf8", newline="\n"), ensure_ascii=False, separators=(",", ":"))
-    day = datetime.datetime.now(datetime.timezone.utc); parts = [i for i in lock if i["kind"] in ("llama", "kiwix", "gomp", "clang", "parts")]
+    day = datetime.datetime.now(datetime.timezone.utc); parts = [i for i in lock if i["kind"] in ("llama", "kiwix", "gomp", "parts")]
     with open(os.path.join(out, "SOURCES.md"), "w", encoding="utf8", newline="\n") as f:
         f.write(f"# Source code for DDayOS {version}\n\nThis release contains programs under the GPL and other free licences. Their source code:\n\n"
             f"- **Debian packages** of the live system, listed below with their versions: https://snapshot.debian.org/archive/debian/{day:%Y%m%dT000000Z}/ (choose `source` on a package's page). The GRUB and shim files come from the same place.\n"

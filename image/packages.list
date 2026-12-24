@@ -1,4 +1,4 @@
-live-boot live-config live-config-systemd systemd-sysv sudo user-setup cryptsetup cryptsetup-initramfs bubblewrap zstd curl dbus-x11 dbus-user-session polkitd
+live-boot live-config live-config-systemd systemd-sysv sudo user-setup cryptsetup cryptsetup-initramfs zstd curl dbus-x11 dbus-user-session polkitd
 xserver-xorg-core xserver-xorg-input-libinput xserver-xorg-video-fbdev xinit lxqt-core lxqt-session lxqt-policykit lxqt-config lxqt-powermanagement lxqt-themes lxqt-qtplugin openbox lightdm lightdm-gtk-greeter network-manager nm-tray firefox-esr pcmanfm-qt qterminal
 breeze-icon-theme qt6-svg-plugins fonts-dejavu fonts-noto-core fonts-noto-color-emoji xdg-utils mesa-vulkan-drivers libgl1-mesa-dri vulkan-tools mokutil zenity libnotify-bin
 # sound

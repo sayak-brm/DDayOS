@@ -531,18 +531,6 @@
    "licence": "UNKNOWN: not stated in the file; private use only"
   },
   {
-   "id": "yowasp-clang",
-   "version": "22.0.0-git20695-13",
-   "kind": "clang",
-   "cache": "programs/clang-22.0.0-git20695-13.tgz",
-   "dest": "apps/shared/clang",
-   "url": "https://registry.npmjs.org/@yowasp/clang/-/clang-22.0.0-git20695-13.tgz",
-   "size": 26954747,
-   "sha256": "1fb5582be2ef27b0d2452ea5972b59bbc64b6cbbf99c33c4ac3510c60f3f56d6",
-   "sha256_source": "own record; publisher's sha512 matched",
-   "licence": "LLVM: Apache-2.0 with LLVM exception; wasi-libc: mixed MIT, BSD, Apache-2.0; packaging ISC"
-  },
-  {
    "id": "inkling-2-mini",
    "version": "unsloth 8078d149",
    "kind": "model",

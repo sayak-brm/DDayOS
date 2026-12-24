@@ -30,7 +30,6 @@ None of these files are in this repository. `build.py` fetches them from their p
 | zimgit-medicine_en_2024-08 | 2024-08 | 67 | UNKNOWN: not stated in the file; private use only |
 | zimgit-post-disaster_en_2024-05 | 2024-05 | 615 | UNKNOWN: not stated in the file; private use only |
 | zimgit-water_en_2024-08 | 2024-08 | 20 | UNKNOWN: not stated in the file; private use only |
-| yowasp-clang | 22.0.0-git20695-13 | 26 | LLVM: Apache-2.0 with LLVM exception; wasi-libc: mixed MIT, BSD, Apache-2.0; packaging ISC |
 | inkling-2-mini | unsloth 8078d149 | 8,715 | Apache-2.0; also the Thinking Machines Model Acceptable Use Policy |
 | 19 DevDocs sets | see `manifest.lock` | 77 | Each documentation set keeps its own licence; see its attribution page |
 | maplibre-gl | 6.23.1 | 6 | BSD-3-Clause |
