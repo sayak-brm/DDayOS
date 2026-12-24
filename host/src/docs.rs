@@ -20,12 +20,15 @@ pub fn read_cards(dir: &Path) -> Vec<Card> {
     }).collect()
 }
 
-/// The card that fits a question: at least two of its words, and half of them.
+/// The card that fits a question: at least two of its words, and half of them. A cry of one or two words, such as "He is not breathing"
+/// or "Fire!", is enough when it names what the card is about.
 pub fn card_for(cards: &[Card], question: &str) -> Option<Source> {
     let base = words(question);
     let asked: Vec<&str> = base.iter().map(|w| stem(w)).collect();
-    let (n, c) = cards.iter().map(|c| (asked.iter().filter(|a| c.keywords.iter().any(|k| k == *a)).count(), c)).max_by_key(|(n, _)| *n)?;
-    (n >= 2 && n * 2 >= asked.len()).then(|| c.found())
+    let named = |c: &Card| words(&c.title).iter().filter(|w| asked.contains(&stem(w))).count();
+    let (n, t, c) = cards.iter().map(|c| (asked.iter().filter(|a| c.keywords.iter().any(|k| k == *a)).count(), named(c), c)).max_by_key(|(n, t, _)| (*n, *t))?;
+    let (n, t, c) = if n < 2 { cards.iter().map(|c| (n, named(c), c)).max_by_key(|(_, t, _)| *t)? } else { (n, t, c) };
+    ((n >= 2 && n * 2 >= asked.len()) || (asked.len() <= 2 && t >= 1)).then(|| c.found())
 }
 impl Card { fn found(&self) -> Source { Source { title: self.title.clone(), book: self.source.clone(), url: self.link.clone(), text: self.text.clone(), score: 9.0 } } }
 
@@ -231,6 +234,7 @@ mod tests {
         assert_eq!(hit("How do I stop severe bleeding from a leg wound?").as_deref(), Some("Bleeding"));
         assert_eq!(hit("What is the boiling point of water?"), None);
         assert_eq!(hit(""), None);
+        assert_eq!((hit("He is bleeding!").as_deref(), hit("bleeding leg").as_deref(), hit("Nice leg")), (Some("Bleeding"), Some("Bleeding"), None));
         let named = |q: &str| card_named(&cards, q).map(|s| s.title);
         assert_eq!((named("severe bleeding").as_deref(), named("tourniquet").as_deref(), named("poetry")), (Some("Bleeding"), Some("Bleeding"), None));
     }

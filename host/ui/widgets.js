@@ -8,13 +8,14 @@ function widget(to, w, broken) {
   const box = el("section", "widget"), bar = el("header"), name = el("strong", "", w.title), hold = el("div", "hold"), info = el("p", "note"), code = el("pre");
   const button = (text, f) => { const b = el("button", "", text); b.type = "button"; b.onclick = f; return b; };
   box.setAttribute("aria-label", "Widget: " + w.title); info.setAttribute("role", "status"); code.hidden = true; code.tabIndex = 0;
-  let frame = null, port = null, timer = 0, waiting = 0, count = 0, told = false, note = "", pressed = -Infinity;
+  let frame = null, port = null, timer = 0, waiting = 0, count = 0, told = false, note = "", pressed = -Infinity, taken = -Infinity;
   const say = t => { info.textContent = t; };
   const self = {
     box,
     theme: t => port?.postMessage({ theme: t }),
     owns: source => frame && source === frame.contentWindow,
     flood: () => { if (++count > 300) self.stop("It was stopped: it kept calling the chat."); },
+    again: () => { const last = taken; taken = performance.now(); return taken - last < 10000; },
     took: () => frame !== null && document.activeElement === frame && performance.now() - pressed > 1000,
     stop: why => {
       if (!frame) return;
@@ -81,7 +82,8 @@ addEventListener("focusin", typing); addEventListener("keydown", typing, true);
 // (The "inert" attribute would be the obvious way, but Chromium 131 and Firefox 132 let the widget have the keys all the same.)
 const guard = () => {
   const w = [...live].find(w => w.took()); if (!w || !field || byKey) return;
-  w.stop("It was stopped: it took the keyboard while you were typing.");
+  // Once may be a mistake of ours: on a busy PC the word of a real press comes late. Then the chat only takes the keyboard back.
+  if (w.again()) w.stop("It was stopped: it took the keyboard while you were typing."); else return field.focus();
   for (const t of [0, 50, 200]) setTimeout(() => { if (document.activeElement === document.body) field.focus(); }, t);
 };
 addEventListener("blur", () => { for (const t of [80, 250]) setTimeout(guard, t); }, true); // the word of a real press may take a moment
