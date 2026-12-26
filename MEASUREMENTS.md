@@ -313,12 +313,20 @@ A widget works when a script that fills in fields and presses buttons finds the 
 - After Stop, a hung widget kept a processor core busy for about 10 seconds in Chrome 159.
 - **Found and fixed by these tests:** `rel=prerender` and WebRTC got out in Chrome in spite of sandbox and policy; a hung widget also blocked the next one; a hidden widget still took the keys of the passphrase field; a real click was taken for theft on a busy PC.
 - **Found by looking at the pictures:** the model asked for the card "bleeding" and got "Shock after injury, bleeding or burns". Now every topic is tested (`tests/host/cards.py`, 33 checks).
-- An independent attempt to break the sandbox is still to come.
+- An independent attempt to break the sandbox is still to come. A design review by reading was done on 26 December.
+
+**Again on 26 December 2026, after the fixes from that review** (program for Windows sha256 `9ea7df9b…`, for Linux `1fe4361e…`; the tests now print commit and hash). All parts pass in Chrome 159 and, for the first time, Edge 159. In Firefox 132 and WebKit 18.2 all pass except hanging, as above. Firefox ESR 153.9 passes its parts. The older Chromium builds were not run again.
+
+- **Found:** the old program let a widget read the line to the chat page and claim a press that never happened. Fixed, with a test that fails on the old program.
+- **New parts:** error text and remote services, a widget that arrives while a passphrase is typed, a false press, downloads, the warning on a small scrolled window.
+- **A real mouse** is needed for one check in Chromium: Playwright's clicks do not pass through the chat page. `tests/host/real-mouse.sh` does it (Chromium 156).
+- **In the booted system** (virtual machine, Secure Boot, 4 processors, no graphics card): the small model wrote a 5 minute timer in 54 and 70 s, and it counted. Saved widgets go to the encrypted area. The phrase cards of all 17 languages open and fit.
 
 ## Not proven yet
 
 - Any real PC booted from the stick, the open NVIDIA driver, and a Mac (the Mac programs build but were never run).
 - `tools/write-image.*` and the wizard on a real stick. They were tested on ordinary files and simulated drives.
 - Speeds on a quiet PC.
-- Widgets in the booted system as a whole: its Firefox was tested in a container, not on the stick. Where the booted system keeps saved widgets has checks in the boot test that have not been run yet.
+- The attacks on widgets inside the booted system itself: they ran in its Firefox version in a container.
+- Widgets with a touch screen.
 - Widgets in Safari on a Mac. Playwright's WebKit on Windows is close to it, but not the same.
