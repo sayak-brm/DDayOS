@@ -1,15 +1,23 @@
 "use strict";
 // Widgets in the chat page. The code in them is untrusted: it runs only in a sandboxed frame from an address of its own (see widgets.rs and frame.js).
-// Whatever a frame sends is taken as a number, a mark or a short text to show. No message can make the chat do anything.
-const live = new Set(), MOST_LIVE = 3;
+// Whatever a frame sends is taken as a number, a mark or a short text to show. The one thing a message can start is a repair by the local model,
+// and only in the first seconds, before anybody used the widget (see made() in app.js). Nothing goes to a remote service without a click.
+const live = new Set(), MOST_LIVE = 3, SOON = 5000;
+/** Somebody is typing a passphrase or key, or may be about to: then no widget starts by itself. */
+const secrets = () => document.activeElement?.type === "password" || !$("panel").hidden;
+/** What the person last pointed with in the chat page. A finger on a widget is not seen from out here, a mouse is. */
+let finger = false;
+for (const k of ["pointerdown", "pointermove"]) addEventListener(k, e => { finger = e.pointerType === "touch"; }, { capture: true, passive: true });
 
-/** Show a widget in `to`. `w`: title, code, and id once it is saved. `broken` is told about the first error. */
+/** Show a widget in `to`. `w`: title, code, and id once it is saved. `broken` is told about the first error, and whether it came at once: in the first seconds and before anybody used the widget. */
 function widget(to, w, broken) {
   const box = el("section", "widget"), bar = el("header"), name = el("strong", "", w.title), hold = el("div", "hold"), info = el("p", "note"), code = el("pre");
   const button = (text, f) => { const b = el("button", "", text); b.type = "button"; b.onclick = f; return b; };
   box.setAttribute("aria-label", "Widget: " + w.title); info.setAttribute("role", "status"); code.hidden = true; code.tabIndex = 0;
-  let frame = null, port = null, timer = 0, waiting = 0, count = 0, told = false, note = "", pressed = -Infinity, taken = -Infinity, waiters = [];
+  let frame = null, port = null, timer = 0, waiting = 0, count = 0, told = false, note = "", pressed = -Infinity, taken = -Infinity, begun = 0, used = false, waiters = [];
   const say = t => { info.textContent = t; };
+  // The widget may have taken over its frame, so its word for a press is not enough: the mouse must be over it. With a finger there is only its word.
+  const over = () => frame !== null && (finger || frame.matches(":hover"));
   const self = {
     box,
     theme: t => port?.postMessage({ theme: t }),
@@ -18,19 +26,22 @@ function widget(to, w, broken) {
     /** Wait until the frame has answered, at most 0.6 s: whatever it reported before that, a press for example, has arrived by then. */
     answered: () => new Promise(done => { waiters.push(done); setTimeout(done, 600); port?.postMessage({ ping: 1 }); }),
     again: () => { const last = taken; taken = performance.now(); return taken - last < 10000; },
+    /** The focus is in the frame: somebody used it, or it took the focus. Either way an error is no longer one of the start. */
+    look: () => { if (frame && document.activeElement === frame) used = true; },
     took: () => frame !== null && document.activeElement === frame && performance.now() - pressed > 1000,
     stop: why => {
       if (!frame) return;
       clearInterval(timer); port?.close(); frame.remove(); frame = port = null; live.delete(self); run.textContent = "Run"; say(why || "Stopped."); hold.hidden = true;
     },
-    start: (plain = false) => {
-      self.stop(); if (!status.frame) return say("Widgets cannot run: DDayOS could not open an address for them.");
+    start: (plain = false, byHand = false) => {
+      self.stop(); if (secrets() && !(byHand && document.activeElement?.type !== "password")) { hold.hidden = true; run.textContent = "Run"; return say("Not started, because the settings are open or you are typing a passphrase or key. Press Run when you are done."); }
+      if (!status.frame) return say("Widgets cannot run: DDayOS could not open an address for them.");
       while (live.size >= MOST_LIVE) live.values().next().value.stop("Paused, because newer widgets are open.");
       frame = el("iframe"); hold.hidden = false; hold.replaceChildren(frame); say(note); run.textContent = "Stop"; waiting = count = 0; let loads = 0;
       frame.title = "Widget: " + w.title; frame.setAttribute("sandbox", "allow-scripts"); frame.referrerPolicy = "no-referrer"; frame.style.height = "8rem";
       frame.onload = () => {
         if (++loads > 1) return self.stop("It was stopped: it tried to open another page.");
-        waiting = 0; const line = new MessageChannel(); port = line.port1; port.onmessage = heard;
+        waiting = 0; begun = performance.now(); const line = new MessageChannel(); port = line.port1; port.onmessage = heard;
         frame.contentWindow.postMessage({ code: w.code, theme: document.documentElement.dataset.theme }, "*", [line.port2]);
       };
       // A name of its own for every widget: a different site for the browser, so one that hangs stops neither the chat nor the next widget.
@@ -47,11 +58,11 @@ function widget(to, w, broken) {
     if (++count > 300) return self.stop("It was stopped: it kept calling the chat.");
     const m = e.data; if (!m || typeof m !== "object" || !frame) return;
     if (m.pong) { waiting = 0; waiters.splice(0).forEach(f => f()); }
-    if (m.pressed) pressed = performance.now(); // a real press on the widget, by hand
+    if (m.pressed) { used = true; if (over()) pressed = performance.now(); }
     if (Number.isFinite(m.height)) frame.style.height = Math.min(Math.max(m.height, 40), 640) + "px";
-    if (typeof m.error === "string" && !told) { told = true; const t = m.error.slice(0, 300); say("Error in the widget: " + t); broken?.(t); }
+    if (typeof m.error === "string" && !told) { told = true; const t = m.error.slice(0, 300); say("Error in the widget: " + t); self.look(); broken?.(t, !used && performance.now() - begun < SOON); }
   }
-  const run = button("Run", () => { if (frame) self.stop(); else self.start(); });
+  const run = button("Run", () => { if (frame) self.stop(); else self.start(false, true); });
   const save = button("Save", async () => {
     const t = prompt("Name in your library", w.title); if (t === null) return;
     try { const s = await call("widget/save", { title: t, code: w.code }); w.id = s.id; retitle(s.title); save.hidden = true; const l = await shelf(); say(l.lasting ? "Saved in Widgets." : "Kept until DDayOS stops. Nothing lasting is set up here: download it to keep it."); } catch (e) { say(e.message); }
@@ -62,8 +73,8 @@ function widget(to, w, broken) {
   const look = button("Code", () => { code.textContent = w.code; code.hidden = !code.hidden; });
   function retitle(t) { w.title = t; name.textContent = t; box.setAttribute("aria-label", "Widget: " + t); }
   self.retitle = retitle;
-  bar.append(name, run, save, load, look);
-  box.append(bar, el("p", "mark", "Widget written by the AI. Never type a passphrase or key into it."), hold, info, code); to.append(box);
+  bar.append(el("span", "", "AI widget:"), name, run, save, load, look, el("p", "mark", "Widget written by the AI. Never type a passphrase or key into it."));
+  box.append(bar, hold, info, code); to.append(box);
   if (w.whole === false) { note = "The model ran out of room, so this widget may be incomplete."; }
   self.start(); return self;
 }
@@ -89,7 +100,7 @@ const guard = async () => {
   if (w.again()) w.stop("It was stopped: it took the keyboard while you were typing."); else return field.focus();
   for (const t of [0, 50, 200]) setTimeout(() => { if (document.activeElement === document.body) field.focus(); }, t);
 };
-addEventListener("blur", () => { for (const t of [80, 250]) setTimeout(guard, t); }, true);
+addEventListener("blur", () => { setTimeout(() => live.forEach(w => w.look())); for (const t of [80, 250]) setTimeout(guard, t); }, true);
 
 // ---- the library
 /** The newest widget of this chat or the last one opened: what "make it bigger" is about. */

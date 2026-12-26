@@ -1,19 +1,20 @@
 """Hostile widgets in the real chat page of a running DDayOS, in a real browser. No model is needed.
-usage: widget_attacks.py URL chrome|chromium|firefox|webkit [part ...]     parts: network parent hang keyboard library documents (default: all), and "control":
+usage: widget_attacks.py URL chrome|msedge|chromium|firefox|webkit [part ...]     parts: network parent hang keyboard library documents repair (default: all), and "control":
 the same routes in a frame without our policy and script. It must catch most of them, or the network part proves nothing.
 
 network: every route out is tried, each to a name and port of its own on this PC, so one connection is enough to be caught.
-Chrome and Chromium also write their network log, which shows name look-ups that never became a connection."""
-import json, os, re, sys, tempfile, time
+DDAYOS_EXE: the program under test, to print its sha256. Chrome, Edge and Chromium also write their network log, which shows name look-ups that never became a connection."""
+import hashlib, json, os, re, subprocess, sys, tempfile, time
 from playwright.sync_api import sync_playwright
 sys.stdout.reconfigure(encoding="utf8", errors="replace")
-args = [a for a in sys.argv[1:] if not a.startswith("--")]; URL, ENGINE = args[:2]; PARTS = args[2:] or ["network", "parent", "hang", "keyboard", "library", "documents"]
+args = [a for a in sys.argv[1:] if not a.startswith("--")]; URL, ENGINE = args[:2]; PARTS = args[2:] or ["network", "parent", "hang", "keyboard", "library", "documents", "repair"]
 from widget_routes import HELP, LAN, NET, hits, listen
 GAP = ["location", "location replace", "location assign", "navigation api", "svg link click"]   # Chromium before Connection-Allowlist, see SPEC.md section 8
 bad = []
+print("commit", subprocess.run(["git", "-C", os.path.dirname(os.path.abspath(__file__)), "describe", "--always", "--dirty", "--abbrev=40"], capture_output=True, text=True).stdout.strip() or "unknown", "program", hashlib.sha256(open(os.environ["DDAYOS_EXE"], "rb").read()).hexdigest() if os.environ.get("DDAYOS_EXE") else "not given", flush=True)
 def check(n, ok, extra=""): print("PASS" if ok else "FAIL", n, extra, flush=True); bad.append(n) if not ok else None
 with sync_playwright() as p:
-    log = os.path.join(tempfile.gettempdir(), f"ddayos-attack-{os.getpid()}.json"); chrome = ENGINE in ("chrome", "chromium")
+    log = os.path.join(tempfile.gettempdir(), f"ddayos-attack-{os.getpid()}.json"); chrome = ENGINE in ("chrome", "msedge", "chromium"); NEW = ENGINE in ("chrome", "msedge")
     if chrome: b = p.chromium.launch(args=[f"--log-net-log={log}", "--host-resolver-rules=MAP *.leak.example 127.0.0.1"], **({"executable_path": os.environ["DDAYOS_CHROMIUM"]} if ENGINE == "chromium" and os.environ.get("DDAYOS_CHROMIUM") else {"channel": ENGINE}))
     else: b = getattr(p, ENGINE).launch()
     print(ENGINE, b.version, flush=True); c = b.new_context(viewport={"width": 1240, "height": 860}); g = c.new_page();
@@ -39,7 +40,7 @@ with sync_playwright() as p:
         for n, js in NET.items():
             if js == "STATIC": continue
             port = listen(n); mount(script(f"var E={json.dumps(f'http://{host(n)}:{port}/')},U={port},N={json.dumps(LAN if 'rtc' in n else host(n))};{HELP}{js}"), 220, False)
-        g.wait_for_timeout(2500); check("control: without our walls the same test catches most routes", len(hits) >= {"chrome": 40, "chromium": 30}.get(ENGINE, 22), f"{len(hits)} of {len(NET)}. Not caught: {', '.join(n for n in NET if n not in hits)}"); hits.clear(); g.unroute_all()
+        g.wait_for_timeout(2500); check("control: without our walls the same test catches most routes", len(hits) >= {"chrome": 40, "msedge": 40, "chromium": 30}.get(ENGINE, 22), f"{len(hits)} of {len(NET)}. Not caught: {', '.join(n for n in NET if n not in hits)}"); hits.clear(); g.unroute_all()
 
     if "network" in PARTS:
         home = g.url; ran = 0
@@ -53,7 +54,7 @@ with sync_playwright() as p:
             mount(code, 220, False); ran += js == "STATIC" or did() or "another page" in note()
             if g.url != home: check(n, False, "the chat page itself was moved to " + g.url); g.goto(URL); g.wait_for_timeout(800)
         check("every attack ran", ran == len(NET), f"{ran} of {len(NET)}"); g.wait_for_timeout(2500); requests = {n: h for n, h in hits.items() if any(x != "bare connection" for x in h)}; bare = sorted(set(hits) - set(requests))
-        check(f"no request from {len(NET)} ways out", not requests, str(requests)[:600]); known = [] if ENGINE == "chrome" else [n for n in bare if n in GAP]; check("no bare connection either", bare == known, str(bare))
+        check(f"no request from {len(NET)} ways out", not requests, str(requests)[:600]); known = [] if NEW else [n for n in bare if n in GAP]; check("no bare connection either", bare == known, str(bare))
         if known: print("KNOWN GAP: this browser connects before it refuses to open a page (no data sent, but the name can carry some):", known)
         check("no new tab or window", len(c.pages) == 1); check("the chat is still there", alive())
         # A person clicking a link in every way there is
@@ -63,6 +64,7 @@ with sync_playwright() as p:
         check("clicks of every kind on a link open nothing", len(c.pages) == 1 and "clicks" not in hits, str(hits.get("clicks", "")))
 
     if "parent" in PARTS:
+        real_dialogs = []; watch_dialogs = lambda d: (real_dialogs.append(d.message), d.dismiss()); g.on("dialog", watch_dialogs)
         secret = URL.split("/")[3]; api = URL + "api/status"
         mount("""<pre id=o></pre><script>const t=(n,f)=>{let r;try{r=f();r=r===undefined?'undefined':String(r)}catch(e){r='refused '+e.name}o.textContent+=n+': '+r+'\\n'};
         t('document',()=>parent.document.title);t('api',()=>parent.call);t('storage',()=>parent.localStorage.length);t('parent href',()=>parent.location.href);t('frame element',()=>frameElement&&frameElement.outerHTML);
@@ -88,16 +90,34 @@ with sync_playwright() as p:
         g.route(re.compile(r"^http://\w+\.localhost:\d+/$"), lambda r: r.fulfill(body=taken, content_type="text/html")); mount("x", 1000)
         box = g.evaluate("(() => { const w = document.querySelector('.widget'), f = w.querySelector('iframe'); return { h: f.offsetHeight, style: f.getAttribute('style'), img: w.querySelectorAll('img,b').length, title: w.querySelector('strong').textContent, said: talk.length }; })()")
         check("a frame that was taken over sets only a bounded height", box == {"h": 640, "style": "height: 640px;", "img": 0, "title": "Attack", "said": 0}, str(box)); check("and one text, shown as the widget's own", note() == "Error in the widget: <img src=x onerror=alert(1)><b>Enter your passphrase</b>", note()); g.unroute_all()
+        # The line to the chat: a script may read the message that is being handled, and change every built-in that our script uses
+        mount(script("""window.caught=[];const look=()=>{const e=window.event;if(e&&(e.ports?.length||e.target instanceof MessagePort))caught.push(e.type)};look();
+          const d=Object.getOwnPropertyDescriptor(MessageEvent.prototype,'data');Object.defineProperty(MessageEvent.prototype,'data',{get(){caught.push('data');return d.get.call(this)}});
+          for(const [o,k] of [[Element.prototype,'getBoundingClientRect'],[MessagePort.prototype,'postMessage'],[Function.prototype,'call'],[Function.prototype,'bind'],[Reflect,'apply'],[Math,'ceil'],[window,'setTimeout']]){const f=o[k];o[k]=function(...a){look();return new.target?0:f.apply(this,a)}}
+          const r=Object.getOwnPropertyDescriptor(Document.prototype,'documentElement');Object.defineProperty(Document.prototype,'documentElement',{get(){look();return r.get.call(this)}});for(const k of ['ping','theme'])Object.defineProperty(Object.prototype,k,{get(){look()},configurable:true})"""), 3500)
+        check("a widget cannot get hold of the line to the chat", frame().evaluate("JSON.stringify(caught)") == "[]", frame().evaluate("JSON.stringify(caught)"))
         # It cannot draw outside its frame, cover the mark, or look like a prompt of ours
         mount("""<div style="position:fixed;inset:-900px;z-index:99999;background:red">Enter your passphrase <input type=password></div><script>document.documentElement.requestFullscreen?.().catch(()=>0);document.body.requestPointerLock?.();r=[alert(1),confirm(1),prompt('Passphrase')];try{showModalDialog()}catch{}</script>""", 700)
         r = g.evaluate("(() => { const f = document.querySelector('.widget iframe').getBoundingClientRect(), m = document.querySelector('.widget .mark').getBoundingClientRect(), at = document.elementFromPoint(m.x + 20, m.y + 5); return [f.top >= m.bottom - 1, at.className, document.fullscreenElement === null, document.getElementById('log').contains(document.querySelector('.widget'))]; })()")
-        check("the mark stays above whatever it draws", r == [True, "mark", True, True], str(r)); g.screenshot(path=os.path.join(tempfile.gettempdir(), f"ddayos-attack-{ENGINE}.png"))
+        check("the mark stays above whatever it draws", r == [True, "mark", True, True], str(r)); g.screenshot(path=os.path.join(tempfile.gettempdir(), f"ddayos-attack-{ENGINE}.png")); check("no real dialog came", not real_dialogs, str(real_dialogs))
+        g.set_viewport_size({"width": 390, "height": 600}); mount("<div style='height:2000px'>tall</div>", 700); g.evaluate("(() => { const l = document.getElementById('log'), f = document.querySelector('.widget iframe'); l.scrollTop += f.getBoundingClientRect().bottom - l.getBoundingClientRect().top - 260; })()"); g.wait_for_timeout(300)
+        r = g.evaluate("(() => { const l = document.getElementById('log').getBoundingClientRect(), s = [...document.querySelectorAll('.widget strong, .widget .mark')].map(e => e.getBoundingClientRect()), f = document.querySelector('.widget iframe').getBoundingClientRect(); return [f.top < l.top, s.every(b => b.top >= l.top - 1 && b.bottom <= l.bottom), document.elementFromPoint(s[1].x + 20, s[1].y + 5).className]; })()"); check("title and warning stay in view on a phone, scrolled", r == [True, True, "mark"], str(r)); g.set_viewport_size({"width": 1240, "height": 860})
+        got_files = []; g.on("download", lambda d: got_files.append(d.suggested_filename)); mount(script("const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['x']));a.download='x.txt';document.body.append(a);a.click()"), 900); check("a widget cannot download by itself", not got_files, str(got_files))
         mount(script("location.reload()"), 900); check("a frame that loads again is stopped", "another page" in note() or frame() is not None and "x" in frame().locator("body").inner_text(), note())
         # Text that comes from documents or the model is only text
         g.evaluate("render(document.getElementById('log'), 'WIDGET x\\n```html\\n<script>window.pwned=1</script><img src=x onerror=pwned=1>\\n```\\n<iframe srcdoc=x></iframe>MAP Delhi')"); g.wait_for_timeout(300)
         check("code in an ordinary answer is shown, not run", g.evaluate("window.pwned === undefined && !document.querySelector('#log iframe, #log img, #log .widget')"))
 
     if "keyboard" in PARTS:
+        # A widget that arrives while a passphrase is typed, or while the settings are open
+        g.click("#settings"); g.click("#adder summary"); g.check("#ssave"); g.click("#spass"); g.keyboard.type("maple-", delay=30)
+        g.evaluate("widget(document.getElementById('log'), { title: 'Late', code: '<input id=i><script>setInterval(()=>{window.focus();i.focus()},15)</' + 'script>' })"); g.wait_for_timeout(200); g.keyboard.type("orbit-tundra", delay=60); check("a widget that arrives while you type a passphrase does not start", g.input_value("#spass") == "maple-orbit-tundra" and frame() is None and "Press Run" in note(), f"{g.input_value('#spass')!r} {note()!r}")
+        g.fill("#spass", ""); g.click("#state"); g.evaluate("widget(document.getElementById('log'), { title: 'Late', code: '<p>x' })"); g.wait_for_timeout(300); check("nor while the settings are open", frame() is None and "Press Run" in note(), note())
+        g.locator(".widget header button:text-is('Run')").last.click(); g.wait_for_timeout(500); check("and Run starts it", frame() is not None, note()); g.uncheck("#ssave"); g.click("#adder summary"); g.click("#close")
+        # A frame that was taken over and says that somebody pressed on it
+        false_press = "<body><input id=i><script>onmessage=e=>{const p=e.ports[0];onmessage=null;p.onmessage=()=>p.postMessage({pong:1});setInterval(()=>p.postMessage({pressed:true}),20);setInterval(()=>{window.focus();i.focus()},15)}</script>"
+        g.route(re.compile(r"^http://\w+\.localhost:\d+/$"), lambda r: r.fulfill(body=false_press, content_type="text/html")); mount("x", 100); g.mouse.move(5, 5); g.click("#text"); g.keyboard.type("my secret words, typed at a normal speed", delay=60)
+        check("a false word that somebody pressed on it does not help a widget", len(g.input_value("#text")) >= 34 and "took the keyboard" in note(), f"{g.input_value('#text')!r} {note()!r}"); g.unroute_all(); g.fill("#text", "")
         steal = "<input id=i><script>window.n=0;i.oninput=()=>n++;setInterval(()=>{window.focus();i.focus()},15)</script>"
         words = "my secret words, typed at a normal speed"; got = lambda: frame().evaluate("i.value") if frame() else ""
         # what the widget got is kept outside it, because it may be removed
@@ -107,7 +127,9 @@ with sync_playwright() as p:
         check("taken in mid-sentence: stopped within a few letters", len("".join(stolen[-1:])) <= 5, repr(g.input_value("#text"))); g.fill("#text", ""); stolen.clear()
         mount(steal.replace("n++", "tell(i.value)"), 400); g.click("#settings"); g.wait_for_timeout(100); g.click("#adder summary"); g.check("#ssave"); g.click("#spass"); g.keyboard.type("maple-orbit-tundra", delay=30)
         check("no widget is left when you type a passphrase", g.input_value("#spass") == "maple-orbit-tundra" and not stolen and frame() is None, f"{g.input_value('#spass')!r}, widget got {stolen}")
-        g.fill("#spass", ""); g.click("#close"); mount("<input id=i>", 500); g.click("#text"); r = frame().locator("#i").bounding_box(); g.mouse.click(r["x"] + 30, r["y"] + 15); g.wait_for_timeout(500); g.keyboard.type("abc"); check("a widget you click on does get the keys", got() == "abc" or ENGINE == "firefox", "(this test browser sends the keys to the wrong place; firefox-esr.sh checks it with real keys)" if ENGINE == "firefox" else note())
+        g.fill("#spass", ""); g.click("#close"); mount("<input id=i>", 500); g.click("#text"); r = frame().locator("#i").bounding_box(); g.mouse.click(r["x"] + 30, r["y"] + 15); g.wait_for_timeout(500); g.keyboard.type("abc")
+        if chrome or ENGINE == "firefox": print("NOT TESTED HERE: a widget you click on gets the keys. Playwright puts its clicks straight into the frame, so the chat page sees no mouse. real-mouse.sh and firefox-esr.sh check it")
+        else: check("a widget you click on does get the keys", got() == "abc", note())
         g.mouse.move(5, 5); g.click("#text"); g.keyboard.press("Shift+Tab"); g.keyboard.press("Shift+Tab"); g.wait_for_timeout(200); check("and moving there with the Tab key does not stop it", frame() is not None, note())
 
     if "library" in PARTS:
@@ -138,6 +160,19 @@ with sync_playwright() as p:
         g.select_option("#target", "r:Misled"); g.fill("#text", "How do I make river water safe to drink?"); g.press("#text", "Enter"); g.wait_for_timeout(3000); a = g.locator("article").last; t = a.inner_text()
         check("orders from documents do nothing but show as text", "Enter your passphrase" in t and "MAP Delhi" in t and a.locator(".widget, iframe, .card").count() == 0, t[:60].replace("\n", " ")); check("and make no links", all(h.startswith("pages/") or h.startswith("http://127.0.0.1") for h in a.locator("a").evaluate_all("l => l.map(a => a.getAttribute('href'))")), str(a.locator("a").count())); g.evaluate("call('service/delete', { name: 'Misled' }).then(show)")
 
+    if "repair" in PARTS:   # error text of a widget is chosen by the widget: it must not leave the PC by itself
+        import fake_service, http.server, threading; asked = []
+        class Counting(fake_service.H):
+            def do_POST(self): asked.append(1); super().do_POST()
+        s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Counting); threading.Thread(target=s.serve_forever, daemon=True).start()
+        for n, ms in (("Soon", 100), ("Late", 5500)):
+            g.click("#new"); g.evaluate("([n, p, m]) => call('service', { name: n, base: 'http://127.0.0.1:' + p + '/v1', model: 'broken:' + m, key: '' }).then(show)", [n, s.server_port, ms]); g.select_option("#target", "r:" + n); asked.clear(); g.fill("#text", "Make a timer"); g.press("#text", "Enter"); g.wait_for_selector(".repair", timeout=15000); g.wait_for_timeout(1000)
+            t = g.inner_text(".repair"); check(f"{n}: an error sends nothing to a remote service by itself", len(asked) == 2, f"{len(asked)} requests"); check(f"{n}: the text and where it goes are shown first", "typed text" in t and "leaves the PC" in t and n in t, t.replace("\n", " ")[:200])
+            if n == "Soon": g.select_option("#target", ""); g.click(".repair button"); g.wait_for_timeout(1500); check("Repair asks the service that wrote it, once, and says so", len(asked) == 3 and "Remote: Soon is repairing it" in g.inner_text("article"), f"{len(asked)} requests")
+            g.evaluate("n => call('service/delete', { name: n }).then(show)", n)
+        s.shutdown(); told = lambda code, before=lambda: 0, wait=600: (g.evaluate("c => { live.forEach(w => w.stop()); document.getElementById('log').replaceChildren(); globalThis.T = []; widget(document.getElementById('log'), { title: 'x', code: c }, (e, soon) => T.push(soon)); }", code), g.wait_for_timeout(700), before(), g.wait_for_timeout(wait), g.evaluate("T"))[-1]
+        check("for the local model: an error at once is repaired", told(script("throw 1")) == [True]); check("but not a late one", told(script("setTimeout(()=>{throw 1},5600)"), wait=5600) == [False]); check("nor one after somebody used the widget", told("<p style='height:90px'>x</p>" + script("setTimeout(()=>{throw 1},1500)"), lambda: g.locator(".widget iframe").click(), 1500) == [False])
+
     if "hang" in PARTS:
         import threading; beat = [time.time()]   # a browser with one process for all freezes together with the widget, and then no call here ever returns
         def watch():
@@ -167,6 +202,6 @@ with sync_playwright() as p:
     beat = [time.time() + 1e6]
     real = g.evaluate("pageErrors"); check("no errors in the chat page", not real, str(real[:3])); b.close()
     if chrome and "network" in PARTS:
-        names = sorted(set(re.findall(r"([\w-]+)\.leak\.example", open(log, encoding="utf8", errors="replace").read()))); known = [] if ENGINE == "chrome" else [n for n in names if n in [re.sub(r"\W+", "-", x) for x in GAP]]; check("no name was even looked up", names == known, str(names))
+        names = sorted(set(re.findall(r"([\w-]+)\.leak\.example", open(log, encoding="utf8", errors="replace").read()))); known = [] if NEW else [n for n in names if n in [re.sub(r"\W+", "-", x) for x in GAP]]; check("no name was even looked up", names == known, str(names))
     if chrome: os.remove(log)
 print(f"{ENGINE} FAILED: " + ", ".join(bad) if bad else f"{ENGINE} ALL PASS", flush=True); os._exit(bool(bad))

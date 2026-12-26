@@ -4,6 +4,8 @@
 (() => {
   document.currentScript.remove(); // the widget finds an empty page
   if (parent === window || parent !== top) return; // only directly inside the chat
+  // Kept from before the widget: it can replace every built-in later.
+  const soon = setTimeout.bind(window), dataOf = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(MessageEvent.prototype, "data").get);
   const own = Object.defineProperty, def = (o, k, value) => own(o, k, { value, writable: true, configurable: true });
 
   // ---- gaps. WebRTC is not covered by any page policy, and Chromium without Connection-Allowlist lets <link rel=prerender> out.
@@ -79,9 +81,11 @@
     if (e.source !== parent || !e.ports[0]) return;
     removeEventListener("message", first); const port = e.ports[0]; send = port.postMessage.bind(port);
     const tall = () => Math.ceil(document.documentElement.getBoundingClientRect().height); // told with every sign of life too: a frame out of sight is not watched
-    port.onmessage = m => { if (m.data.ping) send({ pong: m.data.ping, height: tall() }); if (m.data.theme) document.documentElement.dataset.theme = m.data.theme === "light" ? "light" : "dark"; };
+    // While a message is handled, any script here can read it from window.event, and with it the line itself. So code that a widget could have changed runs afterwards, in a task of its own.
+    const heard = d => { if (d.ping) send({ pong: d.ping, height: tall() }); if (d.theme) document.documentElement.dataset.theme = d.theme === "light" ? "light" : "dark"; };
+    port.onmessage = m => { const d = dataOf(m); soon(() => heard(d)); };
     new ResizeObserver(() => send({ height: tall() })).observe(document.documentElement);
     for (const k of ["pointerdown", "touchstart"]) addEventListener(k, e => { if (e.isTrusted) send({ pressed: true }); }, { capture: true, passive: true }); // before the widget has a say
-    start(e.data); send({ height: tall() });
+    const d = dataOf(e); soon(() => { start(d); send({ height: tall() }); });
   });
 })();

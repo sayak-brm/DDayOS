@@ -109,9 +109,9 @@ async function ask(question) {
   const kept = await answer(a, {});
   if (kept) talk.push({ role: "assistant", content: kept }); else { talk.pop(); $("text").value ||= question; }
 }
-/** Stream one answer into `a`. Returns what the model should remember of it. `more.fix`: an error to repair in the current widget. */
+/** Stream one answer into `a`. Returns what the model should remember of it. `more.fix`: an error to repair in the current widget, by whoever wrote it (`more.service`). */
 async function answer(a, more, repairs = 0) {
-  const t = $("target").value, service = t ? t.slice(2) : undefined, log = $("log"), messages = talk.slice(); if (more.fix) messages.splice(0, messages.length, { role: "user", content: more.asked });
+  const t = $("target").value, service = more.fix ? more.service : t ? t.slice(2) : undefined, log = $("log"), messages = talk.slice(); if (more.fix) messages.splice(0, messages.length, { role: "user", content: more.asked });
   if (!more.fix) { a.className = service ? "remote" : "local"; a.append(el("p", "from", service ? `Remote: ${service}` : `Local: ${status.engine.state.model}`)); }
   const think = el("details", "think"), thought = el("div"); think.append(el("summary", "", "Thinking"), thought); think.hidden = true;
   const line = el("p", "status", "…"), body = el("div", "answer"); a.append(think, line, body);
@@ -139,7 +139,7 @@ async function answer(a, more, repairs = 0) {
         }
         if (v.card) { const c = el("section", "card"); c.append(el("h3", "", v.card.title)); v.card.text.split("\n").forEach(x => c.append(el("p", "", x))); c.append(link(v.card.url, "Open all emergency cards")); body.before(c); }
         if (v.map !== undefined) body.before(await place(v.map));
-        if (v.widget) made(a, v.widget, more, repairs);
+        if (v.widget) made(a, v.widget, more, repairs, service);
         if (v.text) { text += v.text; line.hidden = true; if (!due) { due = true; requestAnimationFrame(() => { due = false; const k = near(); render(body, text); down(k); }); } }
         down(n);
       }
@@ -161,13 +161,20 @@ async function place(name) {
   if (!p) c.append(el("p", "", name ? `“${name}” is not in the list of towns. You can look for it on the map.` : "Look for the place on the map."));
   k.href = "map.html" + (p ? "?" + new URLSearchParams({ at: `${p.lat},${p.lng}`, name: p.name }) : ""); k.target = "_blank"; k.rel = "noopener"; c.append(k); return c;
 }
-/** A widget has arrived: show it, and let the model repair it if it fails at once. */
-function made(a, v, more, repairs) {
+/** A widget has arrived: show it. If it fails at once, the local model that wrote it repairs it. Otherwise, and always with a remote service, a person decides:
+ *  the error is text chosen by the widget, and may hold what was typed into it. */
+function made(a, v, more, repairs, service) {
   const asked = more.asked ?? talk.at(-1).content, w = { title: v.title || current?.title || "Widget", code: v.code, whole: v.whole };
   current?.view?.stop("The newer version is below."); if (more.fix) more.old.box.remove();
-  const view = widget(a, w, async error => {
-    if (busy || repairs >= 2 || current?.view !== view) return;
-    a.append(el("p", "note", "Repairing it.")); await answer(a, { fix: error, asked, old: view }, repairs + 1);
+  const view = widget(a, w, (error, soon) => {
+    if (repairs >= 2 || current?.view !== view) return;
+    const go = async () => {
+      if (busy || current?.view !== view) return false;
+      a.append(el("p", "note", service ? `Remote: ${service} is repairing it.` : "Repairing it.")); await answer(a, { fix: error, asked, old: view, service }, repairs + 1); return true;
+    };
+    if (soon && !service) return go();
+    const box = el("div", "repair"), b = el("button", "", "Repair"); b.type = "button"; b.onclick = () => { if (!busy) { box.remove(); go(); } };
+    box.append(el("p", "note", service ? `To repair it, this leaves the PC and goes to ${service}: your request, the code of the widget, and this text from it:` : "The local model can try to repair it. It reads the code of the widget and this text from it:"), el("pre", "", error), b); a.append(box);
   });
   current = { title: w.title, code: w.code, view, toJSON: () => ({ title: w.title, code: w.code }) };
 }
