@@ -47,12 +47,15 @@ fn bind() -> std::io::Result<(TcpListener, Option<TcpListener>)> {
         let v4 = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
         match TcpListener::bind((Ipv6Addr::LOCALHOST, v4.local_addr()?.port())) {
             Ok(v6) => return Ok((v4, Some(v6))),
-            Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => continue,
-            Err(_) => return Ok((v4, None)), // no IPv6 on this PC
+            Err(e) if no_ipv6(&e) => return Ok((v4, None)),
+            Err(_) => continue, // somebody else has it. Windows may call that "access denied"
         }
     }
     Err(std::io::Error::other("no free port for widgets"))
 }
+
+/// "Address not available" or "address family not supported" (Linux 97, macOS 47, Windows 10047).
+fn no_ipv6(e: &std::io::Error) -> bool { e.kind() == std::io::ErrorKind::AddrNotAvailable || matches!(e.raw_os_error(), Some(n) if n == if cfg!(windows) { 10047 } else if cfg!(target_os = "macos") { 47 } else { 97 }) }
 
 fn answer(s: &mut TcpStream, port: u16, page: &str) {
     let _ = s.set_read_timeout(Some(Duration::from_secs(5)));
@@ -93,7 +96,7 @@ impl Library {
 
     fn read(p: &Path) -> Option<Widget> {
         let id = p.file_name()?.to_str()?.strip_suffix(".json").filter(|n| is_id(n))?.to_string();
-        let m = std::fs::symlink_metadata(p).ok().filter(|m| m.is_file() && m.len() <= 2 * MAX_CODE as u64)?;
+        let m = std::fs::symlink_metadata(p).ok().filter(|m| m.is_file() && m.len() <= 6 * MAX_CODE as u64 + 4096)?; // in JSON one byte can take six
         let mut t = String::new();
         std::fs::File::open(p).ok()?.take(m.len()).read_to_string(&mut t).ok()?;
         let w: Widget = serde_json::from_str(&t).ok()?;
@@ -158,6 +161,10 @@ mod tests {
             assert_eq!((l.open(&id).unwrap()["title"].clone(), l.open(&id).unwrap()["code"].clone()), ("Tips".into(), "<p>x".into()));
             assert!(l.save(None, "x", Some(" ")).is_err() && l.save(None, "x", Some(&"y".repeat(MAX_CODE + 1))).is_err() && l.save(Some("../../etc/passwd"), "x", None).is_err());
             assert!(l.delete("../x").is_err());
+            let full = "\"\n\u{1}".repeat(MAX_CODE / 3); // as large as allowed, and all of it longer in the file
+            let big = l.save(None, "big", Some(&full)).unwrap()["id"].as_str().unwrap().to_string();
+            assert_eq!(l.open(&big).unwrap()["code"], full.as_str());
+            l.delete(&big).unwrap();
             l.delete(&id).unwrap();
             assert!(l.open(&id).is_err() && l.list()["widgets"].as_array().unwrap().is_empty());
         }
