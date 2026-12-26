@@ -28,7 +28,8 @@ Ask for a tool ("I need a 5 minute egg timer") and the model writes it. It appea
 
 - **Save** puts it into your library, under *Widgets*. On a running PC that is the folder `my-files/widgets` on the stick, **not encrypted**. In the booted system it is the encrypted saved area, if you set one up and started with it. Otherwise it is gone when you switch off, so use **Download**, and open the file again under *Widgets*.
 - **It can be wrong**, like every answer of the model. Check results that matter.
-- **It is locked in.** A widget has no internet, cannot read the chat, your files or your keys, and can be stopped at any time. The green border and the line above it are drawn by DDayOS. Never type a passphrase or key inside that border. What the lock can and cannot do: [SPEC.md, section 8](SPEC.md#8-widgets).
+- **It is locked in.** A widget has no internet, and cannot read the chat, your keys, or your files unless you give it one. A hostile one can catch [a few letters](SPEC.md#8-widgets) of a question you type. **Stop** works at any time in Chrome and in the booted system. In Safari a widget that hangs can freeze the chat too: close the tab then.
+- **Repairs:** when a new widget fails at once, the local model repairs it by itself. A remote service gets the error only after you press **Repair**, and you see the text first. The green border and the line above it are drawn by DDayOS. Never type a passphrase or key inside that border. What the lock can and cannot do: [SPEC.md, section 8](SPEC.md#8-widgets).
 
 You never have to choose a mode. The model decides by itself whether to answer, search the library, show an emergency card or a place on the map, or make a widget.
 
