@@ -53,6 +53,7 @@ echo 'kernel.core_pattern=|/bin/false' > /etc/sysctl.d/60-ddayos.conf
 # the look: our colours on LXQt's own dark theme, our window frames, our shell
 cp -r /usr/share/lxqt/themes/dark /usr/share/lxqt/themes/ddayos; rm -f /usr/share/lxqt/themes/ddayos/preview*
 printf '\n#LXQtPanel { background: #161f1b; border-top: 1px solid #2d3933; color: #e8efea; }\n#BackgroundWidget { background: #161f1b; }\n' >> /usr/share/lxqt/themes/ddayos/lxqt-panel.qss
+mkdir -p /etc/skel/.config/openbox   # git keeps no empty folder, so it is not in image/files
 sed '0,/<name>/ s|<name>[^<]*</name>|<name>DDayOS</name>|' /etc/xdg/openbox/rc.xml > /etc/skel/.config/openbox/rc.xml   # only the first name: the rest are fonts
 grep -q '<name>DDayOS</name>' /etc/skel/.config/openbox/rc.xml
 echo '. /usr/share/ddayos/shell.sh' >> /etc/skel/.bashrc; chmod +x /etc/skel/Desktop/*.desktop
