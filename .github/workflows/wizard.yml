@@ -45,7 +45,8 @@ jobs:
         working-directory: wizard
         run: |
           # the helper without its window must refuse and end, not hang: first the old way (port and word), then a right order with nobody there
-          p=target/release/ddayos-wizard; d=/dev/sdzz; [ -e $p ] || { p=$p.exe; d='\\.\PhysicalDrive63'; }
+          # ask the runner which system it is: in Git Bash [ -e name ] is also true when only name.exe is there, and /dev/... becomes a Windows path
+          p=target/release/ddayos-wizard; d=/dev/sdzz; [ "$RUNNER_OS" != Windows ] || { p=$p.exe; d='\\.\PhysicalDrive63'; }
           code=0; timeout 20 $p --helper 1 word || code=$?; [ "$code" = 2 ]
           code=0; timeout 20 $p --helper boot-partition-only "$d" serial=1 bytes=512 00000000000000000000000000000000 none < /dev/null || code=$?; [ "$code" = 3 ]
       - name: Collect
